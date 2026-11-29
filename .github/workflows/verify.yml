@@ -27,6 +27,8 @@ jobs:
       - name: Install static check dependency
         run: sudo apt-get update && sudo apt-get install -y ripgrep
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - name: Install SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - name: Enable shell entry points
