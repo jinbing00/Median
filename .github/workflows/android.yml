@@ -24,6 +24,8 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Enable shell entry points
         run: chmod +x gradlew tools/*.sh tools/tests/*.sh
+      - name: Install static check dependency
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
       - name: Static security checks
         run: ./tools/static_checks.sh
       - name: Lint, tests and build
