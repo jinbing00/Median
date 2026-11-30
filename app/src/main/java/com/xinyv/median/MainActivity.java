@@ -1166,7 +1166,7 @@ public final class MainActivity extends Activity implements Runnable {
 
     private void updateChromeInsets() {
         if (topBar == null || bottomBar == null) return;
-        int top = (immersivePageLayout ? systemInsetTop : 0) + dp(8);
+        int top = (immersivePageLayout ? systemInsetTop : 0) + dp(16);
         int bottom = immersivePageLayout && !keyboardVisible ? systemInsetBottom : 0;
         FrameLayout.LayoutParams topParams = (FrameLayout.LayoutParams) topBar.getLayoutParams();
         FrameLayout.LayoutParams bottomParams = (FrameLayout.LayoutParams) bottomBar.getLayoutParams();
@@ -1213,7 +1213,7 @@ public final class MainActivity extends Activity implements Runnable {
         if (immersiveGestureActive && immersivePageLayout && !keyboardVisible &&
                 customView == null && !isInPictureInPictureMode()) return;
         boolean fullscreen = isInPictureInPictureMode() || (immersivePageLayout && chromeHiddenByScroll);
-        int top = fullscreen ? 0 : dp(70) + (immersivePageLayout ? systemInsetTop : 0);
+        int top = fullscreen ? 0 : dp(78) + (immersivePageLayout ? systemInsetTop : 0);
         int bottom = fullscreen ? 0 : dp(62) +
                 (immersivePageLayout && !keyboardVisible ? systemInsetBottom : 0);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) webContainer.getLayoutParams();
