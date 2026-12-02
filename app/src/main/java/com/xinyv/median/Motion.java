@@ -26,8 +26,6 @@ final class Motion {
         long duration = reduceMotion ? 90L : 180L;
         cancelAnimation(view);
         view.animate()
-                .scaleX(focused ? 1.012f : 1f)
-                .scaleY(focused ? 1.045f : 1f)
                 .translationY(focused ? -1f : 0f)
                 .setDuration(duration)
                 .setInterpolator(EMPHASIZED_DECELERATE)

@@ -1034,6 +1034,7 @@ public final class MainActivity extends Activity implements Runnable {
                     addressBar.selectAll();
                 } else {
                     updateAddressBar();
+                    hideKeyboard();
                 }
             }
         });
@@ -1156,7 +1157,7 @@ public final class MainActivity extends Activity implements Runnable {
         keyboardVisible = systemKeyboardVisible || legacyKeyboardOverlap > 0;
         int imeBottom = Math.max(systemKeyboardBottom, legacyKeyboardOverlap);
         int top = fullSurface ? 0 : systemInsetTop;
-        int bottom = fullSurface || keyboardVisible ? imeBottom : systemInsetBottom;
+        int bottom = fullSurface ? 0 : systemInsetBottom;
         if (rootFrame.getPaddingLeft() != systemInsetLeft || rootFrame.getPaddingTop() != top ||
                 rootFrame.getPaddingRight() != systemInsetRight || rootFrame.getPaddingBottom() != bottom) {
             rootFrame.setPadding(systemInsetLeft, top, systemInsetRight, bottom);
@@ -1166,8 +1167,8 @@ public final class MainActivity extends Activity implements Runnable {
 
     private void updateChromeInsets() {
         if (topBar == null || bottomBar == null) return;
-        int top = (immersivePageLayout ? systemInsetTop : 0) + dp(16);
-        int bottom = immersivePageLayout && !keyboardVisible ? systemInsetBottom : 0;
+        int top = (immersivePageLayout ? systemInsetTop : 0) + dp(32);
+        int bottom = immersivePageLayout ? systemInsetBottom : 0;
         FrameLayout.LayoutParams topParams = (FrameLayout.LayoutParams) topBar.getLayoutParams();
         FrameLayout.LayoutParams bottomParams = (FrameLayout.LayoutParams) bottomBar.getLayoutParams();
         FrameLayout.LayoutParams progressParams = (FrameLayout.LayoutParams) progressBar.getLayoutParams();
@@ -1195,7 +1196,7 @@ public final class MainActivity extends Activity implements Runnable {
             status.height = systemInsetTop;
             statusBarBackground.setLayoutParams(status);
         }
-        int bottom = keyboardVisible ? 0 : systemInsetBottom;
+        int bottom = systemInsetBottom;
         if (navigation.height != bottom) {
             navigation.height = bottom;
             navigationBarBackground.setLayoutParams(navigation);
@@ -1213,9 +1214,9 @@ public final class MainActivity extends Activity implements Runnable {
         if (immersiveGestureActive && immersivePageLayout && !keyboardVisible &&
                 customView == null && !isInPictureInPictureMode()) return;
         boolean fullscreen = isInPictureInPictureMode() || (immersivePageLayout && chromeHiddenByScroll);
-        int top = fullscreen ? 0 : dp(78) + (immersivePageLayout ? systemInsetTop : 0);
+        int top = fullscreen ? 0 : dp(94) + (immersivePageLayout ? systemInsetTop : 0);
         int bottom = fullscreen ? 0 : dp(62) +
-                (immersivePageLayout && !keyboardVisible ? systemInsetBottom : 0);
+                (immersivePageLayout ? systemInsetBottom : 0);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) webContainer.getLayoutParams();
         if (params.topMargin == top && params.bottomMargin == bottom) return;
         // Native space is required here: an overlay makes a page's first and last
@@ -8464,7 +8465,9 @@ public final class MainActivity extends Activity implements Runnable {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setClickable(true);
-        page.setPadding(dp(14), dp(8), dp(14), dp(12));
+        int tabsSafeTop = Math.max(0, systemInsetTop - rootFrame.getPaddingTop());
+        if (tabsSafeTop < dp(24)) tabsSafeTop = dp(24);
+        page.setPadding(dp(14), tabsSafeTop + dp(8), dp(14), dp(12));
         overlay.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout header = new LinearLayout(this);
@@ -8476,6 +8479,7 @@ public final class MainActivity extends Activity implements Runnable {
         title.setTextSize(22f);
         title.setTextColor(pageText);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(54), 1f));
         BrowserIconView add = iconButton(BrowserIconView.PLUS, "新建标签页");
         BrowserIconView closePage = iconButton(BrowserIconView.CLOSE, "返回网页");
@@ -9250,7 +9254,8 @@ public final class MainActivity extends Activity implements Runnable {
         }
         customView = view;
         customViewCallback = callback;
-        previousOrientation = getRequestedOrientation();
+        // 全部固定竖屏：不再记录/恢复进入全屏前的方向
+        // previousOrientation = getRequestedOrientation();
         previousSystemUi = getWindow().getDecorView().getSystemUiVisibility();
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
@@ -9260,7 +9265,9 @@ public final class MainActivity extends Activity implements Runnable {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setImmersiveSystemBars(true);
         rootFrame.requestApplyInsets();
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        // 全部固定竖屏：全屏视频也保持竖屏，不再强制横屏
+        // setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
     private void exitFullscreen() {
@@ -9272,7 +9279,9 @@ public final class MainActivity extends Activity implements Runnable {
         getWindow().getDecorView().setSystemUiVisibility(previousSystemUi);
         setImmersiveSystemBars(chromeHiddenByScroll);
         rootFrame.requestApplyInsets();
-        setRequestedOrientation(previousOrientation);
+        // 全部固定竖屏：退出全屏无需恢复方向，继续保持竖屏
+        // setRequestedOrientation(previousOrientation);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         if (customViewCallback != null) customViewCallback.onCustomViewHidden();
         customViewCallback = null;
         resetWebViewTransform(webView);

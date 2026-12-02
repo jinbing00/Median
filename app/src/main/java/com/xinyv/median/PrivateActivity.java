@@ -5,6 +5,7 @@ package com.xinyv.median;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -19,6 +20,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JsPromptResult;
@@ -105,7 +107,7 @@ public final class PrivateActivity extends Activity {
         }
         getWindow().setStatusBarColor(Color.rgb(30, 32, 36));
         getWindow().setNavigationBarColor(Color.rgb(30, 32, 36));
-        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         if (android.os.Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         edgeNavigationEnabled = getSharedPreferences("median_browser_v2", MODE_PRIVATE)
                 .getBoolean("edge_navigation", true);
@@ -338,9 +340,15 @@ public final class PrivateActivity extends Activity {
                 if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                     loadInput(address.getText().toString());
                     address.clearFocus();
+                    hideKeyboard();
                     return true;
                 }
                 return false;
+            }
+        });
+        address.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean hasFocus) {
+                if (!hasFocus) hideKeyboard();
             }
         });
         close.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finishAndRemoveTask(); } });
@@ -355,6 +363,11 @@ public final class PrivateActivity extends Activity {
                         .setPositiveButton("知道了", null).show();
             }
         });
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager manager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (manager != null && address != null) manager.hideSoftInputFromWindow(address.getWindowToken(), 0);
     }
 
     private void installSystemBarInsets(final View target) {

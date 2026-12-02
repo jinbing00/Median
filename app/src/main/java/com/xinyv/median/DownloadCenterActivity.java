@@ -157,8 +157,9 @@ public final class DownloadCenterActivity extends Activity {
         bar.setBackgroundColor(Color.WHITE);
         bar.setElevation(dp(2));
 
-        Button back = button("‹", false, false);
-        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
+        BrowserIconView back = new BrowserIconView(this, BrowserIconView.BACK);
+        back.setTintColor(TEXT);
+        back.setBackground(rounded(Color.WHITE, dp(11), LINE, 1));
         back.setContentDescription("返回");
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) { finish(); }
@@ -167,7 +168,8 @@ public final class DownloadCenterActivity extends Activity {
 
         TextView title = text("下载", 21, TEXT, Gravity.CENTER_VERTICAL);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -1, 1f));
+        title.setIncludeFontPadding(false);
+        bar.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1f));
 
         Button directory = button("目录", false, false);
         directory.setContentDescription("修改下载文件夹");

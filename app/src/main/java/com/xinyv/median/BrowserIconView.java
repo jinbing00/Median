@@ -31,7 +31,7 @@ final class BrowserIconView extends View {
         "MHeLgIL5eMOaLO2Ly2Lya",
         null,
         "MLRL1RMLgL1gMLvL1v",
-        "M0SCoFPKKeCFxb7txL0qM0SL0jLkd",
+        "MhJCtJ3U3gC3tt3g3CT3JtJgCJUTJfJMZSLfJLVF",
         "MgFCsM1M3NL0lCx1k8g_Cc8P1MlLJNCUMYJgF",
         "McMCnMwVwgCwrn0c0CR0IrIgCIVRMcMMosL37",
         "MPPLxxMxPLPx",
