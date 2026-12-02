@@ -37,7 +37,23 @@ jobs:
           MEDIAN_STOREPASS: ${{ secrets.MEDIAN_STOREPASS }}
           MEDIAN_KEY_ALIAS: ${{ secrets.MEDIAN_KEY_ALIAS }}
           MEDIAN_KEYPASS: ${{ secrets.MEDIAN_KEYPASS }}
-        run: ./build.sh --release
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "::group::Release build (attempt $attempt/3)"
+            ./build.sh --release
+            rc=$?
+            echo "::endgroup::"
+            if [ $rc -eq 0 ]; then exit 0; fi
+            echo "Release build attempt $attempt failed (exit $rc); retrying up to 3 times for transient dependency-download throttling."
+            if [ $attempt -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Waiting ${delay}s before retry..."
+              sleep $delay
+            fi
+          done
+          echo "Release build failed after 3 attempts."
+          exit 1
       - name: Package release files
         run: |
           mkdir -p release

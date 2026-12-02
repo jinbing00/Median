@@ -34,7 +34,23 @@ jobs:
       - name: Enable shell entry points
         run: chmod +x gradlew tools/*.sh tools/tests/*.sh
       - name: Static, lint, unit and packaging checks
-        run: bash tools/verify.sh
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "::group::Verify checks (attempt $attempt/3)"
+            bash tools/verify.sh
+            rc=$?
+            echo "::endgroup::"
+            if [ $rc -eq 0 ]; then exit 0; fi
+            echo "Verify checks attempt $attempt failed (exit $rc); retrying up to 3 times for transient dependency-download throttling."
+            if [ $attempt -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Waiting ${delay}s before retry..."
+              sleep $delay
+            fi
+          done
+          echo "Verify checks failed after 3 attempts."
+          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
