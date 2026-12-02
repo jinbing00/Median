@@ -96,6 +96,7 @@ public final class HomeHistoryRegression extends CallbackBase {
     void showBrowserChrome(boolean animate){}
     boolean reduceMotion(){return false;}
     void updateAddressBar(){}
+    void hideKeyboard(){}
     void showHome(){showHome(false);}
     void installAddressListener(){
 ${source.slice(focusStart, focusEnd)}
