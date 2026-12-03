@@ -9973,8 +9973,8 @@ public final class MainActivity extends Activity implements Runnable {
         String profile = deviceProfile == null ? "设备策略：尚未初始化" : deviceProfile.summary();
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Median Browser " + appVersionName())
-                .setMessage("轻量、无广告、无分析与遥测 SDK。\n\n" + profile
-                        + "\n\n网页能力取决于 Android System WebView。\n\n" + COMMUNITY_INFO)
+                .setMessage("轻量、无广告、无分析与遥测 SDK。\n" + profile
+                        + "\n网页能力取决于 Android System WebView。\n" + COMMUNITY_INFO)
                 .setPositiveButton("确定", null)
                 .setNeutralButton("隐私说明", null)
                 .setNegativeButton("兼容诊断", null)
