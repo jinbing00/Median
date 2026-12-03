@@ -34,47 +34,61 @@ final class Motion {
         view.setElevation(focused ? 8f : 0f);
     }
 
-    static void showSheet(final View overlay, final View panel, boolean reduceMotion) {
+    static void showSheet(final View overlay, final View panel, boolean reduceMotion, boolean fadeScrim) {
         if (overlay == null || panel == null) return;
         long duration = reduceMotion ? 90L : 160L;
         cancelAnimation(overlay);
         cancelAnimation(panel);
-        overlay.setAlpha(0f);
-        panel.setAlpha(1f);
-        panel.setTranslationY(56f);
-        overlay.animate()
-                .alpha(1f)
-                .setDuration(duration)
-                .setInterpolator(STANDARD)
-                .start();
-        panel.animate()
-                .translationY(0f)
-                .setDuration(duration)
-                .setInterpolator(EMPHASIZED_DECELERATE)
-                .withLayer()
-                .start();
+        if (fadeScrim) {
+            overlay.setAlpha(0f);
+            overlay.animate()
+                    .alpha(1f)
+                    .setDuration(duration)
+                    .setInterpolator(STANDARD)
+                    .start();
+            panel.setAlpha(1f);
+            panel.setTranslationY(56f);
+            panel.animate()
+                    .translationY(0f)
+                    .setDuration(duration)
+                    .setInterpolator(EMPHASIZED_DECELERATE)
+                    .withLayer()
+                    .start();
+        } else {
+            // Reusing the scrim means an in-place refresh or a switch between panels.
+            // Replaying the entrance shift makes the surface visibly jump on every tap.
+            overlay.setAlpha(1f);
+            panel.setAlpha(1f);
+            panel.setTranslationY(0f);
+        }
     }
 
-    static void showPage(final View overlay, final View page, boolean reduceMotion) {
+    static void showPage(final View overlay, final View page, boolean reduceMotion, boolean fadeScrim) {
         if (overlay == null || page == null) return;
         long duration = reduceMotion ? 80L : 140L;
         cancelAnimation(overlay);
         cancelAnimation(page);
-        overlay.setAlpha(0f);
-        page.setAlpha(.6f);
-        page.setTranslationY(12f);
-        overlay.animate()
-                .alpha(1f)
-                .setDuration(duration)
-                .setInterpolator(STANDARD)
-                .start();
-        page.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(duration)
-                .setInterpolator(EMPHASIZED_DECELERATE)
-                .withLayer()
-                .start();
+        if (fadeScrim) {
+            overlay.setAlpha(0f);
+            overlay.animate()
+                    .alpha(1f)
+                    .setDuration(duration)
+                    .setInterpolator(STANDARD)
+                    .start();
+            page.setAlpha(.6f);
+            page.setTranslationY(12f);
+            page.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(duration)
+                    .setInterpolator(EMPHASIZED_DECELERATE)
+                    .withLayer()
+                    .start();
+        } else {
+            overlay.setAlpha(1f);
+            page.setAlpha(1f);
+            page.setTranslationY(0f);
+        }
     }
 
     static void hideOverlay(final View overlay, final View panel, boolean sheet, boolean reduceMotion, final Runnable end) {

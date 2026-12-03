@@ -19,6 +19,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.content.res.Resources;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -275,8 +276,18 @@ public final class MainActivity extends Activity implements Runnable {
     private View activeOverlayPanel;
     private boolean activeOverlaySheet;
     private boolean overlayDismissInProgress;
+    private boolean overlayReplacementPending;
+    private boolean overlayScrimReused;
+    private View dismissingOverlay;
     private Runnable activeOverlayBackAction;
     private Runnable activeOverlayDismissAction;
+    private final Runnable pendingOverlayFallbackDismiss = new Runnable() {
+        @Override public void run() {
+            if (!overlayReplacementPending) return;
+            overlayReplacementPending = false;
+            dismissOverlay();
+        }
+    };
     private Object predictiveBackCallback;
     private HomeCustomizationController homeCustomizationController;
     private Runnable bookmarkFolderRootBackAction;
@@ -1684,8 +1695,7 @@ public final class MainActivity extends Activity implements Runnable {
         final int sheetSurface = nightMode ? DARK_SHEET : WHITE;
         final int sheetText = nightMode ? DARK_TEXT : TEXT;
         final int sheetMuted = nightMode ? DARK_MUTED : MUTED;
-        final FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Color.argb(104, 0, 0, 0));
+        final FrameLayout overlay = obtainOverlay(Color.argb(104, 0, 0, 0));
         overlay.setClickable(true);
         overlay.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dismissOverlay(); }
@@ -1892,17 +1902,14 @@ public final class MainActivity extends Activity implements Runnable {
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight, Gravity.BOTTOM);
         panelParams.setMargins(dp(6), safeTop, dp(6), dp(6) + safeBottom);
         overlay.addView(panel, panelParams);
-        rootFrame.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        activeOverlay = overlay;
         activeOverlayPanel = panel;
         activeOverlaySheet = true;
         activeOverlayBackAction = backAction;
         activeOverlayDismissAction = dismissAction;
-        overlayDismissInProgress = false;
         // Repaint the fully-built hierarchy so no platform drawable from a previous theme
         // survives a live night-mode switch.
         themeSheetTree(panel);
-        Motion.showSheet(overlay, panel, reduceMotion());
+        Motion.showSheet(overlay, panel, reduceMotion(), !overlayScrimReused);
         close.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dismissOverlay(); }
         });
@@ -1910,6 +1917,8 @@ public final class MainActivity extends Activity implements Runnable {
 
     private void dismissOverlay() {
         if (activeOverlay == null) return;
+        overlayReplacementPending = false;
+        rootFrame.removeCallbacks(pendingOverlayFallbackDismiss);
         final View removing = activeOverlay;
         final View panel = activeOverlayPanel;
         final boolean sheet = activeOverlaySheet;
@@ -1920,28 +1929,78 @@ public final class MainActivity extends Activity implements Runnable {
         activeOverlayDismissAction = null;
         activeOverlaySheet = false;
         overlayDismissInProgress = true;
+        dismissingOverlay = removing;
         Motion.hideOverlay(removing, panel, sheet, reduceMotion(), new Runnable() {
             @Override public void run() {
                 if (removing.getParent() instanceof ViewGroup) ((ViewGroup) removing.getParent()).removeView(removing);
+                if (dismissingOverlay == removing) dismissingOverlay = null;
                 overlayDismissInProgress = false;
                 if (!activityDestroyed && dismissAction != null) dismissAction.run();
             }
         });
     }
 
+    /**
+     * Clears the current panel but keeps the scrim view alive so the next panel can reuse it.
+     * If nothing replaces it in the same UI turn, the posted fallback dismisses the empty
+     * scrim with the normal animation.
+     */
     private void dismissOverlayForNavigation() {
         if (activeOverlay == null) return;
         View removing = activeOverlay;
-        View panel = activeOverlayPanel;
-        activeOverlay = null;
+        cancelViewAnimationIfRunning(removing);
+        if (activeOverlayPanel != null) cancelViewAnimationIfRunning(activeOverlayPanel);
+        if (removing instanceof ViewGroup) ((ViewGroup) removing).removeAllViews();
         activeOverlayPanel = null;
         activeOverlayBackAction = null;
         activeOverlayDismissAction = null;
         activeOverlaySheet = false;
         overlayDismissInProgress = false;
-        cancelViewAnimationIfRunning(removing);
-        cancelViewAnimationIfRunning(panel);
-        if (removing.getParent() instanceof ViewGroup) ((ViewGroup) removing.getParent()).removeView(removing);
+        overlayReplacementPending = true;
+        rootFrame.removeCallbacks(pendingOverlayFallbackDismiss);
+        rootFrame.post(pendingOverlayFallbackDismiss);
+    }
+
+    /**
+     * Reuses the scrim left by {@link #dismissOverlayForNavigation()} when available.
+     * Reused scrims stay fully opaque so the page behind never flashes bright between panels.
+     */
+    private FrameLayout obtainOverlay(int backgroundColor) {
+        // A close animation may still own the previous scrim. Detach it now so a quick
+        // reopen cannot stack two scrims and briefly double-dim the page.
+        if (overlayDismissInProgress && dismissingOverlay != null) {
+            if (dismissingOverlay.getParent() instanceof ViewGroup) {
+                ((ViewGroup) dismissingOverlay.getParent()).removeView(dismissingOverlay);
+            }
+            dismissingOverlay = null;
+            overlayDismissInProgress = false;
+        }
+        FrameLayout overlay;
+        if (activeOverlay instanceof FrameLayout && !overlayDismissInProgress) {
+            overlay = (FrameLayout) activeOverlay;
+            overlayReplacementPending = false;
+            rootFrame.removeCallbacks(pendingOverlayFallbackDismiss);
+            cancelViewAnimationIfRunning(overlay);
+            overlay.removeAllViews();
+            overlay.setBackgroundColor(backgroundColor);
+            overlay.setOnClickListener(null);
+            overlay.setAlpha(1f);
+            overlayScrimReused = true;
+        } else {
+            overlay = new FrameLayout(this);
+            overlay.setBackgroundColor(backgroundColor);
+            overlay.setAlpha(0f);
+            rootFrame.addView(overlay, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            overlayScrimReused = false;
+        }
+        activeOverlay = overlay;
+        activeOverlayPanel = null;
+        activeOverlaySheet = false;
+        activeOverlayBackAction = null;
+        activeOverlayDismissAction = null;
+        overlayDismissInProgress = false;
+        return overlay;
     }
 
     private void navigateOverlayBack() {
@@ -4892,8 +4951,7 @@ public final class MainActivity extends Activity implements Runnable {
         final int sheetText = nightMode ? DARK_TEXT : TEXT;
         final int sheetMuted = nightMode ? DARK_MUTED : MUTED;
         final int tileSurface = nightMode ? DARK_CARD : SURFACE;
-        final FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Color.argb(104, 0, 0, 0));
+        final FrameLayout overlay = obtainOverlay(Color.argb(104, 0, 0, 0));
         overlay.setClickable(true);
         overlay.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) { dismissOverlay(); }
@@ -5195,16 +5253,12 @@ public final class MainActivity extends Activity implements Runnable {
                 ViewGroup.LayoutParams.MATCH_PARENT, panelHeight, Gravity.BOTTOM);
         panelParams.setMargins(dp(6), safeTop, dp(6), dp(6) + safeBottom);
         overlay.addView(panel, panelParams);
-        rootFrame.addView(overlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        activeOverlay = overlay;
         activeOverlayPanel = panel;
         activeOverlaySheet = true;
         activeOverlayBackAction = backAction;
         activeOverlayDismissAction = null;
-        overlayDismissInProgress = false;
         themeSheetTree(panel);
-        Motion.showSheet(overlay, panel, reduceMotion());
+        Motion.showSheet(overlay, panel, reduceMotion(), !overlayScrimReused);
         close.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) { dismissOverlay(); }
         });
@@ -5629,8 +5683,7 @@ public final class MainActivity extends Activity implements Runnable {
         final int cardBackground = nightMode ? DARK_CARD : WHITE;
         final int pageText = nightMode ? DARK_TEXT : TEXT;
         final int pageMuted = nightMode ? DARK_MUTED : MUTED;
-        final FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(pageBackground);
+        final FrameLayout overlay = obtainOverlay(pageBackground);
         overlay.setClickable(true);
         overlay.setFocusableInTouchMode(true);
 
@@ -5869,16 +5922,13 @@ public final class MainActivity extends Activity implements Runnable {
             }
         });
 
-        rootFrame.addView(overlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        activeOverlay = overlay;
         activeOverlayPanel = page;
         activeOverlaySheet = false;
         activeOverlayBackAction = new Runnable() {
             @Override public void run() { showBrowserLibrary(); }
         };
         activeOverlayDismissAction = null;
-        Motion.showPage(overlay, page, reduceMotion());
+        Motion.showPage(overlay, page, reduceMotion(), !overlayScrimReused);
     }
 
     private void showHistoryItemActions(final BrowserDataStore.HistoryItem item, final String query) {
@@ -8457,8 +8507,7 @@ public final class MainActivity extends Activity implements Runnable {
         final int activeCard = nightMode ? 0xff203652 : 0xffe8f0fe;
         final int pageText = nightMode ? DARK_TEXT : TEXT;
         final int pageMuted = nightMode ? DARK_MUTED : MUTED;
-        final FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(pageBackground);
+        final FrameLayout overlay = obtainOverlay(pageBackground);
         overlay.setClickable(true);
         overlay.setFocusableInTouchMode(true);
 
@@ -8594,13 +8643,11 @@ public final class MainActivity extends Activity implements Runnable {
         list.setItemsCanFocus(false);
         page.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        rootFrame.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        activeOverlay = overlay;
         activeOverlayPanel = page;
         activeOverlaySheet = false;
         activeOverlayBackAction = null;
         activeOverlayDismissAction = null;
-        Motion.showPage(overlay, page, reduceMotion());
+        Motion.showPage(overlay, page, reduceMotion(), !overlayScrimReused);
         add.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dismissOverlay(); newTab(); }
         });
@@ -8874,6 +8921,51 @@ public final class MainActivity extends Activity implements Runnable {
         resetOnlyTabToHome(false);
     }
 
+    private static void centerDialogTitle(final AlertDialog dialog, final String titleText) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        final View decor = dialog.getWindow().getDecorView();
+        applyCenteredTitle(decor, titleText);
+        // Re-apply after the first layout pass in case the platform resets gravity/width.
+        decor.post(new Runnable() {
+            @Override public void run() { applyCenteredTitle(decor, titleText); }
+        });
+    }
+
+    private static void applyCenteredTitle(View decor, String titleText) {
+        if (decor == null) return;
+        // Platform/Material AlertDialog uses android:id/alertTitle, not android.R.id.title.
+        int alertTitleId = Resources.getSystem().getIdentifier("alertTitle", "id", "android");
+        View found = alertTitleId != 0 ? decor.findViewById(alertTitleId) : null;
+        if (!(found instanceof TextView)) found = decor.findViewById(android.R.id.title);
+        if (!(found instanceof TextView) && titleText != null) {
+            found = findTextViewByText(decor, titleText);
+        }
+        if (!(found instanceof TextView)) return;
+        TextView title = (TextView) found;
+        ViewGroup.LayoutParams lp = title.getLayoutParams();
+        if (lp != null && lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            title.setLayoutParams(lp);
+        }
+        title.setGravity(Gravity.CENTER_HORIZONTAL
+                | (title.getGravity() & Gravity.VERTICAL_GRAVITY_MASK));
+        title.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    }
+
+    private static TextView findTextViewByText(View view, String text) {
+        if (view instanceof TextView && text.equals(((TextView) view).getText().toString())) {
+            return (TextView) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView hit = findTextViewByText(group.getChildAt(i), text);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
+    }
+
     private void showTabSearch() {
         final EditText input = new EditText(this);
         input.setSingleLine(true);
@@ -8886,6 +8978,7 @@ public final class MainActivity extends Activity implements Runnable {
         });
         dialog.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface ignored) {
+                centerDialogTitle(dialog, "搜索标签页");
                 dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View ignored) { dialog.dismiss(); showTabTools(); }
                 });
@@ -9775,6 +9868,7 @@ public final class MainActivity extends Activity implements Runnable {
                 .create();
         dialog.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface ignored) {
+                centerDialogTitle(dialog, "页面内查找");
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View ignored) {
                         String query = input.getText().toString().trim();
