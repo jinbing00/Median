@@ -5361,14 +5361,14 @@ public final class MainActivity extends Activity implements Runnable {
                 "标签页工具",
                 "书签与历史",
                 "下载中心",
-                bookmarked ? "管理当前收藏" : "收藏当前页面",
+                bookmarked ? "管理收藏" : "收藏本页",
                 "保护与脚本",
                 "桌面网站",
                 "深色模式",
                 "广告拦截",
                 "页面工具",
                 "扫描二维码",
-                "新建隐私窗口"
+                "隐私窗口"
         };
         int[] icons = new int[] {
                 BrowserIconView.PLUS, BrowserIconView.TABS, BrowserIconView.HISTORY,
@@ -6777,7 +6777,7 @@ public final class MainActivity extends Activity implements Runnable {
                 "广告拦截\n" + (adBlockEnabled ? "已开启" : "已关闭"),
                 "深色模式\n" + (nightMode ? "已开启" : "已关闭"),
                 "侧滑导航\n" + (edgeNavigationEnabled ? "已开启" : "已关闭"),
-                "标记页面广告\n" + (isNetworkPage(currentPageUrl) ? "点选并隐藏网页元素" : "请先打开网页"),
+                "标记广告\n" + (isNetworkPage(currentPageUrl) ? "点选并隐藏网页元素" : "请先打开网页"),
                 "浏览与搜索\n连接、启动和地址栏",
                 "主页与外观\n主页、布局和主题",
                 "脚本与拦截\n过滤器、规则和脚本",
@@ -6932,7 +6932,7 @@ public final class MainActivity extends Activity implements Runnable {
                 "密码库",
                 "书签与历史",
                 "存储与数据",
-                "新建隐私窗口",
+                "隐私窗口",
                 "退出时清理浏览数据\n不删除书签、密码、下载与脚本"
         };
         int[] icons = new int[] { BrowserIconView.SHIELD, BrowserIconView.SHARE, BrowserIconView.KEY,
