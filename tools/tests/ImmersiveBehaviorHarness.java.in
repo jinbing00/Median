@@ -20,6 +20,8 @@ public final class ImmersiveBehaviorSelfTest {
     private float immersiveGestureStartOffset, immersiveGestureOffset;
     private boolean keyboardVisible, pictureInPicture, reduced, systemBarsHidden;
     private int systemInsetTop = 24, systemInsetBottom = 16, renderedProgress = 35;
+    private int appliedKeyboardInset;
+    private boolean pageMarginKeyboardActive;
     private int pendingProgress;
     private boolean progressUpdatePending;
     private String currentPageUrl = "https://example.test/article";

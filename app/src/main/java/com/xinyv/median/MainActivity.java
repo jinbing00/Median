@@ -258,6 +258,7 @@ public final class MainActivity extends Activity implements Runnable {
     private boolean startupCustomRulesReady;
     private boolean startupSessionPending;
     private long lastExecutorBusyToastAt;
+    private long lastExternalBlockToastAt;
     private boolean deferredStartupPending;
     private boolean deferredStartupComplete;
     private final Runnable deferredStartup = new Runnable() {
@@ -351,6 +352,9 @@ public final class MainActivity extends Activity implements Runnable {
     private boolean keyboardVisible;
     private int legacyKeyboardOverlap;
     private int systemKeyboardBottom;
+    private int systemKeyboardMaxBottom;
+    private int appliedKeyboardInset;
+    private boolean pageMarginKeyboardActive;
     private boolean systemKeyboardVisible;
     private int systemInsetLeft;
     private int systemInsetTop;
@@ -1135,6 +1139,11 @@ public final class MainActivity extends Activity implements Runnable {
                     imeBottom = 0;
                 }
                 systemKeyboardBottom = imeBottom;
+                // The stable IME height keeps the page viewport from being resized on
+                // every frame of the keyboard animation.
+                systemKeyboardMaxBottom = Build.VERSION.SDK_INT >= 30 ?
+                        insets.getInsetsIgnoringVisibility(
+                                android.view.WindowInsets.Type.ime()).bottom : 0;
                 systemKeyboardVisible = imeVisible;
                 applyPageInsets();
                 return Build.VERSION.SDK_INT >= 30 ? insets : insets.consumeSystemWindowInsets();
@@ -1165,8 +1174,15 @@ public final class MainActivity extends Activity implements Runnable {
     private void applyPageInsets() {
         if (rootFrame == null) return;
         boolean fullSurface = immersivePageLayout || customView != null || isInPictureInPictureMode();
+        boolean wasKeyboardVisible = keyboardVisible;
         keyboardVisible = systemKeyboardVisible || legacyKeyboardOverlap > 0;
         int imeBottom = Math.max(systemKeyboardBottom, legacyKeyboardOverlap);
+        if (!keyboardVisible) appliedKeyboardInset = 0;
+        else if (!wasKeyboardVisible) appliedKeyboardInset = Math.max(systemKeyboardMaxBottom, imeBottom);
+        else if (imeBottom > appliedKeyboardInset + dp(8)) appliedKeyboardInset = imeBottom;
+        // Native chrome deliberately stays put while the IME is up: only the web
+        // content area is lifted. Keeping root padding free of the IME height is
+        // what stops the address bar and bottom toolbar from jumping.
         int top = fullSurface ? 0 : systemInsetTop;
         int bottom = fullSurface ? 0 : systemInsetBottom;
         if (rootFrame.getPaddingLeft() != systemInsetLeft || rootFrame.getPaddingTop() != top ||
@@ -1221,13 +1237,17 @@ public final class MainActivity extends Activity implements Runnable {
     private void updatePageMargins() {
         if (webContainer == null) return;
         // Changing the viewport while WebView is tracking a finger changes its scroll
-        // geometry mid-gesture. Commit the new space after UP/CANCEL instead.
+        // geometry mid-gesture. Commit the new space after UP/CANCEL instead. A margin
+        // previously enlarged for the keyboard must still be restored immediately.
         if (immersiveGestureActive && immersivePageLayout && !keyboardVisible &&
-                customView == null && !isInPictureInPictureMode()) return;
+                customView == null && !isInPictureInPictureMode() && !pageMarginKeyboardActive) return;
+        pageMarginKeyboardActive = appliedKeyboardInset > 0;
         boolean fullscreen = isInPictureInPictureMode() || (immersivePageLayout && chromeHiddenByScroll);
         int top = fullscreen ? 0 : dp(94) + (immersivePageLayout ? systemInsetTop : 0);
-        int bottom = fullscreen ? 0 : dp(62) +
-                (immersivePageLayout ? systemInsetBottom : 0);
+        // Lift only the page viewport above the IME; the native top/bottom chrome
+        // keeps its fixed position and never follows the keyboard.
+        int bottom = (fullscreen ? 0 : dp(62) +
+                (immersivePageLayout ? systemInsetBottom : 0)) + appliedKeyboardInset;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) webContainer.getLayoutParams();
         if (params.topMargin == top && params.bottomMargin == bottom) return;
         // Native space is required here: an overlay makes a page's first and last
@@ -3733,7 +3753,7 @@ public final class MainActivity extends Activity implements Runnable {
         }
         if (isNetworkPage(url) || "about:blank".equalsIgnoreCase(url) || isOfflineUrl(url)) return false;
         if (url.regionMatches(true, 0, "data:", 0, 5) || url.regionMatches(true, 0, "about:", 0, 6)) { toast("已阻止网页跳转到不透明内部地址"); return true; }
-        confirmExternalNavigation(url);
+        handleExternalNavigation(url);
         return true;
     }
 
@@ -6841,27 +6861,29 @@ public final class MainActivity extends Activity implements Runnable {
         String host = currentHost();
         String[] items = new String[] {
                 "当前网站权限\n" + (host.length() == 0 ? "请先打开网页" : host),
+                "打开外部应用\n当前：" + ExternalAppPolicy.label(externalAppMode()),
                 "密码库",
                 "书签与历史",
                 "存储与数据",
                 "新建隐私窗口",
                 "退出时清理浏览数据\n不删除书签、密码、下载与脚本"
         };
-        int[] icons = new int[] { BrowserIconView.SHIELD, BrowserIconView.KEY,
+        int[] icons = new int[] { BrowserIconView.SHIELD, BrowserIconView.SHARE, BrowserIconView.KEY,
                 BrowserIconView.HISTORY, BrowserIconView.STORAGE, BrowserIconView.SHIELD, BrowserIconView.CLOSE };
         int[] kinds = new int[] { SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
-                SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
+                SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
                 clearDataOnExit ? SHEET_ROW_TOGGLE_ON : SHEET_ROW_TOGGLE_OFF };
         showActionSheet("隐私与数据", "本地优先", items, icons,
                 kinds, null, this, new SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) showSiteSettings();
-                        else if (which == 1) showPasswordMenu(new Runnable() {
+                        else if (which == 1) showExternalAppModeChoice();
+                        else if (which == 2) showPasswordMenu(new Runnable() {
                             @Override public void run() { showPrivacyDataSettings(); }
                         });
-                        else if (which == 2) showBrowserLibrary();
-                        else if (which == 3) showStoragePanel(MainActivity.this);
-                        else if (which == 4) openPrivateWindow();
+                        else if (which == 3) showBrowserLibrary();
+                        else if (which == 4) showStoragePanel(MainActivity.this);
+                        else if (which == 5) openPrivateWindow();
                         else {
                             clearDataOnExit = !clearDataOnExit;
                             prefs.edit().putBoolean("clear_data_on_exit", clearDataOnExit).apply();
@@ -7056,14 +7078,15 @@ public final class MainActivity extends Activity implements Runnable {
     private void showSearchEngineDialog(final Runnable returnAction) {
         SettingsDialogReturn back = new SettingsDialogReturn(returnAction);
         final List<SearchEngineStore.Engine> custom = searchEngines.customEngines();
-        final String[] values = new String[custom.size() + 4];
+        final String[] values = new String[custom.size() + 5];
         final String[] labels = new String[values.length];
         values[0] = "google"; labels[0] = "Google";
         values[1] = "baidu"; labels[1] = "百度";
         values[2] = "bing"; labels[2] = "Bing";
+        values[3] = "metaso"; labels[3] = "秘塔AI";
         for (int i = 0; i < custom.size(); i++) {
-            values[i + 3] = custom.get(i).id;
-            labels[i + 3] = custom.get(i).name;
+            values[i + 4] = custom.get(i).id;
+            labels[i + 4] = custom.get(i).name;
         }
         values[values.length - 1] = "";
         labels[labels.length - 1] = "＋ 添加自定义搜索引擎";
@@ -10573,6 +10596,51 @@ public final class MainActivity extends Activity implements Runnable {
         SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? null : siteSettingsStore.forHost(host);
         if (site != null && site.compatibilityMode()) return false;
         return host.length() > 0 && !host.endsWith(".onion") && !NetworkSecurity.isObviouslyLocalHost(host);
+    }
+
+    private String externalAppMode() {
+        if (prefs == null) return ExternalAppPolicy.DEFAULT;
+        return ExternalAppPolicy.normalize(prefs.getString(ExternalAppPolicy.KEY, ExternalAppPolicy.DEFAULT));
+    }
+
+    private void handleExternalNavigation(String url) {
+        String mode = externalAppMode();
+        if (ExternalAppPolicy.ALLOW.equals(mode)) startExternalNavigation(url);
+        else if (ExternalAppPolicy.BLOCK.equals(mode)) {
+            // A hostile/looping page can fire the same scheme several times per second.
+            // Keep the silent block, but do not stack identical toasts over each other.
+            long now = SystemClock.uptimeMillis();
+            if (now - lastExternalBlockToastAt > 4000L) {
+                lastExternalBlockToastAt = now;
+                toast("已阻止打开外部应用");
+            }
+        }
+        else confirmExternalNavigation(url);
+    }
+
+    private void showExternalAppModeChoice() {
+        final String[] modes = ExternalAppPolicy.modes();
+        String[] labels = ExternalAppPolicy.labels();
+        int checked = ExternalAppPolicy.indexOf(externalAppMode());
+        final Runnable back = new Runnable() {
+            @Override public void run() { showPrivacyDataSettings(); }
+        };
+        new AlertDialog.Builder(this).setTitle("打开外部应用")
+                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        String mode = modes[which];
+                        prefs.edit().putString(ExternalAppPolicy.KEY, mode).apply();
+                        toast("打开外部应用：" + ExternalAppPolicy.label(mode));
+                        showPrivacyDataSettings();
+                    }
+                })
+                .setNegativeButton("取消", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) { back.run(); }
+                })
+                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                    @Override public void onCancel(DialogInterface dialog) { back.run(); }
+                }).show();
     }
 
     private void confirmExternalNavigation(final String url) {

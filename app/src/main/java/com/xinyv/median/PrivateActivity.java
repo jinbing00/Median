@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -62,6 +63,7 @@ public final class PrivateActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 501;
     private static final String HOME = "https://median-private.invalid/";
     private static final long INITIAL_NAVIGATION_ACK_MS = 450L;
+    private long lastExternalBlockToastAt;
     private static final byte[] EMPTY = new byte[0];
     private static boolean privateDataDirectoryConfigured;
     private final AdBlockEngine adBlock = new AdBlockEngine();
@@ -73,6 +75,7 @@ public final class PrivateActivity extends Activity {
     private FilterSubscriptionStore filterStore;
     private FrameLayout webContainer;
     private WebView webView;
+    private int privateKeyboardInset;
     private String homeToken;
     private EditText address;
     private ProgressBar progress;
@@ -371,7 +374,11 @@ public final class PrivateActivity extends Activity {
     }
 
     private void installSystemBarInsets(final View target) {
-        if (target == null || android.os.Build.VERSION.SDK_INT < 30) return;
+        if (target == null) return;
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            installLegacyKeyboardObserver(target);
+            return;
+        }
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         android.view.WindowInsetsController controller = getWindow().getInsetsController();
@@ -382,13 +389,47 @@ public final class PrivateActivity extends Activity {
             @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
                 // The listener is registered only on R+, and may be invoked independently.
                 if (android.os.Build.VERSION.SDK_INT < 30) return insets;
-                android.graphics.Insets bars = insets.getInsets(
+                // Ignoring visibility keeps this padding stable while the IME animates,
+                // so the native address bar and toolbar never jump.
+                android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
                         android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                // Lift only the page viewport above the IME. A stable IME height avoids
+                // resizing the WebView on every frame of the keyboard animation.
+                boolean imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
+                int stableIme = Math.max(
+                        insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.ime()).bottom,
+                        insets.getInsets(android.view.WindowInsets.Type.ime()).bottom);
+                applyPrivateKeyboardInset(imeVisible ? Math.max(0, stableIme - bars.bottom) : 0);
                 return insets;
             }
         });
         target.requestApplyInsets();
+    }
+
+    /** Pre-R fallback: with ADJUST_NOTHING the visible frame reveals the IME height. */
+    private void installLegacyKeyboardObserver(final View target) {
+        target.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    private final android.graphics.Rect frame = new android.graphics.Rect();
+                    private final int[] location = new int[2];
+                    @Override public void onGlobalLayout() {
+                        if (activityDestroyed) return;
+                        target.getWindowVisibleDisplayFrame(frame);
+                        target.getLocationOnScreen(location);
+                        int overlap = Math.max(0, location[1] + target.getHeight() - frame.bottom);
+                        applyPrivateKeyboardInset(overlap > dp(100) ? overlap : 0);
+                    }
+                });
+    }
+
+    private void applyPrivateKeyboardInset(int inset) {
+        if (webContainer == null || inset == privateKeyboardInset) return;
+        privateKeyboardInset = inset;
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) webContainer.getLayoutParams();
+        if (params == null || params.bottomMargin == inset) return;
+        params.bottomMargin = inset;
+        webContainer.setLayoutParams(params);
     }
 
     private TextView button(String text, String description) {
@@ -533,7 +574,7 @@ public final class PrivateActivity extends Activity {
             Toast.makeText(this, "已阻止网页跳转到不透明内部地址", Toast.LENGTH_SHORT).show();
             return true;
         }
-        confirmExternal(url);
+        handleExternal(url);
         return true;
     }
 
@@ -565,6 +606,7 @@ public final class PrivateActivity extends Activity {
             String encoded = URLEncoder.encode(query == null ? "" : query, "UTF-8");
             if ("baidu".equals(engine)) loadNetworkUrl("https://www.baidu.com/s?wd=" + encoded);
             else if ("bing".equals(engine)) loadNetworkUrl("https://www.bing.com/search?q=" + encoded);
+            else if ("metaso".equals(engine)) loadNetworkUrl("https://metaso.cn/?q=" + encoded);
             else loadNetworkUrl("https://www.google.com/search?q=" + encoded);
         } catch (Exception ignored) {}
     }
@@ -644,30 +686,53 @@ public final class PrivateActivity extends Activity {
         });
     }
 
+    private String externalAppMode() {
+        return ExternalAppPolicy.normalize(
+                getSharedPreferences("median_browser_v2", MODE_PRIVATE)
+                        .getString(ExternalAppPolicy.KEY, ExternalAppPolicy.DEFAULT));
+    }
+
+    private void handleExternal(String url) {
+        String mode = externalAppMode();
+        if (ExternalAppPolicy.ALLOW.equals(mode)) startExternal(url);
+        else if (ExternalAppPolicy.BLOCK.equals(mode)) {
+            long now = SystemClock.uptimeMillis();
+            if (now - lastExternalBlockToastAt > 4000L) {
+                lastExternalBlockToastAt = now;
+                Toast.makeText(this, "已阻止打开外部应用", Toast.LENGTH_SHORT).show();
+            }
+        }
+        else confirmExternal(url);
+    }
+
     private void confirmExternal(final String url) {
         new AlertDialog.Builder(this).setTitle("离开隐私窗口？")
                 .setMessage("外部应用可能记录这次操作。仅在你信任当前网站时继续。")
                 .setPositiveButton("继续", new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                        try {
-                            Intent intent;
-                            if (url.regionMatches(true, 0, "intent:", 0, 7)) {
-                                Intent parsed = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
-                                if (parsed.getData() == null) throw new IllegalArgumentException("外部地址无效");
-                                intent = new Intent(Intent.ACTION_VIEW, parsed.getData());
-                            } else intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                            intent.addCategory(Intent.CATEGORY_BROWSABLE);
-                            intent.setComponent(null);
-                            intent.setPackage(null);
-                            intent.setSelector(null);
-                            int unsafeGrants = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
-                                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION;
-                            intent.setFlags(intent.getFlags() & ~unsafeGrants);
-                            intent.setClipData(null);
-                            startActivity(intent);
-                        } catch (Exception ignored) { Toast.makeText(PrivateActivity.this, "无法打开链接", Toast.LENGTH_SHORT).show(); }
+                        startExternal(url);
                     }
                 }).setNegativeButton("取消", null).show();
+    }
+
+    private void startExternal(String url) {
+        try {
+            Intent intent;
+            if (url.regionMatches(true, 0, "intent:", 0, 7)) {
+                Intent parsed = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+                if (parsed.getData() == null) throw new IllegalArgumentException("外部地址无效");
+                intent = new Intent(Intent.ACTION_VIEW, parsed.getData());
+            } else intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            intent.setComponent(null);
+            intent.setPackage(null);
+            intent.setSelector(null);
+            int unsafeGrants = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION;
+            intent.setFlags(intent.getFlags() & ~unsafeGrants);
+            intent.setClipData(null);
+            startActivity(intent);
+        } catch (Exception ignored) { Toast.makeText(PrivateActivity.this, "无法打开链接", Toast.LENGTH_SHORT).show(); }
     }
 
     private static boolean isHome(String url) { return UrlCleaner.isInternalPage(url, "median-private.invalid"); }

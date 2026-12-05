@@ -96,7 +96,8 @@ public final class HomeHistoryRegression extends CallbackBase {
     void showBrowserChrome(boolean animate){}
     boolean reduceMotion(){return false;}
     void updateAddressBar(){}
-    void hideKeyboard(){}
+    int keyboardHides;
+    void hideKeyboard(){keyboardHides++;}
     void showHome(){showHome(false);}
     void installAddressListener(){
 ${source.slice(focusStart, focusEnd)}
@@ -208,6 +209,16 @@ ${methods}
             host.addressBar.text="old text";host.addressBar.listener.onFocusChange(new View(),true);
             check(host.addressBar.text.equals(url.equals(NETWORK)?NETWORK:""),"focused address exposed an internal blank URL or changed real address");
             check(host.addressBar.selections==1,"focus no longer selects the current address");
+        });
+        scenario("blurring the address bar always hides the IME",()->{
+            HomeHistoryRegression host=new HomeHistoryRegression();host.installAddressListener();
+            host.addressBar.listener.onFocusChange(new View(),false);
+            check(host.keyboardHides==1,"blurring the address bar left the keyboard up");
+        });
+        scenario("focusing the address bar keeps the IME",()->{
+            HomeHistoryRegression host=new HomeHistoryRegression();host.installAddressListener();
+            host.addressBar.listener.onFocusChange(new View(),true);
+            check(host.keyboardHides==0,"focusing the address bar hid the keyboard");
         });
         for(String failure:failures)System.err.println("FAIL "+failure);
         if(!failures.isEmpty())throw new AssertionError(failures.size()+" of "+cases+" homepage/history scenarios failed");

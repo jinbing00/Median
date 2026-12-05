@@ -78,6 +78,7 @@ final class SearchEngineStore {
         if ("baidu".equals(id)) return "百度";
         if ("bing".equals(id)) return "Bing";
         if ("google".equals(id)) return "Google";
+        if ("metaso".equals(id)) return "秘塔AI";
         Engine engine = get(id);
         return engine == null ? "Google" : engine.name;
     }
@@ -86,6 +87,7 @@ final class SearchEngineStore {
         if ("baidu".equals(id)) return "https://www.baidu.com/s?wd=%s";
         if ("bing".equals(id)) return "https://www.bing.com/search?q=%s";
         if ("google".equals(id)) return "https://www.google.com/search?q=%s";
+        if ("metaso".equals(id)) return "https://metaso.cn/?q=%s";
         Engine engine = get(id);
         return engine == null ? "https://www.google.com/search?q=%s" : engine.template;
     }
@@ -127,7 +129,7 @@ final class SearchEngineStore {
     }
 
     static boolean isBuiltIn(String id) {
-        return "google".equals(id) || "baidu".equals(id) || "bing".equals(id);
+        return "google".equals(id) || "baidu".equals(id) || "bing".equals(id) || "metaso".equals(id);
     }
 
     static boolean validTemplate(String value) {

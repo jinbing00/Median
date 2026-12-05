@@ -164,7 +164,7 @@ final class HomePage {
         if (options.showSearch) {
             page.append("<form id='form'><div class='search'><span class='mag'></span><input id='q' autocomplete='off' enterkeyhint='search' placeholder='搜索或输入网址'></div></form>");
             if (options.showEngines) {
-                page.append("<div class='engines'><button class='chip' data-e='google'>Google</button><button class='chip' data-e='baidu'>百度</button><button class='chip' data-e='bing'>Bing</button>");
+                page.append("<div class='engines'><button class='chip' data-e='google'>Google</button><button class='chip' data-e='baidu'>百度</button><button class='chip' data-e='bing'>Bing</button><button class='chip' data-e='metaso'>秘塔AI</button>");
                 if (customEngines != null) for (SearchEngineStore.Engine item : customEngines)
                     page.append("<button class='chip' data-e='").append(escape(item.id)).append("'>")
                             .append(escape(item.name)).append("</button>");
