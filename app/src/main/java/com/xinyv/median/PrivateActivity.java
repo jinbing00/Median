@@ -76,6 +76,7 @@ public final class PrivateActivity extends Activity {
     private FrameLayout webContainer;
     private WebView webView;
     private int privateKeyboardInset;
+    private boolean navigationMarginFrozen;
     private String homeToken;
     private EditText address;
     private ProgressBar progress;
@@ -288,9 +289,13 @@ public final class PrivateActivity extends Activity {
         address.setBackgroundColor(Color.rgb(43, 46, 51));
         address.setPadding(dp(15), 0, dp(15), 0);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
+        BrowserIconView go = new BrowserIconView(this, BrowserIconView.GO);
+        go.setContentDescription("搜索");
+        go.setTintColor(Color.rgb(220, 223, 228));
         TextView close = button("×", "关闭隐私浏览");
         top.addView(mask, new LinearLayout.LayoutParams(dp(42), dp(44)));
         top.addView(address, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        top.addView(go, new LinearLayout.LayoutParams(dp(42), dp(44)));
         top.addView(close, new LinearLayout.LayoutParams(dp(44), dp(44)));
         root.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
 
@@ -341,13 +346,14 @@ public final class PrivateActivity extends Activity {
         address.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
                 if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
-                    loadInput(address.getText().toString());
-                    address.clearFocus();
-                    hideKeyboard();
+                    submitAddress();
                     return true;
                 }
                 return false;
             }
+        });
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { submitAddress(); }
         });
         address.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean hasFocus) {
@@ -424,7 +430,7 @@ public final class PrivateActivity extends Activity {
     }
 
     private void applyPrivateKeyboardInset(int inset) {
-        if (webContainer == null || inset == privateKeyboardInset) return;
+        if (webContainer == null || navigationMarginFrozen) return;
         privateKeyboardInset = inset;
         LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) webContainer.getLayoutParams();
         if (params == null || params.bottomMargin == inset) return;
@@ -495,6 +501,7 @@ public final class PrivateActivity extends Activity {
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (activityDestroyed || view != webView) return;
+                unfreezeNavigationMargins();
                 if (!startedPageUrl.equals(navigationDocumentUrl(url))) return;
                 initialNavigationGuard.acknowledge(url);
                 refreshEdgeGestureExclusion();
@@ -555,8 +562,13 @@ public final class PrivateActivity extends Activity {
         if ("median".equalsIgnoreCase(parsed.getScheme())) {
             if (!InternalNavigationPolicy.canHandleCommand(trustedHome, false)) return true;
             String action = parsed.getHost();
-            if ("search".equals(action))
-                loadInput(parsed.getQueryParameter("q"), parsed.getQueryParameter("engine"));
+            if ("search".equals(action)) {
+                final String query = parsed.getQueryParameter("q");
+                final String engine = parsed.getQueryParameter("engine");
+                prepareSubmittedNavigation(new Runnable() {
+                    @Override public void run() { loadInput(query, engine); }
+                });
+            }
             else if ("bookmarks".equals(action))
                 Toast.makeText(this, "隐私窗口不读取或保存书签", Toast.LENGTH_SHORT).show();
             return true;
@@ -576,6 +588,50 @@ public final class PrivateActivity extends Activity {
         }
         handleExternal(url);
         return true;
+    }
+
+    /** Shared submit path for the address bar: IME action and the on-screen arrow button. */
+    private void submitAddress() {
+        if (address == null) return;
+        final String input = address.getText().toString();
+        hideKeyboard();
+        address.clearFocus();
+        prepareSubmittedNavigation(new Runnable() {
+            @Override public void run() { loadInput(input); }
+        });
+    }
+
+    /**
+     * Settle then freeze the viewport until the new document paints, so a late IME inset
+     * callback cannot resize WebView after loadUrl and blank the first frame. Shared by
+     * the address bar and the home page's in-Web search field.
+     */
+    private void prepareSubmittedNavigation(Runnable load) {
+        // The home page search field is an input inside WebView; dismiss its IME before
+        // loadUrl so it cannot stay up while the first frame paints and blank the page.
+        dismissNavigationKeyboard();
+        applyPrivateKeyboardInset(0);
+        navigationMarginFrozen = true;
+        handler.post(load);
+        handler.postDelayed(new Runnable() {
+            @Override public void run() { unfreezeNavigationMargins(); }
+        }, 1200L);
+    }
+
+    private void dismissNavigationKeyboard() {
+        InputMethodManager manager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (manager == null) return;
+        View focus = getCurrentFocus();
+        android.os.IBinder token = focus != null ? focus.getWindowToken() : null;
+        if (token == null && webView != null) token = webView.getWindowToken();
+        if (token != null) manager.hideSoftInputFromWindow(token, 0);
+        if (webView != null) webView.clearFocus();
+    }
+
+    private void unfreezeNavigationMargins() {
+        if (!navigationMarginFrozen) return;
+        navigationMarginFrozen = false;
+        applyPrivateKeyboardInset(privateKeyboardInset);
     }
 
     private void loadInput(String input) {

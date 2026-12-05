@@ -218,6 +218,7 @@ public final class MainActivity extends Activity implements Runnable {
     private BrowserIconView tabButton;
     private BrowserIconView shieldButton;
     private BrowserIconView refreshButton;
+    private BrowserIconView goButton;
     private View startupSurface;
     private TextView startupStatus;
     private ValueCallback<Uri[]> fileChooserCallback;
@@ -355,6 +356,7 @@ public final class MainActivity extends Activity implements Runnable {
     private int systemKeyboardMaxBottom;
     private int appliedKeyboardInset;
     private boolean pageMarginKeyboardActive;
+    private boolean navigationMarginFrozen;
     private boolean systemKeyboardVisible;
     private int systemInsetLeft;
     private int systemInsetTop;
@@ -942,6 +944,9 @@ public final class MainActivity extends Activity implements Runnable {
         addressBar.setPadding(dp(8), 0, dp(8), 0);
         addressPill.addView(addressBar, new LinearLayout.LayoutParams(0, dp(46), 1f));
 
+        goButton = iconButton(BrowserIconView.GO, "搜索");
+        addressPill.addView(goButton, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
         refreshButton = iconButton(BrowserIconView.RELOAD, "刷新");
         addressPill.addView(refreshButton, new LinearLayout.LayoutParams(dp(42), dp(42)));
         topBar.addView(addressPill, new LinearLayout.LayoutParams(0, dp(46), 1f));
@@ -1030,13 +1035,14 @@ public final class MainActivity extends Activity implements Runnable {
             @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
                 if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH ||
                         (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
-                    loadInput(addressBar.getText().toString());
-                    hideKeyboard();
-                    addressBar.clearFocus();
+                    submitAddressBar();
                     return true;
                 }
                 return false;
             }
+        });
+        goButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { submitAddressBar(); }
         });
         addressBar.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean hasFocus) {
@@ -1236,6 +1242,10 @@ public final class MainActivity extends Activity implements Runnable {
 
     private void updatePageMargins() {
         if (webContainer == null) return;
+        // While a submitted navigation is loading, keep the viewport size fixed. A late
+        // keyboard inset callback would otherwise resize the WebView right after loadUrl
+        // and leave Chromium rendering a blank first frame until a manual reload.
+        if (navigationMarginFrozen) return;
         // Changing the viewport while WebView is tracking a finger changes its scroll
         // geometry mid-gesture. Commit the new space after UP/CANCEL instead. A margin
         // previously enlarged for the keyboard must still be restored immediately.
@@ -2408,6 +2418,7 @@ public final class MainActivity extends Activity implements Runnable {
 
             @Override
             public void onPageCommitVisible(WebView view, String url) {
+                if (view == webView) unfreezeNavigationMargins();
                 super.onPageCommitVisible(view, url);
                 retireMainFrameNavigation(view, url);
                 String expectedDocument = startedPageUrls.get(view);
@@ -3713,12 +3724,16 @@ public final class MainActivity extends Activity implements Runnable {
             if ("engine".equals(host)) {
                 setSearchEngine(uri.getQueryParameter("name"));
             } else if ("search".equals(host)) {
-                String engine = uri.getQueryParameter("engine");
-                String query = uri.getQueryParameter("q");
+                final String engine = uri.getQueryParameter("engine");
+                final String query = uri.getQueryParameter("q");
                 setSearchEngine(engine);
-                loadInput(query);
+                prepareSubmittedNavigation(new Runnable() {
+                    @Override public void run() { loadInput(query); }
+                });
             } else if ("open".equals(host)) {
-                loadInput(uri.getQueryParameter("url"));
+                prepareSubmittedNavigation(new Runnable() {
+                    @Override public void run() { loadInput(uri.getQueryParameter("url")); }
+                });
             } else if ("bookmarks".equals(host)) {
                 openBookmarkManager(null);
             } else if ("folders".equals(host)) {
@@ -4016,6 +4031,58 @@ public final class MainActivity extends Activity implements Runnable {
                 hostOf(url) + "\nSystem WebView：" + webViewVersion + "\n引擎准备：" + webViewStartupDiagnostic +
                 "\n连接准备：" + WebViewNavigationWarmupCompat.getDiagnosticReport();
         prefs.edit().putString(PREF_STARTUP_DIAGNOSTIC, report).apply();
+    }
+
+    /** Shared submit path for the address bar: IME action and the on-screen arrow button. */
+    private void submitAddressBar() {
+        if (addressBar == null) return;
+        final String input = addressBar.getText().toString();
+        hideKeyboard();
+        addressBar.clearFocus();
+        prepareSubmittedNavigation(new Runnable() {
+            @Override public void run() {
+                loadInput(input);
+                updateAddressBar();
+            }
+        });
+    }
+
+    /**
+     * Settle the viewport to its final (no-keyboard) size, then freeze it until the
+     * submitted document paints. A late IME inset callback must not resize WebView
+     * between loadUrl and the first frame, which otherwise leaves a blank page.
+     * Shared by the native address bar and the home page's in-Web search field.
+     */
+    private void prepareSubmittedNavigation(Runnable load) {
+        // Dismiss the IME no matter which field raised it. The address bar is a native
+        // EditText, but the home page search field is an input inside WebView; its IME
+        // can stay up while loadUrl paints the first frame, which blanks the page on the
+        // first attempt and only works on a second search once the IME is already gone.
+        dismissNavigationKeyboard();
+        appliedKeyboardInset = 0;
+        updatePageMargins();
+        navigationMarginFrozen = true;
+        uiHandler.post(load);
+        // Never stay frozen if a provider never reports a commit.
+        uiHandler.postDelayed(new Runnable() {
+            @Override public void run() { unfreezeNavigationMargins(); }
+        }, 1200L);
+    }
+
+    private void dismissNavigationKeyboard() {
+        InputMethodManager manager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (manager == null) return;
+        View focus = getCurrentFocus();
+        android.os.IBinder token = focus != null ? focus.getWindowToken() : null;
+        if (token == null && webView != null) token = webView.getWindowToken();
+        if (token != null) manager.hideSoftInputFromWindow(token, 0);
+        if (webView != null) webView.clearFocus();
+    }
+
+    private void unfreezeNavigationMargins() {
+        if (!navigationMarginFrozen) return;
+        navigationMarginFrozen = false;
+        updatePageMargins();
     }
 
     private void loadInput(String input) {

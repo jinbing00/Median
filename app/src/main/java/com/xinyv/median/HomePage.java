@@ -42,6 +42,7 @@ final class HomePage {
             ".search:focus-within{transform:scale(1.009);box-shadow:0 4px 16px rgba(0,0,0,.22)}" +
             ".mag{width:15px;height:15px;border:2px solid var(--search-muted);border-radius:50%;position:relative;flex:none;margin:0 15px 0 2px}.mag:after{content:'';position:absolute;width:7px;height:2px;background:var(--search-muted);right:-6px;bottom:-3px;transform:rotate(45deg);border-radius:2px}" +
             ".search input{border:0;outline:0;font-size:17px;flex:1;min-width:0;background:transparent;color:var(--search-text)}.search input::placeholder{color:var(--search-muted)}" +
+            ".search .go{width:34px;height:34px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;padding:0}.search .go:active{transform:scale(.88)}.search .go:before{content:'';width:9px;height:9px;border-top:2px solid var(--search-muted);border-right:2px solid var(--search-muted);transform:rotate(45deg) translate(-1px,1px)}" +
             ".engines{display:flex;justify-content:center;margin-top:15px;flex-wrap:wrap}.chip{border:0;background:transparent;border-radius:18px;padding:8px 14px;margin:3px;font-size:13px;color:var(--secondary)}.chip:active{transform:scale(.9)}.chip.active{background:var(--accent);font-weight:650;color:#fff}" +
             ".shortcuts{display:grid;gap:16px 8px;margin:28px auto 0;max-width:440px}.shortcut{text-decoration:none;color:var(--fg);min-width:0;display:flex;flex-direction:column;align-items:center}" +
             ".tile{display:grid;place-items:center;width:50px;height:50px;border-radius:var(--tile-radius);background:var(--surface);font-size:19px;font-weight:650;box-shadow:0 1px 5px rgba(0,0,0,.13);transition:transform .14s;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}" +
@@ -162,7 +163,7 @@ final class HomePage {
         if (options.subtitle.length() > 0) page.append("<div class='subtitle'>").append(escape(options.subtitle)).append("</div>");
         else page.append("<div class='subtitle'></div>");
         if (options.showSearch) {
-            page.append("<form id='form'><div class='search'><span class='mag'></span><input id='q' autocomplete='off' enterkeyhint='search' placeholder='搜索或输入网址'></div></form>");
+            page.append("<form id='form'><div class='search'><span class='mag'></span><input id='q' autocomplete='off' enterkeyhint='search' placeholder='搜索或输入网址'><button class='go' type='submit' aria-label='搜索'></button></div></form>");
             if (options.showEngines) {
                 page.append("<div class='engines'><button class='chip' data-e='google'>Google</button><button class='chip' data-e='baidu'>百度</button><button class='chip' data-e='bing'>Bing</button><button class='chip' data-e='metaso'>秘塔AI</button>");
                 if (customEngines != null) for (SearchEngineStore.Engine item : customEngines)
