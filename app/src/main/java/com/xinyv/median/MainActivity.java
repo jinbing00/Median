@@ -398,6 +398,7 @@ public final class MainActivity extends Activity implements Runnable {
     }
     private final ConcurrentHashMap<WebView, AdPickerSession> adPickerSessions = new ConcurrentHashMap<WebView, AdPickerSession>();
     private final Set<WebView> qrScannerViews = ConcurrentHashMap.newKeySet();
+    private NativeQrScanner nativeQrScanner;
     private final Set<String> faviconFetchQueued = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<WebView, String> renderedHomeKeys = new ConcurrentHashMap<WebView, String>();
     private String cachedHomeKey = "";
@@ -6439,10 +6440,50 @@ public final class MainActivity extends Activity implements Runnable {
         trustedHomeViews.remove(source);
         customHomeViews.remove(source);
         renderedHomeKeys.remove(source);
-        source.loadDataWithBaseURL(QR_URL, QrScannerPage.html(qrToken(), nightMode),
+        // Keep the WebView on a trivial local QR document so the existing tab/back state machine
+        // stays intact; the native Camera2 + ZXing overlay does the actual scanning.
+        source.loadDataWithBaseURL(QR_URL, "<!doctype html><html><body></body></html>",
                 "text/html", "UTF-8", QR_URL);
         updateCurrentTab(QR_URL, "扫描二维码");
         requestChromeUpdate();
+        showNativeScannerOverlay();
+    }
+
+    private void showNativeScannerOverlay() {
+        // WebView callbacks can re-enter the QR destination while the native layer is already
+        // visible. Rebuilding it here races Camera2 configure/close callbacks, so keep the live one.
+        if (nativeQrScanner != null && nativeQrScanner.isActive()
+                && nativeQrScanner.getParent() == rootFrame) return;
+        dismissNativeScannerOverlay();
+        if (rootFrame == null) return;
+        nativeQrScanner = new NativeQrScanner(this, new NativeQrScanner.Callback() {
+            @Override public void onResult(String value) {
+                dismissNativeScannerOverlay();
+                showQrResult(value);
+            }
+            @Override public void onCancel() {
+                dismissNativeScannerOverlay();
+                returnFromQrScanner();
+            }
+            @Override public void onUseSystemScanner() {
+                dismissNativeScannerOverlay();
+                if (!launchExternalQrScanner()) {
+                    toast("没有可返回扫码结果的系统应用，已切回内置扫码");
+                    showQrScannerPage();
+                }
+            }
+        }, nightMode, dp(24));
+        rootFrame.addView(nativeQrScanner, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        nativeQrScanner.start();
+    }
+
+    private void dismissNativeScannerOverlay() {
+        if (nativeQrScanner == null) return;
+        nativeQrScanner.destroy();
+        if (nativeQrScanner.getParent() != null && rootFrame != null)
+            rootFrame.removeView(nativeQrScanner);
+        nativeQrScanner = null;
     }
 
     private boolean handleQrScannerPrompt(final WebView source, String message, String value,
@@ -6549,6 +6590,10 @@ public final class MainActivity extends Activity implements Runnable {
     }
 
     private void resumeQrScannerIfNeeded() {
+        if (nativeQrScanner != null) {
+            nativeQrScanner.start();
+            return;
+        }
         if (webView == null || !isQrScannerUrl(webView.getUrl()) || !qrScannerViews.contains(webView)) return;
         try { webView.evaluateJavascript("window.__medianRestartScanner&&window.__medianRestartScanner();", null); }
         catch (RuntimeException ignored) {}
@@ -10876,6 +10921,7 @@ public final class MainActivity extends Activity implements Runnable {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (nativeQrScanner != null) nativeQrScanner.onPermissionResult(requestCode, grantResults);
         boolean granted = grantResults.length > 0;
         for (int result : grantResults) if (result != PackageManager.PERMISSION_GRANTED) granted = false;
         if (requestCode == WEB_PERMISSION_REQUEST && pendingPermissionRequest != null) {
@@ -11640,6 +11686,7 @@ public final class MainActivity extends Activity implements Runnable {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (nativeQrScanner != null && nativeQrScanner.handleGalleryResult(requestCode, resultCode, data)) return;
         if (requestCode == DOWNLOAD_DIRECTORY_REQUEST) {
             DownloadDirectory.handlePickerResult(this, resultCode, data, new Runnable() {
                 @Override public void run() { showDownloadSettings(); }
@@ -11703,7 +11750,10 @@ public final class MainActivity extends Activity implements Runnable {
     }
 
     private void handleBrowserBack() {
-        if (overlayDismissInProgress) {
+        if (nativeQrScanner != null) {
+            dismissNativeScannerOverlay();
+            returnFromQrScanner();
+        } else if (overlayDismissInProgress) {
             return;
         } else if (activeOverlay != null) {
             navigateOverlayBack();
@@ -11756,6 +11806,7 @@ public final class MainActivity extends Activity implements Runnable {
     protected void onPause() {
         immersiveGestureActive = false;
         updatePageMargins();
+        if (nativeQrScanner != null) nativeQrScanner.stop();
         boolean pictureInPicture = isInPictureInPictureMode();
         activityResumed = pictureInPicture;
         startupReadiness.set(StartupReadiness.RESUMED, pictureInPicture);

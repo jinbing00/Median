@@ -19,7 +19,7 @@ final class BrowserIconView extends View {
             STORAGE = 13, DESKTOP = 14, SHARE = 15, INFO = 16, SCRIPT = 17,
             DOWNLOAD = 18, SETTINGS = 19, BOOKMARK = 20, HISTORY = 21,
             APPEARANCE = 22, COOKIE = 23, STARTUP = 24, DELETE = 25, CLEAN = 26,
-            QR = 27, GO = 28;
+            QR = 27, GO = 28, FLASHLIGHT = 29, IMAGE = 30;
 
     private static final String ALPHABET =
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -53,7 +53,9 @@ final class BrowserIconView extends View {
         "MQTLwTLw5LQ5ZMKLL2LMZELnEMabLawMmbLmw",
         "MO0LtMMJrLY4MNkLf0M0LL1MM4YL5Z",
         null,
-        "MJJL3gLJ3"
+        "MJJL3gLJ3",
+        "MWCLqCLqlLz9LN9LWlZMTqLtq",
+        "MJCL3CC8C-H-OL-0C-77-0-LM-CF-C7C0LCOCCHECJCZMFyLXfLlsLvjL7yMuMCyM0P0TC0XyauaCqaoXoTCoPqMuMZ"
     };
     private static final Path[] PATHS = new Path[DATA.length];
     private static final Typeface BOLD = Typeface.create("sans", Typeface.BOLD);
