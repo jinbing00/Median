@@ -3,68 +3,12 @@
 package com.xinyv.median;
 
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 
 // === BarcodeFormat.java ===
-/**
- * Enumerates barcode formats known to this package. Please keep alphabetized.
- *
- * @author Sean Owen
- */
+/** Only the QR format is linked into this decode-only subset. */
 enum BarcodeFormat {
-
-  /** Aztec 2D barcode format. */
-  AZTEC,
-
-  /** CODABAR 1D format. */
-  CODABAR,
-
-  /** Code 39 1D format. */
-  CODE_39,
-
-  /** Code 93 1D format. */
-  CODE_93,
-
-  /** Code 128 1D format. */
-  CODE_128,
-
-  /** Data Matrix 2D barcode format. */
-  DATA_MATRIX,
-
-  /** EAN-8 1D format. */
-  EAN_8,
-
-  /** EAN-13 1D format. */
-  EAN_13,
-
-  /** ITF (Interleaved Two of Five) 1D format. */
-  ITF,
-
-  /** MaxiCode 2D barcode format. */
-  MAXICODE,
-
-  /** PDF417 format. */
-  PDF_417,
-
-  /** QR Code 2D barcode format. */
-  QR_CODE,
-
-  /** RSS 14 */
-  RSS_14,
-
-  /** RSS EXPANDED */
-  RSS_EXPANDED,
-
-  /** UPC-A 1D format. */
-  UPC_A,
-
-  /** UPC-E 1D format. */
-  UPC_E,
-
-  /** UPC/EAN extension format. Not a stand-alone format. */
-  UPC_EAN_EXTENSION
-
+  QR_CODE
 }
 
 // === Binarizer.java ===
@@ -226,35 +170,6 @@ final class BinaryBitmap {
     return new BinaryBitmap(binarizer.createBinarizer(newSource));
   }
 
-  /**
-   * @return Whether this bitmap supports counter-clockwise rotation.
-   */
-  public boolean isRotateSupported() {
-    return binarizer.getLuminanceSource().isRotateSupported();
-  }
-
-  /**
-   * Returns a new object with rotated image data by 90 degrees counterclockwise.
-   * Only callable if {@link #isRotateSupported()} is true.
-   *
-   * @return A rotated version of this object.
-   */
-  public BinaryBitmap rotateCounterClockwise() {
-    LuminanceSource newSource = binarizer.getLuminanceSource().rotateCounterClockwise();
-    return new BinaryBitmap(binarizer.createBinarizer(newSource));
-  }
-
-  /**
-   * Returns a new object with rotated image data by 45 degrees counterclockwise.
-   * Only callable if {@link #isRotateSupported()} is true.
-   *
-   * @return A rotated version of this object.
-   */
-  public BinaryBitmap rotateCounterClockwise45() {
-    LuminanceSource newSource = binarizer.getLuminanceSource().rotateCounterClockwise45();
-    return new BinaryBitmap(binarizer.createBinarizer(newSource));
-  }
-
   @Override
   public String toString() {
     try {
@@ -309,83 +224,17 @@ final class ChecksumException extends ReaderException {
  */
 enum DecodeHintType {
 
-  /**
-   * Unspecified, application-specific hint. Maps to an unspecified {@link Object}.
-   */
-  OTHER(Object.class),
-
-  /**
-   * Image is a pure monochrome image of a barcode. Doesn't matter what it maps to;
-   * use {@link Boolean#TRUE}.
-   */
+  /** Image is a pure monochrome image of a barcode. */
   PURE_BARCODE(Void.class),
 
-  /**
-   * Image is known to be of one of a few possible formats.
-   * Maps to a {@link List} of {@link BarcodeFormat}s.
-   */
-  POSSIBLE_FORMATS(List.class),
-
-  /**
-   * Spend more time to try to find a barcode; optimize for accuracy, not speed.
-   * Doesn't matter what it maps to; use {@link Boolean#TRUE}.
-   */
+  /** Spend more time to find the barcode; optimize for accuracy, not speed. */
   TRY_HARDER(Void.class),
 
-  /**
-   * Specifies what character encoding to use when decoding, where applicable (type String)
-   */
+  /** Character encoding to use when decoding, where applicable (type String). */
   CHARACTER_SET(String.class),
 
-  /**
-   * Allowed lengths of encoded data -- reject anything else. Maps to an {@code int[]}.
-   */
-  ALLOWED_LENGTHS(int[].class),
-
-  /**
-   * Assume Code 39 codes employ a check digit. Doesn't matter what it maps to;
-   * use {@link Boolean#TRUE}.
-   */
-  ASSUME_CODE_39_CHECK_DIGIT(Void.class),
-
-  /**
-   * Assume the barcode is being processed as a GS1 barcode, and modify behavior as needed.
-   * For example this affects FNC1 handling for Code 128 (aka GS1-128). Doesn't matter what it maps to;
-   * use {@link Boolean#TRUE}.
-   */
-  ASSUME_GS1(Void.class),
-
-  /**
-   * If true, return the start and end digits in a Codabar barcode instead of stripping them. They
-   * are alpha, whereas the rest are numeric. By default, they are stripped, but this causes them
-   * to not be. Doesn't matter what it maps to; use {@link Boolean#TRUE}.
-   */
-  RETURN_CODABAR_START_END(Void.class),
-
-  /**
-   * The caller needs to be notified via callback when a possible {@link ResultPoint}
-   * is found. Maps to a {@link ResultPointCallback}.
-   */
-  NEED_RESULT_POINT_CALLBACK(ResultPointCallback.class),
-
-
-  /**
-   * Allowed extension lengths for EAN or UPC barcodes. Other formats will ignore this.
-   * Maps to an {@code int[]} of the allowed extension lengths, for example [2], [5], or [2, 5].
-   * If it is optional to have an extension, do not set this hint. If this is set,
-   * and a UPC or EAN barcode is found but an extension is not, then no result will be returned
-   * at all.
-   */
-  ALLOWED_EAN_EXTENSIONS(int[].class),
-
-  /**
-   * If true, also tries to decode as inverted image. All configured decoders are simply called a
-   * second time with an inverted image. Doesn't matter what it maps to; use {@link Boolean#TRUE}.
-   */
-  ALSO_INVERTED(Void.class),
-
-  // End of enumeration values.
-  ;
+  /** Notify the caller via callback when a possible {@link ResultPoint} is found. */
+  NEED_RESULT_POINT_CALLBACK(ResultPointCallback.class);
 
   /**
    * Data type the hint is expecting.
@@ -436,78 +285,6 @@ final class FormatException extends ReaderException {
   public static FormatException getFormatInstance(Throwable cause) {
     return isStackTrace ? new FormatException(cause) : INSTANCE;
   }
-}
-
-// === InvertedLuminanceSource.java ===
-/**
- * A wrapper implementation of {@link LuminanceSource} which inverts the luminances it returns -- black becomes
- * white and vice versa, and each value becomes (255-value).
- *
- * @author Sean Owen
- */
-final class InvertedLuminanceSource extends LuminanceSource {
-
-  private final LuminanceSource delegate;
-
-  public InvertedLuminanceSource(LuminanceSource delegate) {
-    super(delegate.getWidth(), delegate.getHeight());
-    this.delegate = delegate;
-  }
-
-  @Override
-  public byte[] getRow(int y, byte[] row) {
-    row = delegate.getRow(y, row);
-    int width = getWidth();
-    for (int i = 0; i < width; i++) {
-      row[i] = (byte) (255 - (row[i] & 0xFF));
-    }
-    return row;
-  }
-
-  @Override
-  public byte[] getMatrix() {
-    byte[] matrix = delegate.getMatrix();
-    int length = getWidth() * getHeight();
-    byte[] invertedMatrix = new byte[length];
-    for (int i = 0; i < length; i++) {
-      invertedMatrix[i] = (byte) (255 - (matrix[i] & 0xFF));
-    }
-    return invertedMatrix;
-  }
-
-  @Override
-  public boolean isCropSupported() {
-    return delegate.isCropSupported();
-  }
-
-  @Override
-  public LuminanceSource crop(int left, int top, int width, int height) {
-    return new InvertedLuminanceSource(delegate.crop(left, top, width, height));
-  }
-
-  @Override
-  public boolean isRotateSupported() {
-    return delegate.isRotateSupported();
-  }
-
-  /**
-   * @return original delegate {@link LuminanceSource} since invert undoes itself
-   */
-  @Override
-  public LuminanceSource invert() {
-    return delegate;
-  }
-
-  @Override
-  public LuminanceSource rotateCounterClockwise() {
-    return new InvertedLuminanceSource(delegate.rotateCounterClockwise());
-  }
-
-  @Override
-  public LuminanceSource rotateCounterClockwise45() {
-    return new InvertedLuminanceSource(delegate.rotateCounterClockwise45());
-  }
-
 }
 
 // === LuminanceSource.java ===
@@ -587,41 +364,6 @@ abstract class LuminanceSource {
    */
   public LuminanceSource crop(int left, int top, int width, int height) {
     throw new UnsupportedOperationException("This luminance source does not support cropping.");
-  }
-
-  /**
-   * @return Whether this subclass supports counter-clockwise rotation.
-   */
-  public boolean isRotateSupported() {
-    return false;
-  }
-
-  /**
-   * @return a wrapper of this {@code LuminanceSource} which inverts the luminances it returns -- black becomes
-   *  white and vice versa, and each value becomes (255-value).
-   */
-  public LuminanceSource invert() {
-    return new InvertedLuminanceSource(this);
-  }
-
-  /**
-   * Returns a new object with rotated image data by 90 degrees counterclockwise.
-   * Only callable if {@link #isRotateSupported()} is true.
-   *
-   * @return A rotated version of this object.
-   */
-  public LuminanceSource rotateCounterClockwise() {
-    throw new UnsupportedOperationException("This luminance source does not support rotation by 90 degrees.");
-  }
-
-  /**
-   * Returns a new object with rotated image data by 45 degrees counterclockwise.
-   * Only callable if {@link #isRotateSupported()} is true.
-   *
-   * @return A rotated version of this object.
-   */
-  public LuminanceSource rotateCounterClockwise45() {
-    throw new UnsupportedOperationException("This luminance source does not support rotation by 45 degrees.");
   }
 
   @Override
@@ -1183,94 +925,23 @@ final class Result {
  */
 enum ResultMetadataType {
 
-  /**
-   * Unspecified, application-specific metadata. Maps to an unspecified {@link Object}.
-   */
-  OTHER,
-
-  /**
-   * Denotes the likely approximate orientation of the barcode in the image. This value
-   * is given as degrees rotated clockwise from the normal, upright orientation.
-   * For example a 1D barcode which was found by reading top-to-bottom would be
-   * said to have orientation "90". This key maps to an {@link Integer} whose
-   * value is in the range [0,360).
-   */
-  ORIENTATION,
-
-  /**
-   * <p>2D barcode formats typically encode text, but allow for a sort of 'byte mode'
-   * which is sometimes used to encode binary data. While {@link Result} makes available
-   * the complete raw bytes in the barcode for these formats, it does not offer the bytes
-   * from the byte segments alone.</p>
-   *
-   * <p>This maps to a {@link java.util.List} of byte arrays corresponding to the
-   * raw bytes in the byte segments in the barcode, in order.</p>
-   */
+  /** Raw byte segments in the barcode, in order. */
   BYTE_SEGMENTS,
 
-  /**
-   * Error correction level used, if applicable. The value type depends on the
-   * format, but is typically a String.
-   */
+  /** Error correction level used, typically a String. */
   ERROR_CORRECTION_LEVEL,
 
-  /**
-   * The number of errors corrected. If applicable, maps to an {@link Integer} of value
-   * greater than or equal to zero.
-   */
+  /** Number of errors corrected. */
   ERRORS_CORRECTED,
 
-  /**
-   * The number of erasures corrected. If applicable, maps to an {@link Integer} of value
-   * greater than or equal to zero.
-   */
-  ERASURES_CORRECTED,
-
-  /**
-   * For some periodicals, indicates the issue number as an {@link Integer}.
-   */
-  ISSUE_NUMBER,
-
-  /**
-   * For some products, indicates the suggested retail price in the barcode as a
-   * formatted {@link String}.
-   */
-  SUGGESTED_PRICE,
-
-  /**
-   * For some products, the possible country of manufacture as a {@link String} denoting the
-   * ISO country code. Some map to multiple possible countries, like "US/CA".
-   */
-  POSSIBLE_COUNTRY,
-
-  /**
-   * For some products, the extension text.
-   */
-  UPC_EAN_EXTENSION,
-
-  /**
-   * PDF417-specific metadata.
-   */
-  PDF417_EXTRA_METADATA,
-
-  /**
-   * If the code format supports structured append and the current scanned code is part of one then the
-   * sequence number is given with it.
-   */
+  /** Structured append sequence number. */
   STRUCTURED_APPEND_SEQUENCE,
 
-  /**
-   * If the code format supports structured append and the current scanned code is part of one then the
-   * parity is given with it.
-   */
+  /** Structured append parity. */
   STRUCTURED_APPEND_PARITY,
 
-  /**
-   * Barcode Symbology Identifier.
-   * Note: According to the GS1 specification the identifier may have to replace a leading FNC1/GS character
-   * when prepending to the barcode content.
-   */
-  SYMBOLOGY_IDENTIFIER,
+  /** Barcode symbology identifier. */
+  SYMBOLOGY_IDENTIFIER
 }
 
 // === ResultPoint.java ===

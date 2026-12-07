@@ -567,11 +567,13 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
 
         ViewfinderView(Context context) {
             super(context);
-            dim.setColor(0x99000000);
-            frame.setColor(0xFF8AB4F8);
+            // Via dims the area outside the viewfinder by roughly 40%, not 60%.
+            dim.setColor(0x66000000);
+            frame.setColor(0xFFFFFFFF);
             frame.setStyle(Paint.Style.STROKE);
-            frame.setStrokeWidth(4f);
-            line.setColor(0xFF8AB4F8);
+            // Via's corner arms are about 6 px thick on this display density.
+            frame.setStrokeWidth(2.25f * context.getResources().getDisplayMetrics().density);
+            line.setColor(0xFFFFFFFF);
             line.setStyle(Paint.Style.FILL);
         }
 
@@ -587,20 +589,39 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
 
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
-            float size = Math.min(w, h) * 0.68f;
-            box.set((w - size) / 2f, (h - size) / 2f - getHeight() * 0.04f,
-                    (w + size) / 2f, (h + size) / 2f - getHeight() * 0.04f);
+            // Match Via: box is ~74.6% of screen width and sits just below center.
+            float size = Math.min(w, h) * 0.746f;
+            float centerY = h / 2f + h * 0.018f;
+            box.set((w - size) / 2f, centerY - size / 2f,
+                    (w + size) / 2f, centerY + size / 2f);
         }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (box.width() <= 0) return;
-            canvas.drawRect(0, 0, getWidth(), getHeight(), dim);
-            canvas.drawRect(box, frame);
+            // Dim only the area outside the viewfinder so the box keeps the raw
+            // camera brightness, matching Via's light/dark contrast.
+            canvas.drawRect(0, 0, getWidth(), box.top, dim);
+            canvas.drawRect(0, box.bottom, getWidth(), getHeight(), dim);
+            canvas.drawRect(0, box.top, box.left, box.bottom, dim);
+            canvas.drawRect(box.right, box.top, getWidth(), box.bottom, dim);
+            // Via-style corner brackets: short, equal-length arms at every corner.
+            float arm = Math.min(box.width(), box.height()) * 0.06f;
+            canvas.drawLine(box.left, box.top, box.left + arm, box.top, frame);
+            canvas.drawLine(box.left, box.top, box.left, box.top + arm, frame);
+            canvas.drawLine(box.right, box.top, box.right - arm, box.top, frame);
+            canvas.drawLine(box.right, box.top, box.right, box.top + arm, frame);
+            canvas.drawLine(box.left, box.bottom, box.left + arm, box.bottom, frame);
+            canvas.drawLine(box.left, box.bottom, box.left, box.bottom - arm, frame);
+            canvas.drawLine(box.right, box.bottom, box.right - arm, box.bottom, frame);
+            canvas.drawLine(box.right, box.bottom, box.right, box.bottom - arm, frame);
             if (animStart > 0) {
                 float t = ((android.os.SystemClock.uptimeMillis() - animStart) % 2000L) / 2000f;
                 float y = box.top + t * box.height();
-                canvas.drawRect(box.left + 3, y - 2, box.right - 3, y + 2, line);
+                // Breathing alpha so the scan line pulses like Via's laser.
+                int alpha = (int) (60 + 90 * (0.5f + 0.5f * Math.sin(t * 2 * Math.PI)));
+                line.setAlpha(alpha);
+                canvas.drawRect(box.left + 3, y - 1, box.right - 3, y + 1, line);
                 postInvalidateOnAnimation();
             }
         }

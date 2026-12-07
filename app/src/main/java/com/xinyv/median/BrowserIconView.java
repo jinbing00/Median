@@ -54,7 +54,7 @@ final class BrowserIconView extends View {
         "MO0LtMMJrLY4MNkLf0M0LL1MM4YL5Z",
         null,
         "MJJL3gLJ3",
-        "MWCLqCLqlLz9LN9LWlZMTqLtq",
+        "MPCLxCC3C7G7ML7SC7Y3bydLpiLp2Cp8l_g_Cb_X8X2LXiLOdCJbFYFSLFMCFGJCPCZ",
         "MJCL3CC8C-H-OL-0C-77-0-LM-CF-C7C0LCOCCHECJCZMFyLXfLlsLvjL7yMuMCyM0P0TC0XyauaCqaoXoTCoPqMuMZ"
     };
     private static final Path[] PATHS = new Path[DATA.length];
@@ -150,6 +150,11 @@ final class BrowserIconView extends View {
         canvas.scale(size, size);
         paint.setStrokeWidth(Math.max(.044f, minimumStrokeWidth / size));
         canvas.drawPath(path, paint);
+        if (icon == FLASHLIGHT) {
+            paint.setStyle(Paint.Style.FILL);
+            rect.set(-0.018f, 0.06f, 0.018f, 0.14f);
+            canvas.drawRoundRect(rect, 0.018f, 0.018f, paint);
+        }
         if (icon == SHIELD && active) {
             canvas.drawLine(-.10f, 0f, -.02f, .08f, paint);
             canvas.drawLine(-.02f, .08f, .13f, -.09f, paint);
