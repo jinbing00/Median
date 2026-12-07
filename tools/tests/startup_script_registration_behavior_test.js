@@ -12,7 +12,7 @@ const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(option('--out', fs.mkdtempSync(path.join(os.tmpdir(), 'median-startup-scripts-'))));
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const executable = name => jdk ? path.join(jdk, 'bin', name + (process.platform === 'win32' ? '.exe' : '')) : name;
-const activity = fs.readFileSync(path.join(repo, 'app/src/main/java/com/xinyv/median/MainActivity.java'), 'utf8');
+const activity = require('./source_view').viewText();
 const begin = activity.indexOf('    private void installPreparedDocumentStartUserScripts(WebView target) {');
 const end = activity.indexOf('    private void refreshUserScriptRegistrations(', begin);
 if (begin < 0 || end < begin) throw new Error('Production startup registration methods were not found');

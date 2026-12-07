@@ -17,7 +17,9 @@ function option(name, fallback) {
 }
 const repo = path.resolve(__dirname, '../..');
 const javaDir = path.join(repo, 'app/src/main/java/com/xinyv/median');
-const mainPath = option('--main', path.join(javaDir, 'MainActivity.java'));
+const sourceView = require('./source_view');
+const mainOverride = option('--main', null);
+const mainPath = mainOverride || path.join(javaDir, 'MainActivity.java');
 const motionPath = option('--motion', path.join(javaDir, 'Motion.java'));
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const out = path.resolve(option('--out', fs.mkdtempSync(path.join(os.tmpdir(), 'median-motion-'))));
@@ -52,7 +54,7 @@ function extractMethod(source, signature) {
   throw new Error(`Unclosed method: ${signature}`);
 }
 
-const mainSource = fs.readFileSync(mainPath, 'utf8');
+const mainSource = sourceView.reviewSource(mainOverride);
 const motionSource = fs.readFileSync(motionPath, 'utf8');
 const methods = {
   sheet: extractMethod(mainSource, 'private void installSheetDrag('),

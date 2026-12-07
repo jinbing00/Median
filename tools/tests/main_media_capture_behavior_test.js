@@ -12,7 +12,7 @@ const project = path.resolve(__dirname, '../..');
 const out = path.resolve(option('--out', path.join(require('node:os').tmpdir(), 'median-main-media-' + process.pid)));
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 fs.mkdirSync(out, { recursive: true });
-const source = fs.readFileSync(path.join(project, 'app/src/main/java/com/xinyv/median/MainActivity.java'), 'utf8');
+const source = require('./source_view').viewText();
 function extract(signature) {
   const begin = source.indexOf(signature);
   assert.ok(begin >= 0, 'missing production method ' + signature);

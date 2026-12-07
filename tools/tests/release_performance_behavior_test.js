@@ -7,7 +7,7 @@ const out = path.resolve(args.includes('--out') ? option('--out') : fs.mkdtempSy
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const executable = name => jdk ? path.join(jdk,'bin',name+(process.platform==='win32'?'.exe':'')) : name;
 fs.mkdirSync(out, {recursive:true});
-const activity = fs.readFileSync(path.join(src, 'MainActivity.java'), 'utf8');
+const activity = require('./source_view').viewText();
 function captureMethod(text, signature = '    private static Bundle captureWebViewState(WebView view)') {
 const start = text.indexOf(signature);
 if (start < 0) throw new Error('Missing production state capture');

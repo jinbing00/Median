@@ -13,7 +13,7 @@ const out = path.resolve(option('--out', fs.mkdtempSync(path.join(os.tmpdir(), '
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const executable = name => jdk ? path.join(jdk, 'bin', name + (process.platform === 'win32' ? '.exe' : '')) : name;
 const src = path.join(repo, 'app/src/main/java/com/xinyv/median');
-const activity = fs.readFileSync(path.join(src, 'MainActivity.java'), 'utf8');
+const activity = require('./source_view').viewText();
 function extract(signature) {
   const start = activity.indexOf(signature);
   if (start < 0) throw new Error('Missing production method: ' + signature);

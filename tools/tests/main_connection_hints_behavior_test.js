@@ -6,7 +6,7 @@ const project = path.resolve(__dirname, '../..');
 const out = path.resolve(option('--out', path.join(require('os').tmpdir(), 'median-main-hints-' + process.pid)));
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 fs.mkdirSync(out, { recursive: true });
-const source = fs.readFileSync(path.join(project, 'app/src/main/java/com/xinyv/median/MainActivity.java'), 'utf8');
+const source = require('./source_view').viewText();
 function extract(signature) {
   const begin = source.indexOf(signature); if (begin < 0) throw new Error(signature);
   let depth = 0;

@@ -16,7 +16,7 @@ function extract(source, signature) {
   }
   throw new Error('Unterminated ' + signature);
 }
-const production = fs.readFileSync(path.join(src, 'MainActivity.java'), 'utf8');
+const production = require('./source_view').viewText();
 const baseline = option('--before', null), before = baseline ? fs.readFileSync(baseline, 'utf8') : production;
 const beforeMedia = option('--before-media', null);
 if (beforeMedia) fs.writeFileSync(path.join(out, 'BeforeMediaResourceSniffer.java'),

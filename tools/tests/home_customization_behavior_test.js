@@ -117,7 +117,7 @@ if (baseline) {
     throw new Error('HomeDialogReturn changed');
   process.stdout.write('Home customization equivalence: ' + compared + ' migrated methods and return listener match baseline except explicit teardown guards\n');
 }
-const mainActivity = fs.readFileSync(path.join(production, 'MainActivity.java'), 'utf8');
+const mainActivity = require('./source_view').viewText();
 const teardown = mainActivity.slice(mainActivity.indexOf('    protected void onDestroy()'));
 const componentClose = teardown.indexOf('if (homeCustomizationController != null) homeCustomizationController.close();');
 if (componentClose < 0 || componentClose < teardown.indexOf('activityDestroyed = true;') ||
