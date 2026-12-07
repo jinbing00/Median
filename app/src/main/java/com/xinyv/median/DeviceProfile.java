@@ -35,10 +35,10 @@ final class DeviceProfile {
 
     static int hotWebViewLimit(boolean lowRam, int memoryClassMb, String mode) {
         if (lowRam || memoryClassMb < 192 || "power_save".equals(mode)) return 1;
-        // Preserve 2.4.1's hot-page hit rate. Memory optimization happens before allocating a
-        // renderer beyond this limit, never by making a previously hot recent tab reload.
-        if ("performance".equals(mode)) return memoryClassMb >= 512 ? 3 : 2;
-        return memoryClassMb >= 512 ? 2 : 1;
+        // Via retains the current page plus three before and two after it (P(3,2)) — six
+        // renderers at most. MainActivity applies that as a position window with a five-minute
+        // idle timeout, so only tabs inside the window stay hot; this value is the hard ceiling.
+        return 6;
     }
 
     static int coldTabStateLimit(boolean lowRam, int memoryClassMb, String mode) {

@@ -2,12 +2,12 @@ package com.xinyv.median;
 
 public final class DeviceProfileSelfTest {
     public static void main(String[] args) {
-        equals(2, DeviceProfile.hotWebViewLimit(false, 1024, "standard"),
-                "large-heap standard mode preserves one recent renderer");
-        equals(3, DeviceProfile.hotWebViewLimit(false, 512, "performance"),
-                "large-heap flow mode preserves two recent renderers");
-        equals(2, DeviceProfile.hotWebViewLimit(false, 256, "performance"),
-                "mid-heap flow mode preserves one recent renderer");
+        equals(6, DeviceProfile.hotWebViewLimit(false, 1024, "standard"),
+                "large-heap standard mode uses the full Via retention window");
+        equals(6, DeviceProfile.hotWebViewLimit(false, 512, "performance"),
+                "large-heap flow mode uses the full Via retention window");
+        equals(6, DeviceProfile.hotWebViewLimit(false, 256, "performance"),
+                "mid-heap flow mode uses the full Via retention window");
         equals(1, DeviceProfile.hotWebViewLimit(true, 1024, "performance"),
                 "low-RAM devices always use one renderer");
         equals(4, DeviceProfile.coldTabStateLimit(false, 512, "standard"),

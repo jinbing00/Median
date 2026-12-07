@@ -145,6 +145,12 @@ public final class MainActivity extends Activity implements Runnable {
     private static final String STATE_TABS = "median.tabs.state";
     private static final String PREF_STARTUP_DIAGNOSTIC = "startup_diagnostic_v1";
     private static final int MAX_TABS = 64;
+    // Via retains the current page plus three before and two after it, and drops a retained
+    // page once it has been idle for five minutes. Apply the same rule to the tab list so a
+    // recently visited neighbour never pays a destroy/restore cycle when switching back.
+    private static final int HOT_WINDOW_BEFORE = 3;
+    private static final int HOT_WINDOW_AFTER = 2;
+    private static final long HOT_WINDOW_IDLE_MS = 300_000L;
     // Automatic subscription refresh is useful after startup, but its network traffic should not
     // compete with the first page's remaining resources.
     private static final long FILTER_SUBSCRIPTION_IDLE_DELAY_MS = 3200L;
@@ -212,11 +218,8 @@ public final class MainActivity extends Activity implements Runnable {
     private FrameLayout webContainer;
     private WebView webView;
     private EditText addressBar;
-    private FrameLayout homeSearchOverlay;
-    private EditText homeSearchField;
-    private BrowserIconView homeSearchIcon;
-    private BrowserIconView homeSearchGo;
-    private String homeSearchLastRect = "";
+    private HomeSearchOverlayController homeSearchController;
+    private DownloadToolkit downloadToolkit;
     private LinearLayout addressPill;
     private ProgressBar progressBar;
     private BrowserIconView backButton;
@@ -363,9 +366,7 @@ public final class MainActivity extends Activity implements Runnable {
     private int appliedKeyboardInset;
     private boolean pageMarginKeyboardActive;
     private boolean navigationMarginFrozen;
-    private boolean homeSearchOverlayReady;
-    private boolean homeSearchOverlayVisible;
-    private boolean homeSearchInputFocused;
+    private Runnable pendingSubmittedLoad;
     private boolean systemKeyboardVisible;
     private int systemInsetLeft;
     private int systemInsetTop;
@@ -1211,6 +1212,12 @@ public final class MainActivity extends Activity implements Runnable {
             rootFrame.setPadding(systemInsetLeft, top, systemInsetRight, bottom);
         }
         updateChromeInsets();
+        // Event-gated submit: the IME has just reported itself gone, so the viewport
+        // above has settled to its final no-keyboard size. It is now safe to issue the
+        // pending navigation — no late inset callback can resize WebView mid-first-frame.
+        if (wasKeyboardVisible && !keyboardVisible && pendingSubmittedLoad != null) {
+            runPendingSubmittedNavigation();
+        }
     }
 
     private void updateChromeInsets() {
@@ -1234,7 +1241,7 @@ public final class MainActivity extends Activity implements Runnable {
         }
         updateSystemBarBackgrounds();
         updatePageMargins();
-        if (homeSearchOverlayVisible) syncHomeSearchOverlay();
+        if (homeSearchController != null && homeSearchController.isVisible()) syncHomeSearchOverlay();
     }
 
     private void updateSystemBarBackgrounds() {
@@ -3003,49 +3010,15 @@ public final class MainActivity extends Activity implements Runnable {
     }
 
     private Map<String, String> downloadContextHeaders(WebView source, String downloadUrl) {
-        HashMap<String, String> headers = new HashMap<String, String>();
-        String pageUrl = source == null || source.getUrl() == null ? "" : source.getUrl();
-        try {
-            URL page = NetworkSecurity.parseHttpUrl(pageUrl);
-            URL download = NetworkSecurity.parseHttpUrl(downloadUrl);
-            if (NetworkSecurity.sameOrigin(page, download)) headers.put("Referer", page.toString());
-            else if (!"https".equalsIgnoreCase(page.getProtocol()) || "https".equalsIgnoreCase(download.getProtocol())) {
-                String origin = page.getProtocol() + "://" + page.getHost();
-                int port = page.getPort();
-                if (port >= 0 && port != page.getDefaultPort()) origin += ":" + port;
-                headers.put("Referer", origin + "/");
-            }
-        } catch (Exception ignored) {}
-        return headers;
+        return downloadToolkit().downloadContextHeaders(source, downloadUrl);
     }
 
     private String uniqueDownloadName(String requested) {
-        String name = DownloadFileTypes.sanitize(requested);
-        if (name.length() == 0) name = "download.bin";
-        HashSet<String> used = new HashSet<String>();
-        for (DownloadStore.Item item : services.downloads().getAll()) used.add(item.filename.toLowerCase(Locale.US));
-        if (!used.contains(name.toLowerCase(Locale.US))) return name;
-        int dot = name.lastIndexOf('.');
-        String base = dot > 0 ? name.substring(0, dot) : name;
-        String extension = dot > 0 ? name.substring(dot) : "";
-        for (int i = 1; i <= 999; i++) {
-            String candidate = base + " (" + i + ")" + extension;
-            if (!used.contains(candidate.toLowerCase(Locale.US))) return candidate;
-        }
-        return base + '-' + System.currentTimeMillis() + extension;
+        return downloadToolkit().uniqueDownloadName(requested);
     }
 
     private String downloadHeadersJson(Map<String, String> headers) {
-        JSONObject object = new JSONObject();
-        if (headers == null) return object.toString();
-        for (Map.Entry<String, String> header : headers.entrySet()) {
-            String name = header.getKey() == null ? "" : header.getKey().trim();
-            String value = header.getValue() == null ? "" : header.getValue();
-            if (!NetworkSecurity.validHeader(name, value) || NetworkSecurity.isForbiddenRequestHeader(name) ||
-                    NetworkSecurity.isCredentialHeader(name) || "user-agent".equalsIgnoreCase(name)) continue;
-            try { object.put(name, value); } catch (Exception ignored) {}
-        }
-        return object.toString();
+        return downloadToolkit().downloadHeadersJson(headers);
     }
 
     private boolean handleScriptBridgePrompt(final WebView source, String pageUrl, String message, JsPromptResult result) {
@@ -4061,272 +4034,61 @@ public final class MainActivity extends Activity implements Runnable {
         prefs.edit().putString(PREF_STARTUP_DIAGNOSTIC, report).apply();
     }
 
-    // ---- native home search overlay ----
-    // The home page keeps its full HTML appearance, but typing happens in a native
-    // EditText. That keeps the IME attached to a native view: dismissing and measuring
-    // the keyboard is deterministic, and submission never waits on a JS prompt bridge.
-
-    private static final String HOME_SEARCH_MEASURE_JS =
-            "(function(){var b=document.querySelector('.search'),q=document.getElementById('q')," +
-            "g=document.querySelector('.go'),m=document.querySelector('.mag');if(!b||!q||!g||!m)return '';" +
-            "function r(e){var v=e.getBoundingClientRect();return [v.left,v.top,v.width,v.height];}" +
-            "return JSON.stringify({b:r(b),i:r(q),g:r(g),m:r(m)});})()";
-
-    private static final String HOME_SEARCH_CSS_ID = "median-native-search-style";
-
-    private void buildHomeSearchOverlay() {
-        if (homeSearchOverlay != null || webContainer == null) return;
-        homeSearchOverlay = new FrameLayout(this);
-        homeSearchOverlay.setVisibility(View.GONE);
-        homeSearchOverlay.setElevation(dp(2));
-
-        homeSearchField = new EditText(this);
-        homeSearchField.setBackground(null);
-        homeSearchField.setSingleLine(true);
-        homeSearchField.setGravity(Gravity.CENTER_VERTICAL);
-        homeSearchField.setImeOptions(EditorInfo.IME_ACTION_GO);
-        homeSearchField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        homeSearchField.setTextColor(0xFF202124);
-        homeSearchField.setHintTextColor(0xFF5F6368);
-        homeSearchField.setHint("搜索或输入网址");
-        homeSearchField.setPadding(0, 0, 0, 0);
-        homeSearchField.setContentDescription("搜索或输入网址");
-        homeSearchField.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH ||
-                        (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
-                    submitHomeSearchField();
-                    return true;
+    // ---- download toolkit ----
+    // Request-header, filename and status formatting live in DownloadToolkit;
+    // the three pieces of host state it needs are exposed through a thin Host.
+    private DownloadToolkit downloadToolkit() {
+        if (downloadToolkit == null) {
+            downloadToolkit = new DownloadToolkit(new DownloadToolkit.Host() {
+                @Override public DownloadStore downloads() { return services.downloads(); }
+                @Override public SharedPreferences prefs() { return prefs; }
+                @Override public DownloadManager downloadManager() {
+                    return (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
                 }
-                return false;
-            }
-        });
-        homeSearchField.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override public void onFocusChange(View v, boolean hasFocus) {
-                homeSearchInputFocused = hasFocus;
-                // Tapping outside the native field must dismiss the IME. Without this,
-                // WebView can reattach its own (English, taller) keyboard after the
-                // native field loses focus.
-                if (!hasFocus && homeSearchOverlayVisible) hideKeyboard();
-            }
-        });
-        homeSearchOverlay.addView(homeSearchField, new FrameLayout.LayoutParams(0, 0));
-
-        homeSearchIcon = new BrowserIconView(this, BrowserIconView.SEARCH);
-        homeSearchIcon.setTintColor(0xFF5F6368);
-        homeSearchIcon.setMinimumWidth(0);
-        homeSearchIcon.setMinimumHeight(0);
-        homeSearchIcon.setClickable(false);
-        homeSearchIcon.setFocusable(false);
-        homeSearchOverlay.addView(homeSearchIcon, new FrameLayout.LayoutParams(0, 0));
-
-        homeSearchGo = new BrowserIconView(this, BrowserIconView.GO);
-        homeSearchGo.setTintColor(0xFF5F6368);
-        homeSearchGo.setMinimumWidth(0);
-        homeSearchGo.setMinimumHeight(0);
-        homeSearchGo.setContentDescription("搜索");
-        homeSearchGo.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { submitHomeSearchField(); }
-        });
-        homeSearchOverlay.addView(homeSearchGo, new FrameLayout.LayoutParams(0, 0));
-
-        applyHomeSearchCardStyle();
-        webContainer.addView(homeSearchOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        homeSearchOverlayReady = true;
+            });
+        }
+        return downloadToolkit;
     }
 
-    /** Match the built-in page's rounded search card so the native field is fully opaque. */
-    private void applyHomeSearchCardStyle() {
-        if (homeSearchOverlay == null) return;
-        GradientDrawable card = new GradientDrawable();
-        card.setShape(GradientDrawable.RECTANGLE);
-        card.setColor(nightMode ? Color.parseColor("#202327") : Color.WHITE);
-        card.setCornerRadius(dp(28));
-        card.setStroke(1, nightMode ? Color.parseColor("#34383D") : Color.parseColor("#DFE1E5"));
-        homeSearchOverlay.setBackground(card);
-        int muted = nightMode ? 0xFFAEB4BA : 0xFF5F6368;
-        if (homeSearchIcon != null) homeSearchIcon.setTintColor(muted);
-        if (homeSearchGo != null) homeSearchGo.setTintColor(muted);
-    }
-
-    /** Show the native field only over the trusted built-in home page's search box. */
-    private void syncHomeSearchOverlay() {
-        applyHomeSearchCardStyle();
-        if (!homeSearchOverlayReady || webView == null || activityDestroyed) {
-            hideHomeSearchOverlay();
-            return;
-        }
-        boolean eligible = startupReady && isHomeUrl(webView.getUrl()) &&
-                trustedHomeViews.contains(webView) && !customHomeViews.contains(webView) &&
-                activeOverlay == null && customView == null && !isInPictureInPictureMode() &&
-                homePageConfig().showSearch;
-        if (!eligible) {
-            hideHomeSearchOverlay();
-            return;
-        }
-        webView.evaluateJavascript(HOME_SEARCH_MEASURE_JS, new ValueCallback<String>() {
-            @Override public void onReceiveValue(String value) {
-                if (activityDestroyed || webView == null || value == null || value.length() < 3 ||
-                        "null".equals(value)) return;
-                String raw = value;
-                if (raw.charAt(0) == '"') raw = raw.substring(1, raw.length() - 1).replace("\\\"", "\"");
-                if (raw.length() == 0 || "null".equals(raw)) return;
-                try {
-                    JSONObject o = new JSONObject(raw);
-                    JSONArray b = o.getJSONArray("b");
-                    JSONArray i = o.getJSONArray("i");
-                    JSONArray g = o.getJSONArray("g");
-                    JSONArray m = o.getJSONArray("m");
-                    float density = getResources().getDisplayMetrics().density;
-                    int bx = (int) Math.round(b.getDouble(0) * density);
-                    int by = (int) Math.round(b.getDouble(1) * density);
-                    int bw = (int) Math.round(b.getDouble(2) * density);
-                    int bh = (int) Math.round(b.getDouble(3) * density);
-                    int ix = (int) Math.round(i.getDouble(0) * density);
-                    int iy = (int) Math.round(i.getDouble(1) * density);
-                    int iw = (int) Math.round(i.getDouble(2) * density);
-                    int ih = (int) Math.round(i.getDouble(3) * density);
-                    int gx = (int) Math.round(g.getDouble(0) * density);
-                    int gy = (int) Math.round(g.getDouble(1) * density);
-                    int gw = (int) Math.round(g.getDouble(2) * density);
-                    int gh = (int) Math.round(g.getDouble(3) * density);
-                    int mx = (int) Math.round(m.getDouble(0) * density);
-                    int my = (int) Math.round(m.getDouble(1) * density);
-                    int mw = (int) Math.round(m.getDouble(2) * density);
-                    int mh = (int) Math.round(m.getDouble(3) * density);
-                    if (bw <= 0 || bh <= 0 || iw <= 0) return;
-                    String rect = bx + ":" + by + ":" + bw + ":" + bh + ":" +
-                            ix + ":" + iy + ":" + iw + ":" + ih + ":" + gx + ":" + gy + ":" + gw + ":" + gh +
-                            ":" + mx + ":" + my + ":" + mw + ":" + mh;
-                    if (!rect.equals(homeSearchLastRect)) {
-                        homeSearchLastRect = rect;
-                        FrameLayout.LayoutParams box = (FrameLayout.LayoutParams) homeSearchOverlay.getLayoutParams();
-                        box.leftMargin = bx;
-                        box.topMargin = by;
-                        box.width = bw;
-                        box.height = bh;
-                        box.gravity = Gravity.TOP | Gravity.START;
-                        homeSearchOverlay.setLayoutParams(box);
-
-                        FrameLayout.LayoutParams field = (FrameLayout.LayoutParams) homeSearchField.getLayoutParams();
-                        field.leftMargin = ix - bx;
-                        field.topMargin = iy - by;
-                        field.width = iw;
-                        field.height = ih;
-                        field.gravity = Gravity.TOP | Gravity.START;
-                        homeSearchField.setLayoutParams(field);
-                        homeSearchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f);
-                        boolean wallpaper = homePageConfig().hasWallpaper;
-                        int textColor = wallpaper ? Color.parseColor("#202124")
-                                : (nightMode ? 0xFFEDF0F2 : 0xFF202124);
-                        int mutedColor = wallpaper ? Color.parseColor("#5F6368")
-                                : (nightMode ? 0xFFAEB4BA : 0xFF5F6368);
-                        homeSearchField.setTextColor(textColor);
-                        homeSearchField.setHintTextColor(mutedColor);
-
-                        if (homeSearchIcon != null) {
-                            int iwIcon = Math.round(mw * 1.5f);
-                            int ihIcon = Math.round(mh * 1.5f);
-                            FrameLayout.LayoutParams mag = (FrameLayout.LayoutParams) homeSearchIcon.getLayoutParams();
-                            mag.leftMargin = mx - bx - (iwIcon - mw) / 2;
-                            mag.topMargin = my - by - (ihIcon - mh) / 2;
-                            mag.width = iwIcon;
-                            mag.height = ihIcon;
-                            mag.gravity = Gravity.TOP | Gravity.START;
-                            homeSearchIcon.setLayoutParams(mag);
+    // ---- native home search overlay ----
+    // The card itself lives in HomeSearchOverlayController; the browser state it
+    // needs (eligibility, submission, theme) is exposed here through a thin Host.
+    private HomeSearchOverlayController homeSearch() {
+        if (homeSearchController == null) {
+            homeSearchController = new HomeSearchOverlayController(new HomeSearchOverlayController.Host() {
+                @Override public android.content.Context context() { return MainActivity.this; }
+                @Override public WebView webView() { return webView; }
+                @Override public ViewGroup webContainer() { return webContainer; }
+                @Override public EditText addressBar() { return addressBar; }
+                @Override public boolean isNightMode() { return nightMode; }
+                @Override public boolean hasWallpaper() { return homePageConfig().hasWallpaper; }
+                @Override public boolean isDestroyed() { return activityDestroyed; }
+                @Override public boolean isEligible() {
+                    return startupReady && webView != null && isHomeUrl(webView.getUrl()) &&
+                            trustedHomeViews.contains(webView) && !customHomeViews.contains(webView) &&
+                            activeOverlay == null && customView == null && !isInPictureInPictureMode() &&
+                            homePageConfig().showSearch;
+                }
+                @Override public int dp(int value) { return MainActivity.this.dp(value); }
+                @Override public void hideKeyboard() { MainActivity.this.hideKeyboard(); }
+                @Override public void submitSearch(String value) {
+                    hideKeyboard();
+                    prepareSubmittedNavigation(new Runnable() {
+                        @Override public void run() {
+                            loadInput(value);
+                            updateAddressBar();
                         }
-                        if (homeSearchGo != null) {
-                            int gwIcon = Math.round(gw * 0.62f);
-                            int ghIcon = Math.round(gh * 0.62f);
-                            FrameLayout.LayoutParams go = (FrameLayout.LayoutParams) homeSearchGo.getLayoutParams();
-                            go.leftMargin = gx - bx + (gw - gwIcon) / 2;
-                            go.topMargin = gy - by + (gh - ghIcon) / 2;
-                            go.width = gwIcon;
-                            go.height = ghIcon;
-                            go.gravity = Gravity.TOP | Gravity.START;
-                            homeSearchGo.setLayoutParams(go);
-                        }
-                    }
-                    homeSearchVisibleState(true);
-                    homeSearchOverlay.bringToFront();
-                    setHomeSearchTextHidden(true);
-                } catch (Exception ignored) {}
-            }
-        });
-    }
-
-    /** Hide the HTML input's glyphs so the native field is the only visible text. */
-    private void setHomeSearchTextHidden(boolean hidden) {
-        if (webView == null) return;
-        String script = hidden
-                ? "(function(){var id='" + HOME_SEARCH_CSS_ID + "',q=document.getElementById('q');" +
-                "if(q){q.disabled=true;try{q.blur()}catch(e){}}" +
-                "if(document.getElementById(id))return;" +
-                "var s=document.createElement('style');s.id=id;s.textContent='.search{visibility:hidden}.search:focus-within{transform:none}';document.head.appendChild(s);})()"
-                : "(function(){var s=document.getElementById('" + HOME_SEARCH_CSS_ID + "');if(s&&s.parentNode)s.parentNode.removeChild(s);" +
-                "var q=document.getElementById('q');if(q)q.disabled=false;})()";
-        try { webView.evaluateJavascript(script, null); } catch (RuntimeException ignored) {}
-    }
-
-    /** A touch on the page dismisses whichever native input currently owns the IME. */
-    private void dismissHomeKeyboardOnOutsideTouch() {
-        if (homeSearchOverlayVisible && homeSearchInputFocused && homeSearchField != null) {
-            homeSearchField.clearFocus();
-            hideKeyboard();
-            return;
+                    });
+                }
+            });
         }
-        // The home page WebView is unfocusable in native-search mode, so tapping the
-        // page cannot clear the address bar's focus by itself. Do it explicitly.
-        if (addressBar != null && addressBar.isFocused()) {
-            addressBar.clearFocus();
-            hideKeyboard();
-        }
+        return homeSearchController;
     }
 
-    private void hideHomeSearchOverlay() {
-        if (!homeSearchOverlayReady) return;
-        if (homeSearchOverlayVisible) setHomeSearchTextHidden(false);
-        homeSearchVisibleState(false);
-    }
-
-    private void homeSearchVisibleState(boolean visible) {
-        if (homeSearchOverlay == null) return;
-        if (homeSearchOverlayVisible == visible && homeSearchOverlay.getVisibility() ==
-                (visible ? View.VISIBLE : View.GONE)) return;
-        homeSearchOverlayVisible = visible;
-        homeSearchOverlay.setVisibility(visible ? View.VISIBLE : View.GONE);
-        // While the native field owns the home page, keep the WebView out of the IME
-        // focus chain. Otherwise tapping outside the field lets the WebView attach an
-        // empty input connection (inputType=0), which flips Gboard from Chinese pinyin
-        // to its English PasswordIme and grows the keyboard by ~90px.
-        if (webView != null) {
-            webView.setFocusable(!visible);
-            webView.setFocusableInTouchMode(!visible);
-            if (visible) webView.clearFocus();
-        }
-        if (!visible) {
-            homeSearchLastRect = "";
-            homeSearchInputFocused = false;
-            if (homeSearchField != null) {
-                homeSearchField.clearFocus();
-                homeSearchField.setText("");
-            }
-        }
-    }
-
-    private void submitHomeSearchField() {
-        if (homeSearchField == null) return;
-        final String value = homeSearchField.getText().toString();
-        homeSearchField.setText("");
-        hideKeyboard();
-        prepareSubmittedNavigation(new Runnable() {
-            @Override public void run() {
-                loadInput(value);
-                updateAddressBar();
-            }
-        });
-    }
+    private void buildHomeSearchOverlay() { homeSearch().build(); }
+    private void syncHomeSearchOverlay() { homeSearch().sync(); }
+    private void hideHomeSearchOverlay() { homeSearch().hide(); }
+    private void dismissHomeKeyboardOnOutsideTouch() { homeSearch().dismissKeyboardOnOutsideTouch(); }
 
     /** Shared submit path for the address bar: IME action and the on-screen arrow button. */
     private void submitAddressBar() {
@@ -4355,14 +4117,40 @@ public final class MainActivity extends Activity implements Runnable {
         // can stay up while loadUrl paints the first frame, which blanks the page on the
         // first attempt and only works on a second search once the IME is already gone.
         dismissNavigationKeyboard();
-        appliedKeyboardInset = 0;
-        updatePageMargins();
         navigationMarginFrozen = true;
-        uiHandler.post(load);
+        if (keyboardVisible) {
+            // Event-gated submit: hold the navigation until the IME actually reports
+            // itself gone. applyPageInsets() will call runPendingSubmittedNavigation()
+            // on that transition, once the viewport has settled to its final size.
+            pendingSubmittedLoad = load;
+            // Safety net for devices that never deliver the IME-hidden inset callback.
+            uiHandler.postDelayed(new Runnable() {
+                @Override public void run() { runPendingSubmittedNavigation(); }
+            }, 400L);
+        } else {
+            appliedKeyboardInset = 0;
+            updatePageMargins();
+            uiHandler.post(load);
+        }
         // Never stay frozen if a provider never reports a commit.
         uiHandler.postDelayed(new Runnable() {
             @Override public void run() { unfreezeNavigationMargins(); }
         }, 1200L);
+    }
+
+    /** Issues a held submit after the keyboard viewport has actually settled. */
+    private void runPendingSubmittedNavigation() {
+        if (pendingSubmittedLoad == null) return;
+        Runnable load = pendingSubmittedLoad;
+        pendingSubmittedLoad = null;
+        // updatePageMargins() is guarded while frozen; briefly lift the guard so the
+        // viewport is committed to its final no-keyboard size, then re-freeze so no
+        // late callback can resize WebView between loadUrl and the first painted frame.
+        navigationMarginFrozen = false;
+        appliedKeyboardInset = 0;
+        updatePageMargins();
+        navigationMarginFrozen = true;
+        uiHandler.post(load);
     }
 
     private void dismissNavigationKeyboard() {
@@ -7664,14 +7452,7 @@ public final class MainActivity extends Activity implements Runnable {
     }
 
     private String downloadPolicySummary() {
-        ArrayList<String> parts = new ArrayList<String>();
-        if (prefs.getBoolean("download_wifi_only", false)) parts.add("仅非计费网络"); else parts.add("允许移动网络");
-        if (prefs.getBoolean("download_allow_roaming", false)) parts.add("允许漫游");
-        if (prefs.getBoolean("download_charging_only", false)) parts.add("仅充电时");
-        parts.add("Median 单连接下载");
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < parts.size(); i++) { if (i > 0) out.append(" · "); out.append(parts.get(i)); }
-        return out.toString();
+        return downloadToolkit().downloadPolicySummary();
     }
 
     private void showDownloadSettings() {
@@ -7715,73 +7496,19 @@ public final class MainActivity extends Activity implements Runnable {
     }
 
     private String downloadStatusSummary(long id) {
-        DownloadStore.Item item = services.downloads().get(id);
-        if (item != null && item.isAdaptive()) return adaptiveDownloadStatus(item);
-        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        if (manager == null) return "状态未知";
-        Cursor cursor = null;
-        try {
-            cursor = manager.query(new DownloadManager.Query().setFilterById(id));
-            if (cursor == null || !cursor.moveToFirst()) return "记录已失效";
-            return downloadStatusFromCursor(cursor);
-        } catch (Exception e) {
-            return "状态未知";
-        } finally {
-            if (cursor != null) cursor.close();
-        }
+        return downloadToolkit().downloadStatusSummary(id);
     }
 
     private String adaptiveDownloadStatus(DownloadStore.Item item) {
-        if (DownloadStore.STATUS_COMPLETED.equals(item.status)) {
-            return "已完成" + (item.totalBytes > 0L ? " · " + humanBytes(item.totalBytes) : "");
-        }
-        if (DownloadStore.STATUS_FAILED.equals(item.status)) return "失败 · " + (item.reason.length() == 0 ? "未知原因" : item.reason);
-        if (DownloadStore.STATUS_CANCELLED.equals(item.status)) return "已取消";
-        if (DownloadStore.STATUS_PAUSED.equals(item.status)) return "已暂停" + (item.reason.length() == 0 ? "" : " · " + item.reason);
-        if (DownloadStore.STATUS_WAITING.equals(item.status)) return item.reason.length() == 0 ? "等待中" : item.reason;
-        if (DownloadStore.STATUS_PENDING.equals(item.status)) return "准备中";
-        long percent = DownloadCenterPolicy.progressPermille(item.downloadedBytes, item.totalBytes) / 10L;
-        StringBuilder out = new StringBuilder("下载中");
-        if (item.totalBytes > 0L) out.append(" · ").append(percent).append('%');
-        if (item.bytesPerSecond > 0L) out.append(" · ").append(humanBytes(item.bytesPerSecond)).append("/s");
-        return out.toString();
+        return downloadToolkit().adaptiveDownloadStatus(item);
     }
 
     private Map<Long, String> downloadStatusSummaries(List<DownloadStore.Item> downloads, int limit) {
-        HashMap<Long, String> result = new HashMap<Long, String>();
-        int count = Math.min(limit, downloads == null ? 0 : downloads.size());
-        if (count == 0) return result;
-        ArrayList<Long> systemIds = new ArrayList<Long>();
-        for (int i = 0; i < count; i++) {
-            DownloadStore.Item item = downloads.get(i);
-            if (item.isAdaptive()) result.put(Long.valueOf(item.id), adaptiveDownloadStatus(item));
-            else systemIds.add(Long.valueOf(item.id));
-        }
-        if (systemIds.size() == 0) return result;
-        long[] ids = new long[systemIds.size()];
-        for (int i = 0; i < systemIds.size(); i++) ids[i] = systemIds.get(i).longValue();
-        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        if (manager == null) return result;
-        Cursor cursor = null;
-        try {
-            cursor = manager.query(new DownloadManager.Query().setFilterById(ids));
-            if (cursor == null) return result;
-            int idColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID);
-            while (cursor.moveToNext()) result.put(Long.valueOf(cursor.getLong(idColumn)), downloadStatusFromCursor(cursor));
-        } catch (Exception ignored) {
-        } finally { if (cursor != null) cursor.close(); }
-        return result;
+        return downloadToolkit().downloadStatusSummaries(downloads, limit);
     }
 
     private String downloadStatusFromCursor(Cursor cursor) {
-        int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-        long current = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-        long total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
-        if (status == DownloadManager.STATUS_SUCCESSFUL) return "已完成" + (total > 0 ? " · " + humanBytes(total) : "");
-        if (status == DownloadManager.STATUS_FAILED) return "失败 · " + downloadReason(cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)));
-        if (status == DownloadManager.STATUS_PAUSED) return "已暂停 · " + downloadReason(cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)));
-        if (status == DownloadManager.STATUS_PENDING) return "等待中";
-        return "下载中" + (total > 0 ? " · " + (DownloadCenterPolicy.progressPermille(current, total) / 10) + "%" : "");
+        return downloadToolkit().downloadStatusFromCursor(cursor);
     }
 
     private void showDownloadActions(final DownloadStore.Item original) {
@@ -7885,29 +7612,11 @@ public final class MainActivity extends Activity implements Runnable {
     }
 
     private Uri downloadedUri(DownloadStore.Item item) {
-        if (item == null) return null;
-        if (item.isAdaptive()) {
-            if (!DownloadStore.STATUS_COMPLETED.equals(item.status) || item.localUri.length() == 0) return null;
-            try { return Uri.parse(item.localUri); } catch (RuntimeException ignored) { return null; }
-        }
-        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        return manager == null ? null : manager.getUriForDownloadedFile(item.id);
+        return downloadToolkit().downloadedUri(item);
     }
 
     private String downloadReason(int reason) {
-        if (reason == DownloadManager.PAUSED_WAITING_TO_RETRY) return "等待重试";
-        if (reason == DownloadManager.PAUSED_WAITING_FOR_NETWORK) return "等待网络";
-        if (reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI) return "等待非计费网络";
-        if (reason == DownloadManager.PAUSED_UNKNOWN) return "未知原因";
-        if (reason == DownloadManager.ERROR_CANNOT_RESUME) return "无法续传";
-        if (reason == DownloadManager.ERROR_DEVICE_NOT_FOUND) return "存储不可用";
-        if (reason == DownloadManager.ERROR_FILE_ALREADY_EXISTS) return "文件已存在";
-        if (reason == DownloadManager.ERROR_FILE_ERROR) return "文件错误";
-        if (reason == DownloadManager.ERROR_HTTP_DATA_ERROR) return "HTTP 数据错误";
-        if (reason == DownloadManager.ERROR_INSUFFICIENT_SPACE) return "空间不足";
-        if (reason == DownloadManager.ERROR_TOO_MANY_REDIRECTS) return "重定向过多";
-        if (reason >= 400 && reason <= 599) return "HTTP " + reason;
-        return "代码 " + reason;
+        return downloadToolkit().downloadReason(reason);
     }
 
     private void openDownloadedFile(DownloadStore.Item source, boolean share) {
@@ -9202,6 +8911,11 @@ public final class MainActivity extends Activity implements Runnable {
         }
 
         pageHosts.put(webView, currentPageHost == null ? "" : currentPageHost);
+        if (addressBar != null && addressBar.hasFocus()) {
+            addressBar.clearFocus();
+            hideKeyboard();
+        }
+        updateAddressBar(true);
         resumeQrScannerIfNeeded();
         scheduleHotWebViewTrim();
         requestChromeUpdate();
@@ -9468,19 +9182,38 @@ public final class MainActivity extends Activity implements Runnable {
         });
     }
 
+    /**
+     * Via-style victim: prefer tabs outside the +/- window, then tabs idle past five minutes,
+     * and only then the least recently active tab. The current tab and the live view are never
+     * candidates. Returns null when nothing can be frozen.
+     */
+    private BrowserTab hotFreezeCandidate() {
+        long now = SystemClock.uptimeMillis();
+        BrowserTab outside = null;
+        BrowserTab stale = null;
+        BrowserTab oldest = null;
+        for (int i = 0; i < tabs.size(); i++) {
+            BrowserTab candidate = tabs.get(i);
+            if (i == currentTabIndex || candidate.liveView == null || candidate.liveView == webView) continue;
+            boolean insideWindow = i >= currentTabIndex - HOT_WINDOW_BEFORE && i <= currentTabIndex + HOT_WINDOW_AFTER;
+            if (!insideWindow && (outside == null || candidate.lastActiveAt < outside.lastActiveAt)) outside = candidate;
+            if (insideWindow && now - candidate.lastActiveAt > HOT_WINDOW_IDLE_MS &&
+                    (stale == null || candidate.lastActiveAt < stale.lastActiveAt)) stale = candidate;
+            if (oldest == null || candidate.lastActiveAt < oldest.lastActiveAt) oldest = candidate;
+        }
+        if (outside != null) return outside;
+        if (stale != null) return stale;
+        return oldest;
+    }
+
     /** Releases an older background renderer before allocation, never after the memory peak. */
     private void makeRoomForRenderer() {
         if (deviceProfile == null) return;
         int limit = deviceProfile.hotWebViewLimit(performanceMode);
         while (liveWebViewCount() >= limit) {
-            BrowserTab oldest = null;
-            for (int i = 0; i < tabs.size(); i++) {
-                BrowserTab candidate = tabs.get(i);
-                if (i == currentTabIndex || candidate.liveView == null || candidate.liveView == webView) continue;
-                if (oldest == null || candidate.lastActiveAt < oldest.lastActiveAt) oldest = candidate;
-            }
-            if (oldest == null) return;
-            freezeTab(oldest);
+            BrowserTab victim = hotFreezeCandidate();
+            if (victim == null) return;
+            freezeTab(victim);
         }
     }
 
@@ -9488,14 +9221,17 @@ public final class MainActivity extends Activity implements Runnable {
         if (deviceProfile == null) return;
         int limit = deviceProfile.hotWebViewLimit(performanceMode);
         while (liveWebViewCount() > limit) {
-            BrowserTab oldest = null;
-            for (int i = 0; i < tabs.size(); i++) {
-                BrowserTab candidate = tabs.get(i);
-                if (i == currentTabIndex || candidate.liveView == null) continue;
-                if (oldest == null || candidate.lastActiveAt < oldest.lastActiveAt) oldest = candidate;
-            }
-            if (oldest == null) break;
-            freezeTab(oldest);
+            BrowserTab victim = hotFreezeCandidate();
+            if (victim == null) break;
+            freezeTab(victim);
+        }
+        // Via also reclaims a retained page once it goes stale, even below the hard ceiling.
+        long now = SystemClock.uptimeMillis();
+        for (int i = 0; i < tabs.size(); i++) {
+            BrowserTab candidate = tabs.get(i);
+            if (i == currentTabIndex || candidate.liveView == null || candidate.liveView == webView) continue;
+            boolean insideWindow = i >= currentTabIndex - HOT_WINDOW_BEFORE && i <= currentTabIndex + HOT_WINDOW_AFTER;
+            if (insideWindow && now - candidate.lastActiveAt > HOT_WINDOW_IDLE_MS) freezeTab(candidate);
         }
     }
 
@@ -11287,7 +11023,12 @@ public final class MainActivity extends Activity implements Runnable {
     }
 
     private void updateAddressBar() {
-        if (addressBar == null || addressBar.hasFocus()) return;
+        updateAddressBar(false);
+    }
+
+    /** Tab switches must reset the visible host even if the address field still holds focus. */
+    private void updateAddressBar(boolean force) {
+        if (addressBar == null || (!force && addressBar.hasFocus())) return;
         String url = currentPageUrl;
         String display = "";
         if (isQrScannerUrl(url)) {

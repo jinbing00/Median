@@ -94,6 +94,8 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
     private int lifecycleGeneration;
     private int sessionRequestId;
     private boolean cameraOpening;
+    private boolean sessionCreating;
+    private boolean waitingForSurface;
     private boolean torchAvailable;
     private Size previewSize;
     private boolean dark;
@@ -294,7 +296,14 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
 
     @Override
     public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
-        if (!destroyed.get() && getContext().checkSelfPermission(Manifest.permission.CAMERA)
+        if (destroyed.get()) return;
+        // Camera may already be open while TextureView is still being laid out. In that case the
+        // first createSession() saw a null Surface and deferred; retry as soon as it exists.
+        if (cameraDevice != null && captureSession == null && !sessionCreating) {
+            createSession();
+            return;
+        }
+        if (getContext().checkSelfPermission(Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) openCamera();
     }
 
@@ -401,14 +410,23 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
     }
 
     private void createSession() {
-        if (cameraDevice == null || imageReader == null || preview == null) return;
+        if (cameraDevice == null || imageReader == null || preview == null ||
+                captureSession != null || sessionCreating) return;
         final CameraDevice owner = cameraDevice;
         final int generation = lifecycleGeneration;
         final int requestId = ++sessionRequestId;
         Log.d(TAG, "createSession request=" + requestId + " gen=" + generation);
         try {
             SurfaceTexture texture = preview.getSurfaceTexture();
-            if (texture == null) return;
+            if (texture == null) {
+                // onResume() can open the camera before TextureView has produced a Surface.
+                // Defer session creation until onSurfaceTextureAvailable() fires.
+                waitingForSurface = true;
+                setStatus("正在准备预览…");
+                return;
+            }
+            waitingForSurface = false;
+            sessionCreating = true;
             texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
             previewSurface = new Surface(texture);
             final List<android.view.Surface> targets = new ArrayList<>();
@@ -416,6 +434,7 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
             targets.add(imageReader.getSurface());
             owner.createCaptureSession(targets, new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession session) {
+                    sessionCreating = false;
                     Log.d(TAG, "session configured request=" + requestId + " gen=" + generation
                             + " current=" + lifecycleGeneration);
                     if (generation != lifecycleGeneration || destroyed.get() || cameraDevice != owner ||
@@ -427,11 +446,13 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
                     startPreview(session);
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession session) {
+                    sessionCreating = false;
                     if (generation == lifecycleGeneration && !destroyed.get()) setStatus("摄像头预览配置失败");
                     session.close();
                 }
             }, mainHandler);
         } catch (CameraAccessException e) {
+            sessionCreating = false;
             setStatus("摄像头预览启动失败");
         }
     }
@@ -569,6 +590,8 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
         lifecycleGeneration++;
         sessionRequestId++;
         cameraOpening = false;
+        sessionCreating = false;
+        waitingForSurface = false;
         Log.d(TAG, "closeCamera gen=" + lifecycleGeneration);
         try {
             if (captureSession != null) { captureSession.close(); captureSession = null; }
