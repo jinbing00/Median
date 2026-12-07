@@ -136,6 +136,7 @@ public final class MainActivity extends Activity implements Runnable {
     private static final int HOME_WALLPAPER_REQUEST = HomeCustomizationController.REQUEST_WALLPAPER;
     private static final int HOME_LOGO_REQUEST = HomeCustomizationController.REQUEST_LOGO;
     private static final int QR_SCAN_REQUEST = 411;
+    private static final int QR_SCANNER_ACTIVITY_REQUEST = 413;
     private static final int DOWNLOAD_DIRECTORY_REQUEST = 412;
     private static final String PREFS = "median_browser_v2";
     private static final String HOME_URL = "https://median.invalid/";
@@ -6426,7 +6427,9 @@ public final class MainActivity extends Activity implements Runnable {
     private void startQrScan() {
         if (!requireStartupReady()) return;
         dismissOverlayForNavigation();
-        showQrScannerPage();
+        Intent intent = new Intent(this, QrScannerActivity.class);
+        intent.putExtra(QrScannerActivity.EXTRA_DARK, nightMode);
+        startActivityForResult(intent, QR_SCANNER_ACTIVITY_REQUEST);
     }
 
     private void showQrScannerPage() {
@@ -6562,7 +6565,7 @@ public final class MainActivity extends Activity implements Runnable {
                         BrowserIconView.SHARE, BrowserIconView.SEARCH }
                 : new int[] { BrowserIconView.SEARCH, BrowserIconView.SHARE, BrowserIconView.QR };
         final Runnable rescan = new Runnable() {
-            @Override public void run() { showQrScannerPage(); }
+            @Override public void run() { startQrScan(); }
         };
         showActionSheet("二维码内容", preview, items, icons, null, null, rescan, rescan, new SheetHandler() {
             @Override public void onItem(int which) {
@@ -6574,7 +6577,7 @@ public final class MainActivity extends Activity implements Runnable {
                     toast("二维码内容已复制");
                     returnFromQrScanner();
                 } else if (!link && which == 2) {
-                    showQrScannerPage();
+                    startQrScan();
                 } else {
                     loadInput(value);
                 }
@@ -11691,6 +11694,12 @@ public final class MainActivity extends Activity implements Runnable {
             DownloadDirectory.handlePickerResult(this, resultCode, data, new Runnable() {
                 @Override public void run() { showDownloadSettings(); }
             });
+        } else if (requestCode == QR_SCANNER_ACTIVITY_REQUEST) {
+            if (resultCode != RESULT_OK || data == null) return;
+            String scanned = data.getStringExtra(QrScannerActivity.EXTRA_RESULT);
+            String value = scanned == null ? "" : scanned.trim();
+            if (value.length() > 16 * 1024) toast("二维码内容异常过长");
+            else if (value.length() > 0) showQrResult(value);
         } else if (requestCode == QR_SCAN_REQUEST) {
             String scanned = "";
             if (resultCode == RESULT_OK && data != null) {

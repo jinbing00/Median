@@ -32,6 +32,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -82,7 +83,6 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
     private TextureView preview;
     private ViewfinderView viewfinder;
     private TextView statusText;
-    private View headerBar;
     private boolean flashOn;
     private CameraDevice cameraDevice;
     private CameraCaptureSession captureSession;
@@ -98,6 +98,8 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
     private Size previewSize;
     private boolean dark;
     private int topInset;
+    private boolean frontCamera;
+    private View flashButton;
 
     private final QRCodeReader reader = new QRCodeReader();
     private java.util.Map<DecodeHintType, Object> readerHints;
@@ -135,52 +137,33 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
         addView(viewfinder, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         viewfinder.setOnTouchListener((v, event) -> true);
 
-        FrameLayout header = new FrameLayout(getContext());
-        // Opaque header keeps the camera preview from bleeding through and covering the title.
-        header.setBackgroundColor(dark ? 0xFF0A0D12 : 0xFFF7F8FA);
-        // The overlay sits inside rootFrame, which already applies the status-bar inset, so
-        // extra top space here is purely breathing room between the status bar and the title.
-        // Grow the opaque header and sink its content to the bottom so no camera leaks through.
-        FrameLayout.LayoutParams headerParams =
-                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58) + topInset, Gravity.TOP);
-        addView(header, headerParams);
-        headerBar = header;
-
-        FrameLayout headerContent = new FrameLayout(getContext());
-        header.addView(headerContent, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(58), Gravity.BOTTOM));
-
-        TextView title = new TextView(getContext());
-        title.setText("扫描二维码");
-        title.setTextColor(dark ? 0xFFF0F1F3 : 0xFF202124);
-        title.setTextSize(17f);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(52), 0, dp(52), 0);
-        headerContent.addView(title, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        BrowserIconView back = new BrowserIconView(getContext(), BrowserIconView.BACK);
-        back.setTintColor(dark ? 0xFFF0F1F3 : 0xFF202124);
-        back.setContentDescription("返回");
-        back.setOnClickListener(v -> {
-            if (callback != null) callback.onCancel();
-        });
-        headerContent.addView(back, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.CENTER_VERTICAL));
-
-        FrameLayout actions = new FrameLayout(getContext());
+        // Title bar removed: the standalone Activity handles back via the system key.
+        LinearLayout actions = new LinearLayout(getContext());
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setWeightSum(3f);
+        // Match the viewfinder width (95% of screen width), centered horizontally.
+        int actionsWidth = Math.round(getResources().getDisplayMetrics().widthPixels * 0.95f);
         FrameLayout.LayoutParams actionsParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(88), Gravity.BOTTOM);
+                actionsWidth, dp(88), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         actionsParams.bottomMargin = dp(20);
         addView(actions, actionsParams);
 
         View galleryButton = circleIconButton(BrowserIconView.IMAGE, "从相册识别", this::openGallery);
-        ((FrameLayout.LayoutParams) galleryButton.getLayoutParams()).gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        ((FrameLayout.LayoutParams) galleryButton.getLayoutParams()).leftMargin = dp(72);
-        actions.addView(galleryButton);
+        actions.addView(evenButtonSlot(galleryButton));
 
-        View flashButton = circleIconButton(BrowserIconView.FLASHLIGHT, "闪光灯", this::toggleFlash);
-        ((FrameLayout.LayoutParams) flashButton.getLayoutParams()).gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        ((FrameLayout.LayoutParams) flashButton.getLayoutParams()).rightMargin = dp(72);
-        actions.addView(flashButton);
+        View switchButton = circleIconButton(BrowserIconView.SWITCH_CAMERA, "切换摄像头", this::switchCamera);
+        actions.addView(evenButtonSlot(switchButton));
+
+        flashButton = circleIconButton(BrowserIconView.FLASHLIGHT, "闪光灯", this::toggleFlash);
+        actions.addView(evenButtonSlot(flashButton));
+    }
+
+    private View evenButtonSlot(View button) {
+        FrameLayout slot = new FrameLayout(getContext());
+        slot.setLayoutParams(new LinearLayout.LayoutParams(0, dp(56), 1f));
+        button.setLayoutParams(new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
+        slot.addView(button);
+        return slot;
     }
 
     private View circleIconButton(int icon, String description, Runnable onClick) {
@@ -333,12 +316,14 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
         try {
             String[] ids = manager.getCameraIdList();
             String chosen = null;
+            int wanted = frontCamera ? CameraCharacteristics.LENS_FACING_FRONT
+                    : CameraCharacteristics.LENS_FACING_BACK;
             for (String id : ids) {
                 CameraCharacteristics c = manager.getCameraCharacteristics(id);
                 Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) { chosen = id; break; }
+                if (facing != null && facing == wanted) { chosen = id; break; }
             }
-            if (chosen == null && ids.length > 0) chosen = ids[0];
+            if (chosen == null && !frontCamera && ids.length > 0) chosen = ids[0];
             if (chosen == null) {
                 cameraOpening = false;
                 setStatus("设备没有摄像头");
@@ -532,6 +517,10 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
     }
 
     private void toggleFlash() {
+        if (frontCamera) {
+            Toast.makeText(getContext(), "前置摄像头不支持闪光灯", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (!torchAvailable) {
             Toast.makeText(getContext(), "此设备不支持闪光灯", Toast.LENGTH_SHORT).show();
             return;
@@ -539,6 +528,41 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
         flashOn = !flashOn;
         if (captureSession != null) startPreview(captureSession);
         Toast.makeText(getContext(), flashOn ? "闪光灯已开" : "闪光灯已关", Toast.LENGTH_SHORT).show();
+    }
+
+    private void switchCamera() {
+        if (destroyed.get()) return;
+        boolean nextFront = !frontCamera;
+        if (nextFront) {
+            CameraManager manager = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+            boolean found = false;
+            if (manager != null) {
+                try {
+                    for (String id : manager.getCameraIdList()) {
+                        Integer facing = manager.getCameraCharacteristics(id)
+                                .get(CameraCharacteristics.LENS_FACING);
+                        if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) {
+                            found = true;
+                            break;
+                        }
+                    }
+                } catch (CameraAccessException ignored) {}
+            }
+            if (!found) {
+                Toast.makeText(getContext(), "设备没有前置摄像头", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+        frontCamera = nextFront;
+        flashOn = false;
+        if (flashButton != null) flashButton.setAlpha(frontCamera ? 0.45f : 1f);
+        preview.setScaleX(frontCamera ? -1f : 1f);
+        closeCamera();
+        decoded.set(false);
+        if (activity != null && activity.checkSelfPermission(Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) openCamera();
+        Toast.makeText(getContext(), frontCamera ? "已切换到前置摄像头" : "已切换到后置摄像头",
+                Toast.LENGTH_SHORT).show();
     }
 
     private void closeCamera() {
@@ -560,7 +584,6 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
 
     private static final class ViewfinderView extends View {
         private final Paint dim = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint frame = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
         private long animStart;
@@ -569,10 +592,6 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
             super(context);
             // Via dims the area outside the viewfinder by roughly 40%, not 60%.
             dim.setColor(0x66000000);
-            frame.setColor(0xFFFFFFFF);
-            frame.setStyle(Paint.Style.STROKE);
-            // Via's corner arms are about 6 px thick on this display density.
-            frame.setStrokeWidth(2.25f * context.getResources().getDisplayMetrics().density);
             line.setColor(0xFFFFFFFF);
             line.setStyle(Paint.Style.FILL);
         }
@@ -589,9 +608,9 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
 
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
-            // Match Via: box is ~74.6% of screen width and sits just below center.
-            float size = Math.min(w, h) * 0.746f;
-            float centerY = h / 2f + h * 0.018f;
+            // Box is 95% of screen width and shifted upward from center.
+            float size = w * 0.95f;
+            float centerY = h * 0.46f;
             box.set((w - size) / 2f, centerY - size / 2f,
                     (w + size) / 2f, centerY + size / 2f);
         }
@@ -605,16 +624,6 @@ final class NativeQrScanner extends FrameLayout implements TextureView.SurfaceTe
             canvas.drawRect(0, box.bottom, getWidth(), getHeight(), dim);
             canvas.drawRect(0, box.top, box.left, box.bottom, dim);
             canvas.drawRect(box.right, box.top, getWidth(), box.bottom, dim);
-            // Via-style corner brackets: short, equal-length arms at every corner.
-            float arm = Math.min(box.width(), box.height()) * 0.06f;
-            canvas.drawLine(box.left, box.top, box.left + arm, box.top, frame);
-            canvas.drawLine(box.left, box.top, box.left, box.top + arm, frame);
-            canvas.drawLine(box.right, box.top, box.right - arm, box.top, frame);
-            canvas.drawLine(box.right, box.top, box.right, box.top + arm, frame);
-            canvas.drawLine(box.left, box.bottom, box.left + arm, box.bottom, frame);
-            canvas.drawLine(box.left, box.bottom, box.left, box.bottom - arm, frame);
-            canvas.drawLine(box.right, box.bottom, box.right - arm, box.bottom, frame);
-            canvas.drawLine(box.right, box.bottom, box.right, box.bottom - arm, frame);
             if (animStart > 0) {
                 float t = ((android.os.SystemClock.uptimeMillis() - animStart) % 2000L) / 2000f;
                 float y = box.top + t * box.height();
