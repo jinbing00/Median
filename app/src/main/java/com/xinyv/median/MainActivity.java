@@ -212,6 +212,11 @@ public final class MainActivity extends Activity implements Runnable {
     private FrameLayout webContainer;
     private WebView webView;
     private EditText addressBar;
+    private FrameLayout homeSearchOverlay;
+    private EditText homeSearchField;
+    private BrowserIconView homeSearchIcon;
+    private BrowserIconView homeSearchGo;
+    private String homeSearchLastRect = "";
     private LinearLayout addressPill;
     private ProgressBar progressBar;
     private BrowserIconView backButton;
@@ -358,6 +363,9 @@ public final class MainActivity extends Activity implements Runnable {
     private int appliedKeyboardInset;
     private boolean pageMarginKeyboardActive;
     private boolean navigationMarginFrozen;
+    private boolean homeSearchOverlayReady;
+    private boolean homeSearchOverlayVisible;
+    private boolean homeSearchInputFocused;
     private boolean systemKeyboardVisible;
     private int systemInsetLeft;
     private int systemInsetTop;
@@ -1004,6 +1012,7 @@ public final class MainActivity extends Activity implements Runnable {
         pageParams.topMargin = dp(62);
         pageParams.bottomMargin = dp(62);
         browserChrome.addView(webContainer, 0, pageParams);
+        buildHomeSearchOverlay();
 
         bottomBar = new LinearLayout(this);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -1186,7 +1195,11 @@ public final class MainActivity extends Activity implements Runnable {
         keyboardVisible = systemKeyboardVisible || legacyKeyboardOverlap > 0;
         int imeBottom = Math.max(systemKeyboardBottom, legacyKeyboardOverlap);
         if (!keyboardVisible) appliedKeyboardInset = 0;
-        else if (!wasKeyboardVisible) appliedKeyboardInset = Math.max(systemKeyboardMaxBottom, imeBottom);
+        // Use the keyboard's actual visible height, not its theoretical maximum.
+        // getInsetsIgnoringVisibility() can include an expanded toolbar/suggestion
+        // strip that is not on screen, which leaves a dead white band between the
+        // page and the IME and clips the bottom of the home page.
+        else if (!wasKeyboardVisible) appliedKeyboardInset = imeBottom;
         else if (imeBottom > appliedKeyboardInset + dp(8)) appliedKeyboardInset = imeBottom;
         // Native chrome deliberately stays put while the IME is up: only the web
         // content area is lifted. Keeping root padding free of the IME height is
@@ -1221,6 +1234,7 @@ public final class MainActivity extends Activity implements Runnable {
         }
         updateSystemBarBackgrounds();
         updatePageMargins();
+        if (homeSearchOverlayVisible) syncHomeSearchOverlay();
     }
 
     private void updateSystemBarBackgrounds() {
@@ -1258,8 +1272,12 @@ public final class MainActivity extends Activity implements Runnable {
         int top = fullscreen ? 0 : dp(94) + (immersivePageLayout ? systemInsetTop : 0);
         // Lift only the page viewport above the IME; the native top/bottom chrome
         // keeps its fixed position and never follows the keyboard.
-        int bottom = (fullscreen ? 0 : dp(62) +
-                (immersivePageLayout ? systemInsetBottom : 0)) + appliedKeyboardInset;
+        // The bottom toolbar is covered by the IME, so its slot must not be
+        // reserved again while typing; otherwise the page stops short of the
+        // keyboard and its last row is cut in half.
+        int chromeBottom = fullscreen || keyboardVisible ? 0 : dp(62) +
+                (immersivePageLayout ? systemInsetBottom : 0);
+        int bottom = chromeBottom + appliedKeyboardInset;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) webContainer.getLayoutParams();
         if (params.topMargin == top && params.bottomMargin == bottom) return;
         // Native space is required here: an overlay makes a page's first and last
@@ -2225,6 +2243,13 @@ public final class MainActivity extends Activity implements Runnable {
 
         EdgeNavigationController.attach(target, new EdgeNavigationController.Callback() {
             @Override public void onTouchEvent(MotionEvent event) {
+                // Tapping the page while the native home field is focused must dismiss
+                // the IME. The WebView is unfocusable in this mode (so it cannot steal a
+                // stray input connection), which also means it will not clear the native
+                // field's focus on its own — do it explicitly here.
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    dismissHomeKeyboardOnOutsideTouch();
+                }
                 observeNavigationTouch(target, event);
                 observeImmersiveTouch(target, event);
             }
@@ -2343,6 +2368,7 @@ public final class MainActivity extends Activity implements Runnable {
                     gestureGuard.onNavigationAccepted(initiatingDocument, url, true, false, startedAt);
                     rememberMainFrameNavigation(view, url);
                 }
+                if (view == webView && !isHomeUrl(url)) hideHomeSearchOverlay();
                 MainFrameNavigationContext navigationContext = mainFrameNavigationContexts.get(view);
                 if (navigationContext != null) navigationContext.onPageStarted(url);
                 if (gestureGuard != null) gestureGuard.onPageStarted(url);
@@ -4035,6 +4061,273 @@ public final class MainActivity extends Activity implements Runnable {
         prefs.edit().putString(PREF_STARTUP_DIAGNOSTIC, report).apply();
     }
 
+    // ---- native home search overlay ----
+    // The home page keeps its full HTML appearance, but typing happens in a native
+    // EditText. That keeps the IME attached to a native view: dismissing and measuring
+    // the keyboard is deterministic, and submission never waits on a JS prompt bridge.
+
+    private static final String HOME_SEARCH_MEASURE_JS =
+            "(function(){var b=document.querySelector('.search'),q=document.getElementById('q')," +
+            "g=document.querySelector('.go'),m=document.querySelector('.mag');if(!b||!q||!g||!m)return '';" +
+            "function r(e){var v=e.getBoundingClientRect();return [v.left,v.top,v.width,v.height];}" +
+            "return JSON.stringify({b:r(b),i:r(q),g:r(g),m:r(m)});})()";
+
+    private static final String HOME_SEARCH_CSS_ID = "median-native-search-style";
+
+    private void buildHomeSearchOverlay() {
+        if (homeSearchOverlay != null || webContainer == null) return;
+        homeSearchOverlay = new FrameLayout(this);
+        homeSearchOverlay.setVisibility(View.GONE);
+        homeSearchOverlay.setElevation(dp(2));
+
+        homeSearchField = new EditText(this);
+        homeSearchField.setBackground(null);
+        homeSearchField.setSingleLine(true);
+        homeSearchField.setGravity(Gravity.CENTER_VERTICAL);
+        homeSearchField.setImeOptions(EditorInfo.IME_ACTION_GO);
+        homeSearchField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        homeSearchField.setTextColor(0xFF202124);
+        homeSearchField.setHintTextColor(0xFF5F6368);
+        homeSearchField.setHint("搜索或输入网址");
+        homeSearchField.setPadding(0, 0, 0, 0);
+        homeSearchField.setContentDescription("搜索或输入网址");
+        homeSearchField.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH ||
+                        (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                    submitHomeSearchField();
+                    return true;
+                }
+                return false;
+            }
+        });
+        homeSearchField.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean hasFocus) {
+                homeSearchInputFocused = hasFocus;
+                // Tapping outside the native field must dismiss the IME. Without this,
+                // WebView can reattach its own (English, taller) keyboard after the
+                // native field loses focus.
+                if (!hasFocus && homeSearchOverlayVisible) hideKeyboard();
+            }
+        });
+        homeSearchOverlay.addView(homeSearchField, new FrameLayout.LayoutParams(0, 0));
+
+        homeSearchIcon = new BrowserIconView(this, BrowserIconView.SEARCH);
+        homeSearchIcon.setTintColor(0xFF5F6368);
+        homeSearchIcon.setMinimumWidth(0);
+        homeSearchIcon.setMinimumHeight(0);
+        homeSearchIcon.setClickable(false);
+        homeSearchIcon.setFocusable(false);
+        homeSearchOverlay.addView(homeSearchIcon, new FrameLayout.LayoutParams(0, 0));
+
+        homeSearchGo = new BrowserIconView(this, BrowserIconView.GO);
+        homeSearchGo.setTintColor(0xFF5F6368);
+        homeSearchGo.setMinimumWidth(0);
+        homeSearchGo.setMinimumHeight(0);
+        homeSearchGo.setContentDescription("搜索");
+        homeSearchGo.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { submitHomeSearchField(); }
+        });
+        homeSearchOverlay.addView(homeSearchGo, new FrameLayout.LayoutParams(0, 0));
+
+        applyHomeSearchCardStyle();
+        webContainer.addView(homeSearchOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        homeSearchOverlayReady = true;
+    }
+
+    /** Match the built-in page's rounded search card so the native field is fully opaque. */
+    private void applyHomeSearchCardStyle() {
+        if (homeSearchOverlay == null) return;
+        GradientDrawable card = new GradientDrawable();
+        card.setShape(GradientDrawable.RECTANGLE);
+        card.setColor(nightMode ? Color.parseColor("#202327") : Color.WHITE);
+        card.setCornerRadius(dp(28));
+        card.setStroke(1, nightMode ? Color.parseColor("#34383D") : Color.parseColor("#DFE1E5"));
+        homeSearchOverlay.setBackground(card);
+        int muted = nightMode ? 0xFFAEB4BA : 0xFF5F6368;
+        if (homeSearchIcon != null) homeSearchIcon.setTintColor(muted);
+        if (homeSearchGo != null) homeSearchGo.setTintColor(muted);
+    }
+
+    /** Show the native field only over the trusted built-in home page's search box. */
+    private void syncHomeSearchOverlay() {
+        applyHomeSearchCardStyle();
+        if (!homeSearchOverlayReady || webView == null || activityDestroyed) {
+            hideHomeSearchOverlay();
+            return;
+        }
+        boolean eligible = startupReady && isHomeUrl(webView.getUrl()) &&
+                trustedHomeViews.contains(webView) && !customHomeViews.contains(webView) &&
+                activeOverlay == null && customView == null && !isInPictureInPictureMode() &&
+                homePageConfig().showSearch;
+        if (!eligible) {
+            hideHomeSearchOverlay();
+            return;
+        }
+        webView.evaluateJavascript(HOME_SEARCH_MEASURE_JS, new ValueCallback<String>() {
+            @Override public void onReceiveValue(String value) {
+                if (activityDestroyed || webView == null || value == null || value.length() < 3 ||
+                        "null".equals(value)) return;
+                String raw = value;
+                if (raw.charAt(0) == '"') raw = raw.substring(1, raw.length() - 1).replace("\\\"", "\"");
+                if (raw.length() == 0 || "null".equals(raw)) return;
+                try {
+                    JSONObject o = new JSONObject(raw);
+                    JSONArray b = o.getJSONArray("b");
+                    JSONArray i = o.getJSONArray("i");
+                    JSONArray g = o.getJSONArray("g");
+                    JSONArray m = o.getJSONArray("m");
+                    float density = getResources().getDisplayMetrics().density;
+                    int bx = (int) Math.round(b.getDouble(0) * density);
+                    int by = (int) Math.round(b.getDouble(1) * density);
+                    int bw = (int) Math.round(b.getDouble(2) * density);
+                    int bh = (int) Math.round(b.getDouble(3) * density);
+                    int ix = (int) Math.round(i.getDouble(0) * density);
+                    int iy = (int) Math.round(i.getDouble(1) * density);
+                    int iw = (int) Math.round(i.getDouble(2) * density);
+                    int ih = (int) Math.round(i.getDouble(3) * density);
+                    int gx = (int) Math.round(g.getDouble(0) * density);
+                    int gy = (int) Math.round(g.getDouble(1) * density);
+                    int gw = (int) Math.round(g.getDouble(2) * density);
+                    int gh = (int) Math.round(g.getDouble(3) * density);
+                    int mx = (int) Math.round(m.getDouble(0) * density);
+                    int my = (int) Math.round(m.getDouble(1) * density);
+                    int mw = (int) Math.round(m.getDouble(2) * density);
+                    int mh = (int) Math.round(m.getDouble(3) * density);
+                    if (bw <= 0 || bh <= 0 || iw <= 0) return;
+                    String rect = bx + ":" + by + ":" + bw + ":" + bh + ":" +
+                            ix + ":" + iy + ":" + iw + ":" + ih + ":" + gx + ":" + gy + ":" + gw + ":" + gh +
+                            ":" + mx + ":" + my + ":" + mw + ":" + mh;
+                    if (!rect.equals(homeSearchLastRect)) {
+                        homeSearchLastRect = rect;
+                        FrameLayout.LayoutParams box = (FrameLayout.LayoutParams) homeSearchOverlay.getLayoutParams();
+                        box.leftMargin = bx;
+                        box.topMargin = by;
+                        box.width = bw;
+                        box.height = bh;
+                        box.gravity = Gravity.TOP | Gravity.START;
+                        homeSearchOverlay.setLayoutParams(box);
+
+                        FrameLayout.LayoutParams field = (FrameLayout.LayoutParams) homeSearchField.getLayoutParams();
+                        field.leftMargin = ix - bx;
+                        field.topMargin = iy - by;
+                        field.width = iw;
+                        field.height = ih;
+                        field.gravity = Gravity.TOP | Gravity.START;
+                        homeSearchField.setLayoutParams(field);
+                        homeSearchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f);
+                        boolean wallpaper = homePageConfig().hasWallpaper;
+                        int textColor = wallpaper ? Color.parseColor("#202124")
+                                : (nightMode ? 0xFFEDF0F2 : 0xFF202124);
+                        int mutedColor = wallpaper ? Color.parseColor("#5F6368")
+                                : (nightMode ? 0xFFAEB4BA : 0xFF5F6368);
+                        homeSearchField.setTextColor(textColor);
+                        homeSearchField.setHintTextColor(mutedColor);
+
+                        if (homeSearchIcon != null) {
+                            int iwIcon = Math.round(mw * 1.5f);
+                            int ihIcon = Math.round(mh * 1.5f);
+                            FrameLayout.LayoutParams mag = (FrameLayout.LayoutParams) homeSearchIcon.getLayoutParams();
+                            mag.leftMargin = mx - bx - (iwIcon - mw) / 2;
+                            mag.topMargin = my - by - (ihIcon - mh) / 2;
+                            mag.width = iwIcon;
+                            mag.height = ihIcon;
+                            mag.gravity = Gravity.TOP | Gravity.START;
+                            homeSearchIcon.setLayoutParams(mag);
+                        }
+                        if (homeSearchGo != null) {
+                            int gwIcon = Math.round(gw * 0.62f);
+                            int ghIcon = Math.round(gh * 0.62f);
+                            FrameLayout.LayoutParams go = (FrameLayout.LayoutParams) homeSearchGo.getLayoutParams();
+                            go.leftMargin = gx - bx + (gw - gwIcon) / 2;
+                            go.topMargin = gy - by + (gh - ghIcon) / 2;
+                            go.width = gwIcon;
+                            go.height = ghIcon;
+                            go.gravity = Gravity.TOP | Gravity.START;
+                            homeSearchGo.setLayoutParams(go);
+                        }
+                    }
+                    homeSearchVisibleState(true);
+                    homeSearchOverlay.bringToFront();
+                    setHomeSearchTextHidden(true);
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    /** Hide the HTML input's glyphs so the native field is the only visible text. */
+    private void setHomeSearchTextHidden(boolean hidden) {
+        if (webView == null) return;
+        String script = hidden
+                ? "(function(){var id='" + HOME_SEARCH_CSS_ID + "',q=document.getElementById('q');" +
+                "if(q){q.disabled=true;try{q.blur()}catch(e){}}" +
+                "if(document.getElementById(id))return;" +
+                "var s=document.createElement('style');s.id=id;s.textContent='.search{visibility:hidden}.search:focus-within{transform:none}';document.head.appendChild(s);})()"
+                : "(function(){var s=document.getElementById('" + HOME_SEARCH_CSS_ID + "');if(s&&s.parentNode)s.parentNode.removeChild(s);" +
+                "var q=document.getElementById('q');if(q)q.disabled=false;})()";
+        try { webView.evaluateJavascript(script, null); } catch (RuntimeException ignored) {}
+    }
+
+    /** A touch on the page dismisses whichever native input currently owns the IME. */
+    private void dismissHomeKeyboardOnOutsideTouch() {
+        if (homeSearchOverlayVisible && homeSearchInputFocused && homeSearchField != null) {
+            homeSearchField.clearFocus();
+            hideKeyboard();
+            return;
+        }
+        // The home page WebView is unfocusable in native-search mode, so tapping the
+        // page cannot clear the address bar's focus by itself. Do it explicitly.
+        if (addressBar != null && addressBar.isFocused()) {
+            addressBar.clearFocus();
+            hideKeyboard();
+        }
+    }
+
+    private void hideHomeSearchOverlay() {
+        if (!homeSearchOverlayReady) return;
+        if (homeSearchOverlayVisible) setHomeSearchTextHidden(false);
+        homeSearchVisibleState(false);
+    }
+
+    private void homeSearchVisibleState(boolean visible) {
+        if (homeSearchOverlay == null) return;
+        if (homeSearchOverlayVisible == visible && homeSearchOverlay.getVisibility() ==
+                (visible ? View.VISIBLE : View.GONE)) return;
+        homeSearchOverlayVisible = visible;
+        homeSearchOverlay.setVisibility(visible ? View.VISIBLE : View.GONE);
+        // While the native field owns the home page, keep the WebView out of the IME
+        // focus chain. Otherwise tapping outside the field lets the WebView attach an
+        // empty input connection (inputType=0), which flips Gboard from Chinese pinyin
+        // to its English PasswordIme and grows the keyboard by ~90px.
+        if (webView != null) {
+            webView.setFocusable(!visible);
+            webView.setFocusableInTouchMode(!visible);
+            if (visible) webView.clearFocus();
+        }
+        if (!visible) {
+            homeSearchLastRect = "";
+            homeSearchInputFocused = false;
+            if (homeSearchField != null) {
+                homeSearchField.clearFocus();
+                homeSearchField.setText("");
+            }
+        }
+    }
+
+    private void submitHomeSearchField() {
+        if (homeSearchField == null) return;
+        final String value = homeSearchField.getText().toString();
+        homeSearchField.setText("");
+        hideKeyboard();
+        prepareSubmittedNavigation(new Runnable() {
+            @Override public void run() {
+                loadInput(value);
+                updateAddressBar();
+            }
+        });
+    }
+
     /** Shared submit path for the address bar: IME action and the on-screen arrow button. */
     private void submitAddressBar() {
         if (addressBar == null) return;
@@ -4056,6 +4349,7 @@ public final class MainActivity extends Activity implements Runnable {
      * Shared by the native address bar and the home page's in-Web search field.
      */
     private void prepareSubmittedNavigation(Runnable load) {
+        hideHomeSearchOverlay();
         // Dismiss the IME no matter which field raised it. The address bar is a native
         // EditText, but the home page search field is an input inside WebView; its IME
         // can stay up while loadUrl paints the first frame, which blanks the page on the
@@ -10965,6 +11259,7 @@ public final class MainActivity extends Activity implements Runnable {
         if (webView == null) return;
         updateImmersivePageLayout();
         updateAddressBar();
+        syncHomeSearchOverlay();
         boolean canBack = webView.canGoBack();
         boolean canForward = webView.canGoForward();
         EdgeNavigationController.updateSystemGestureExclusion(webView, edgeNavigationEnabled,
