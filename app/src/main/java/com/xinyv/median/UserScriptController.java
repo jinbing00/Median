@@ -181,16 +181,8 @@ final class UserScriptController {
         String token = core.scriptBridgeTokens.get(target);
         if (core.userScriptNetwork != null) core.userScriptNetwork.cancel(token);
     }
-    /** 对话框关闭后回到脚本中心的返回栈，与 ScriptDialogReturn 同构。 */
-    private final class ScriptDialogReturn implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener {
-        private final Runnable action;
-        ScriptDialogReturn(Runnable action) { this.action = action; }
-        @Override public void onClick(DialogInterface dialog, int which) { core.continueSettingsPanel(action); }
-        @Override public void onCancel(DialogInterface dialog) { core.continueSettingsPanel(action); }
-    }
-
     protected void confirmDeleteScript(final UserScriptStore.Script script) {
-        ScriptDialogReturn back = new ScriptDialogReturn(new Runnable() {
+        DialogReturn back = new DialogReturn(core, new Runnable() {
             @Override public void run() { showScriptDetails(script); }
         });
         new AlertDialog.Builder(core).setTitle("删除脚本？").setMessage(script.name)
@@ -748,7 +740,7 @@ final class UserScriptController {
         String clipboard = core.clipboardText();
         if (UserScriptInstallPolicy.looksLikeInstallUrl(clipboard) ||
                 UserScriptInstallPolicy.isSourceText(clipboard)) input.setText(clipboard);
-        final ScriptDialogReturn back = new ScriptDialogReturn(new Runnable() {
+        final DialogReturn back = new DialogReturn(core, new Runnable() {
             @Override public void run() { showScriptCenter(); }
         });
         final AlertDialog dialog = new AlertDialog.Builder(core)
@@ -830,7 +822,7 @@ final class UserScriptController {
                 "\n网络范围：" + (script.connects.size() == 0 ? "未声明" : script.connects.toString()) +
                 "\n来源：" + (script.sourceUrl.length() == 0 ? "本地" : script.sourceUrl) +
                 "\n匹配范围：" + matches.toString();
-        ScriptDialogReturn back = new ScriptDialogReturn(new Runnable() {
+        DialogReturn back = new DialogReturn(core, new Runnable() {
             @Override public void run() { showScriptDetails(script); }
         });
         new AlertDialog.Builder(core)

@@ -166,7 +166,7 @@ final class CredentialController {
     private void showCredentialPicker(String title, String[] names,
                                       DialogInterface.OnClickListener onPick,
                                       final List<PasswordVault.Credential> backing) {
-        CredentialDialogReturn back = new CredentialDialogReturn(menuReturn());
+        DialogReturn back = new DialogReturn(core, menuReturn());
         AlertDialog dialog = new AlertDialog.Builder(core)
                 .setTitle(title)
                 .setItems(names, onPick)
@@ -208,7 +208,7 @@ final class CredentialController {
                 "网页自动保存：已停用（请手动保存）",
                 "手动保存当前站点账号", "手动填充当前页面", "管理已保存密码", "密码安全说明"
         };
-        CredentialDialogReturn back = new CredentialDialogReturn(backAction);
+        DialogReturn back = new DialogReturn(core, backAction);
         AlertDialog dialog = new AlertDialog.Builder(core)
                 .setTitle("密码管理器")
                 .setItems(items, new DialogInterface.OnClickListener() {
@@ -290,7 +290,7 @@ final class CredentialController {
         content.addView(username);
         content.addView(password);
 
-        final CredentialDialogReturn cancel = new CredentialDialogReturn(menuReturn());
+        final DialogReturn cancel = new DialogReturn(core, menuReturn());
         final AlertDialog dialog = new AlertDialog.Builder(core)
                 .setTitle("保存账号")
                 .setView(content)
@@ -482,7 +482,7 @@ final class CredentialController {
                 "复制用户名",
                 "删除账号"
         };
-        CredentialDialogReturn back = new CredentialDialogReturn(listReturn());
+        DialogReturn back = new DialogReturn(core, listReturn());
         AlertDialog dialog = new AlertDialog.Builder(core)
                 .setTitle("账号操作")
                 .setMessage(originLabel(credential.host, credential.port) + "\n" + credential.username)
@@ -514,7 +514,7 @@ final class CredentialController {
     }
 
     void confirmDeleteCredential(final PasswordVault.Credential credential) {
-        CredentialDialogReturn back = new CredentialDialogReturn(listReturn());
+        DialogReturn back = new DialogReturn(core, listReturn());
         AlertDialog dialog = new AlertDialog.Builder(core)
                 .setTitle("删除账号？")
                 .setMessage(originLabel(credential.host, credential.port) + "\n" + credential.username)
@@ -543,19 +543,12 @@ final class CredentialController {
     }
 
     void showVaultInfo(final Runnable returnAction) {
-        CredentialDialogReturn back = new CredentialDialogReturn(returnAction);
+        DialogReturn back = new DialogReturn(core, returnAction);
         new AlertDialog.Builder(core)
                 .setTitle("密码安全说明")
                 .setMessage("密码使用 AES-GCM 加密，密钥由 Android Keystore 保护，解锁需系统身份验证；应用禁止系统备份。\n\n填充必须由浏览器密码菜单手动发起，仅匹配 HTTPS 主机，不填新密码、确认密码或验证码，也不会自动提交。\n\n密码库尚未经独立安全审计，请勿保存金融账户或主要邮箱密码。")
                 .setPositiveButton("知道了", back)
                 .setOnCancelListener(back)
                 .show();
-    }
-    /** 对话框关闭后回到密码菜单，与 SettingsDialogReturn 同构。 */
-    private final class CredentialDialogReturn implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener {
-        private final Runnable action;
-        CredentialDialogReturn(Runnable action) { this.action = action; }
-        @Override public void onClick(DialogInterface dialog, int which) { core.continueSettingsPanel(action); }
-        @Override public void onCancel(DialogInterface dialog) { core.continueSettingsPanel(action); }
     }
 }

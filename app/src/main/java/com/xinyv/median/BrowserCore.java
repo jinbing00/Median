@@ -1547,13 +1547,6 @@ public class BrowserCore extends Activity implements Runnable {
         void onItem(int index);
     }
 
-    private final class SettingsDialogReturn implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener {
-        private final Runnable action;
-        SettingsDialogReturn(Runnable action) { this.action = action; }
-        @Override public void onClick(DialogInterface dialog, int which) { continueSettingsPanel(action); }
-        @Override public void onCancel(DialogInterface dialog) { continueSettingsPanel(action); }
-    }
-
     private final class HomeOpenDialogReturn implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener {
         private final boolean customization;
         HomeOpenDialogReturn(boolean customization) { this.customization = customization; }
@@ -5077,7 +5070,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void showTextZoomDialog(final String host, final SiteSettingsStore.SiteSettings settings,
                                     final Runnable returnAction) {
-        SettingsDialogReturn back = new SettingsDialogReturn(returnAction);
+        DialogReturn back = new DialogReturn(BrowserCore.this, returnAction);
         final int[] values = new int[] { 80, 90, 100, 110, 125, 150, 175, 200 };
         String[] labels = new String[values.length];
         int checked = 2;
@@ -5103,7 +5096,7 @@ public class BrowserCore extends Activity implements Runnable {
         final String url = currentPageUrl;
         final String host = currentHost();
         if (url == null || host.length() == 0) return;
-        SettingsDialogReturn back = new SettingsDialogReturn(new Runnable() {
+        DialogReturn back = new DialogReturn(BrowserCore.this, new Runnable() {
             @Override public void run() { showSiteSettings(); }
         });
         new AlertDialog.Builder(this).setTitle("清除此网站数据？").setMessage("将尝试删除 " + host + " 的 Cookie 和本地存储，网站可能会退出登录。")
@@ -5703,7 +5696,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     private void showSearchEngineDialog(final Runnable returnAction) {
-        SettingsDialogReturn back = new SettingsDialogReturn(returnAction);
+        DialogReturn back = new DialogReturn(BrowserCore.this, returnAction);
         final List<SearchEngineStore.Engine> custom = searchEngines.customEngines();
         final String[] values = new String[custom.size() + 5];
         final String[] labels = new String[values.length];
@@ -5915,8 +5908,8 @@ public class BrowserCore extends Activity implements Runnable {
                         toast("下载策略已更新");
                         continueSettingsPanel(returnAction);
                     }
-                }).setNegativeButton("取消", new SettingsDialogReturn(returnAction))
-                .setOnCancelListener(new SettingsDialogReturn(returnAction)).create();
+                }).setNegativeButton("取消", new DialogReturn(BrowserCore.this, returnAction))
+                .setOnCancelListener(new DialogReturn(BrowserCore.this, returnAction)).create();
         secureDialog(dialog);
         dialog.show();
     }
@@ -7264,7 +7257,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (SystemClock.elapsedRealtime() < vaultUnlockedUntil) { action.run(); return; }
         android.app.KeyguardManager manager = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
         if (manager == null || !manager.isDeviceSecure()) {
-            SettingsDialogReturn cancel = new SettingsDialogReturn(cancelAction);
+            DialogReturn cancel = new DialogReturn(BrowserCore.this, cancelAction);
             new AlertDialog.Builder(this).setTitle("需要安全锁屏")
                     .setMessage("Median 现在把 Keystore 密钥直接绑定到系统身份验证。请先设置 PIN、图案、密码或生物识别，密码库不会提供绕过入口。")
                     .setPositiveButton("打开安全设置", new DialogInterface.OnClickListener() {
@@ -7418,7 +7411,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     private void confirmClearData(final Runnable returnAction) {
-        SettingsDialogReturn back = new SettingsDialogReturn(returnAction);
+        DialogReturn back = new DialogReturn(BrowserCore.this, returnAction);
         new AlertDialog.Builder(this)
                 .setTitle("清除浏览数据")
                 .setMessage("将清除 Cookie、缓存、表单、HTTP 身份验证、历史、下载索引、网站权限与本地存储。下载文件、书签、离线页面、密码和用户脚本不会删除。")
