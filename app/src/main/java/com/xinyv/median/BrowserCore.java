@@ -5406,8 +5406,7 @@ public class BrowserCore extends Activity implements Runnable {
             @Override public void onResult(JSONObject info, Exception error) {
                 if (!isCurrentPageCallback(source, sequence)) return;
                 if (error != null || info == null) { toast("无法分析页面"); return; }
-                new AlertDialog.Builder(BrowserCore.this).setTitle("页面信息")
-                        .setMessage("标题：" + info.optString("title", "") +
+                Dialogs.prompt(BrowserCore.this, "页面信息", "标题：" + info.optString("title", "") +
                                 "\n语言：" + info.optString("lang", "未声明") +
                                 "\n编码：" + info.optString("charset", "") +
                                 "\n字符：" + info.optLong("characters", 0L) +
@@ -5415,8 +5414,7 @@ public class BrowserCore extends Activity implements Runnable {
                                 "\n链接：" + info.optInt("links", 0) +
                                 "\n图片：" + info.optInt("images", 0) +
                                 "\n表单：" + info.optInt("forms", 0) +
-                                "\n脚本：" + info.optInt("scripts", 0) + "\n\n" + info.optString("url", ""))
-                        .setPositiveButton("确定", null).show();
+                                "\n脚本：" + info.optInt("scripts", 0) + "\n\n" + info.optString("url", ""));
             }
         });
     }
@@ -5443,8 +5441,7 @@ public class BrowserCore extends Activity implements Runnable {
                     @Override public void run() {
                         if (!isCurrentPageCallback(source, sequence) || !url.equals(currentPageUrl)) return;
                         if (error != null) { toast("证书检查失败：" + safeMessage(error)); return; }
-                        new AlertDialog.Builder(BrowserCore.this).setTitle("TLS 证书")
-                                .setMessage(result.summary()).setPositiveButton("确定", null).show();
+                        Dialogs.prompt(BrowserCore.this, "TLS 证书", result.summary());
                     }
                 });
             }
@@ -6014,8 +6011,7 @@ public class BrowserCore extends Activity implements Runnable {
                         @Override public void run() {
                             if (activityDestroyed) return;
                             copyText("SHA-256", hex, "SHA-256 已计算并复制");
-                            AlertDialog dialog = new AlertDialog.Builder(BrowserCore.this).setTitle("SHA-256")
-                                    .setMessage(item.filename + "\n\n" + hex).setPositiveButton("确定", null).create();
+                            AlertDialog dialog = Dialogs.promptDialog(BrowserCore.this, "SHA-256", item.filename + "\n\n" + hex, "确定");
                             secureDialog(dialog); dialog.show();
                         }
                     });
@@ -6228,9 +6224,8 @@ public class BrowserCore extends Activity implements Runnable {
         String state = (playlist.live ? "直播" : "点播") + " · " + playlist.segments + " 个已列出分片" +
                 (playlist.encrypted ? " · 检测到加密" : " · 未发现清单加密标签");
         if (playlist.variants.size() == 0) {
-            new AlertDialog.Builder(this).setTitle(playlist.format + " 清单信息").setMessage(state +
-                    (playlist.encrypted ? "\n\n加密流只交给兼容播放器处理，不会伪装成可直接合并的视频。" : ""))
-                    .setPositiveButton("确定", null).show();
+            Dialogs.prompt(this, playlist.format + " 清单信息", state +
+                    (playlist.encrypted ? "\n\n加密流只交给兼容播放器处理，不会伪装成可直接合并的视频。" : ""));
             return;
         }
         final ArrayList<MediaResourceSniffer.Resource> variants = new ArrayList<MediaResourceSniffer.Resource>();
@@ -6273,14 +6268,13 @@ public class BrowserCore extends Activity implements Runnable {
         try {
             final ArrayList<Intent> candidates = ExternalDownloadIntents.candidates(this, url);
             if (candidates.isEmpty()) { toast("没有可接收下载链接的外部应用"); return; }
-            new AlertDialog.Builder(this).setTitle("选择外部下载器")
-                    .setItems(ExternalDownloadIntents.labels(this, candidates), new DialogInterface.OnClickListener() {
+            Dialogs.list(this, "选择外部下载器", ExternalDownloadIntents.labels(this, candidates), new DialogInterface.OnClickListener() {
                         @Override public void onClick(DialogInterface dialog, int which) {
                             try { startActivity(candidates.get(which)); }
                             catch (ActivityNotFoundException error) { toast("此外部应用已不可用，请重新选择下载器"); }
                             catch (RuntimeException error) { toast("无法发送下载链接：" + safeMessage(error)); }
                         }
-                    }).setNegativeButton("取消", null).show();
+                    });
         } catch (ActivityNotFoundException e) {
             toast("没有可用的外部下载器");
         } catch (Exception e) {
@@ -7479,11 +7473,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     private void showCommunityNotice() {
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("欢迎使用 Median Browser")
-                .setMessage("轻量、本地优先、无广告与遥测。\n\n" + COMMUNITY_INFO)
-                .setPositiveButton("开始使用", null)
-                .create();
+        final AlertDialog dialog = Dialogs.promptDialog(this, "欢迎使用 Median Browser", "轻量、本地优先、无广告与遥测。\n\n" + COMMUNITY_INFO, "开始使用");
         dialog.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface ignored) { enableDialogLinks(dialog); }
         });
@@ -7635,11 +7625,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     private void showPrivacyNotice() {
-        new AlertDialog.Builder(this)
-                .setTitle("隐私与数据处理")
-                .setMessage("书签、历史、标签、设置、脚本与过滤规则保存在本机；Median 不含广告、分析、遥测或同步服务。\n\n网站、搜索、翻译和订阅服务会收到正常网络请求。摄像头、麦克风与位置仅在 HTTPS 页面请求且你授权后提供。\n\n密码库使用 Keystore 与 AES-GCM。用户脚本是第三方代码，请只安装可信脚本。导出文件请自行保管。")
-                .setPositiveButton("知道了", null)
-                .show();
+        Dialogs.prompt(this, "隐私与数据处理", "书签、历史、标签、设置、脚本与过滤规则保存在本机；Median 不含广告、分析、遥测或同步服务。\n\n网站、搜索、翻译和订阅服务会收到正常网络请求。摄像头、麦克风与位置仅在 HTTPS 页面请求且你授权后提供。\n\n密码库使用 Keystore 与 AES-GCM。用户脚本是第三方代码，请只安装可信脚本。导出文件请自行保管。", "知道了");
     }
 
     private void setSearchEngine(String engine) {

@@ -367,9 +367,7 @@ public final class PrivateActivity extends Activity {
         reload.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (webView != null && privateProfileReady) webView.reload(); } });
         info.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                new AlertDialog.Builder(PrivateActivity.this).setTitle("独立隐私会话")
-                        .setMessage("此窗口运行在独立进程和独立 WebView 数据目录中，不记录 Median 历史、书签或标签会话；仍会读取普通窗口已下载的过滤订阅，但不运行持久用户脚本。关闭后会清除 Cookie、缓存及网站存储。下载已禁用，避免系统下载管理器留下记录。运营商、网站和网络管理者仍可能看到访问活动。")
-                        .setPositiveButton("知道了", null).show();
+                Dialogs.prompt(PrivateActivity.this, "独立隐私会话", "此窗口运行在独立进程和独立 WebView 数据目录中，不记录 Median 历史、书签或标签会话；仍会读取普通窗口已下载的过滤订阅，但不运行持久用户脚本。关闭后会清除 Cookie、缓存及网站存储。下载已禁用，避免系统下载管理器留下记录。运营商、网站和网络管理者仍可能看到访问活动。", "知道了");
             }
         });
     }
