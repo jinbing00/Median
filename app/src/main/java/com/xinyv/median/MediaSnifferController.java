@@ -206,7 +206,7 @@ final class MediaSnifferController {
             @Override public void run() {
                 if (!isCurrentLiveMediaDocument(target, expectedDocument, expectedSequence)) return;
                 checks++;
-                final Runnable retry = core;
+                final Runnable retry = this;
                 try {
                     target.evaluateJavascript(liveMediaLoadGateScript(expectedDocument, expectedSequence, false),
                             new ValueCallback<String>() {

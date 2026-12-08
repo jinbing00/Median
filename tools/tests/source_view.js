@@ -40,6 +40,7 @@ const EXTRACTED = [
   'SheetContentController.java',
   'TabController.java',
   'UserScriptController.java',
+  'WebViewSetupController.java',
 ];
 
 function viewText() {

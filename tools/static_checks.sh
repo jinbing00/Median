@@ -130,6 +130,7 @@ from source_index import sidx
 from pathlib import Path
 import os
 text = Path(os.environ['MEDIAN_SOURCE_VIEW']).read_text(encoding='utf-8')
+plain = text.replace('core.', '')
 on_create = sidx(text, 'protected void onCreate(Bundle state)')
 on_create_end = sidx(text, 'private void initializeInitialWebView()', on_create)
 startup = text[on_create:on_create_end]
@@ -162,8 +163,11 @@ legacy_start = sidx(text, 'public boolean shouldOverrideUrlLoading(WebView view,
 modern_start = sidx(text, 'public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request)', legacy_start)
 intercept_start = sidx(text, 'public WebResourceResponse shouldInterceptRequest', modern_start)
 for callback in (text[legacy_start:modern_start], text[modern_start:intercept_start]):
-    assert callback.index('shouldBlockPageNavigation(') < callback.index('if (view != webView)') < callback.index('prepareNetworkDestination('), 'Navigation rules must use the source host and also protect background tabs'
-    assert callback.index('rememberMainFrameNavigation(') < callback.index('prepareNetworkDestination('), 'The accepted main-frame request must retain its source before destination settings change'
+    assert callback.index('shouldBlockPageNavigation(') < callback.index('finishUrlOverride(view, url)'), 'Navigation rules must use the source host before the destination is accepted'
+    assert callback.index('rememberMainFrameNavigation(') < callback.index('finishUrlOverride(view, url)'), 'The accepted main-frame request must retain its source before destination settings change'
+override_start = sidx(text, 'private boolean finishUrlOverride(WebView view, String url)')
+override = text[override_start:override_start + 400]
+assert override.index('if (view != core.webView) return false;') < override.index('core.prepareNetworkDestination('), 'Background tabs must never take over the active page state'
 modern = text[modern_start:intercept_start]
 assert modern.index('!request.isForMainFrame()') < modern.index('shouldBlockPageNavigation('), 'Subframes must not enter main-frame navigation protection'
 navigation_start = sidx(text, 'private boolean shouldBlockPageNavigation(')
@@ -189,7 +193,7 @@ page_start = text[sidx(text, 'public void onPageStarted(WebView view, String url
 assert page_start.index('gestureGuard.hasRecentDrag(') < page_start.index('gestureGuard.onNavigationAccepted(') < page_start.index('gestureGuard.onPageStarted(') < page_start.index('rememberNavigationSourceDocument(view, url)'), 'A verified drag must survive providers starting POST before the request callback'
 assert 'acknowledgeInitialNavigation' not in page_start, 'onPageStarted may fire at the stuck 10-percent state'
 assert 'newProgress > 10' in text and 'onPageCommitVisible' in text, 'Initial navigation may retire only after real progress or commit'
-assert 'homeToken != null && homeToken.equals(message)' in text, 'Homepage commands must use an already-issued token-authenticated prompt channel'
+assert 'homeToken != null && homeToken.equals(message)' in plain, 'Homepage commands must use an already-issued token-authenticated prompt channel'
 prompt_start = sidx(text, 'public boolean onJsPrompt(')
 prompt_end = sidx(text, 'public void onShowCustomView(', prompt_start)
 prompt = text[prompt_start:prompt_end]
@@ -504,6 +508,10 @@ if rg -n 'new (FilterSubscriptionStore|DownloadStore|OfflinePageStore|PageAssist
 fi
 if rg -n 'new Thread\(' "$VIEW"; then
   echo 'MainActivity may create threads only through the shared bounded-executor ThreadFactory.' >&2
+  exit 1
+fi
+if rg -n 'Runnable [A-Za-z_][A-Za-z0-9_]* = core;' app/src/main/java/com/xinyv/median --glob '!BrowserCore.java'; then
+  echo 'A controller must not hand the Activity to a Handler: BrowserCore implements Runnable and its run() opens the settings sheet.' >&2
   exit 1
 fi
 rg -Fq 'loadInput(query);' "$VIEW"

@@ -46,8 +46,10 @@ const methods = [
   '    private boolean isHomeUrl(String url)',
   '    private static String navigationDocumentUrl(String url)',
   '            public void onPageFinished(WebView view, String url)',
-  '            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload)'
-].map(sig => extract(sig).replace(/media\(\)\./g, '')).join('\n');
+  '            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload)',
+  '    private void postStaleHomeRepair(final WebView view, final boolean themeOnly)',
+  '    private void rememberPageHost(WebView view, String host)'
+].map(sig => extract(sig).replace(/core\./g, '').replace(/media\(\)\./g, '')).join('\n');
 fs.mkdirSync(out, { recursive: true });
 const harness = path.join(out, 'HomeHistoryRegression.java');
 fs.writeFileSync(harness, `package com.xinyv.median;

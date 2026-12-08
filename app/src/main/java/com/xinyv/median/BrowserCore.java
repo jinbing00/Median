@@ -8,7 +8,6 @@ import static com.xinyv.median.ByteFormat.humanBytes;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.app.DownloadManager;
 import android.app.PictureInPictureParams;
 import android.print.PrintManager;
@@ -23,17 +22,13 @@ import android.content.res.Resources;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Message;
 import android.os.Parcel;
 import android.os.Process;
 import android.os.SystemClock;
@@ -51,31 +46,24 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
-import android.webkit.DownloadListener;
 import android.webkit.GeolocationPermissions;
 import android.webkit.HttpAuthHandler;
 import android.webkit.JsPromptResult;
 import android.webkit.PermissionRequest;
-import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
-import android.webkit.WebResourceError;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebViewDatabase;
 import android.widget.Button;
-import android.widget.AdapterView;
-import android.widget.BaseAdapter;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -89,14 +77,10 @@ import androidx.webkit.WebViewFeature;
 import androidx.webkit.WebViewNavigationWarmupCompat;
 import androidx.webkit.WebViewStartupCompat;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
-import org.json.JSONTokener;
 
 import java.io.ByteArrayInputStream;
-import java.io.OutputStream;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -110,12 +94,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.security.MessageDigest;
 import java.util.Iterator;
 
 public class BrowserCore extends Activity implements Runnable {
@@ -221,14 +201,14 @@ public class BrowserCore extends Activity implements Runnable {
     private BrowserIconView forwardButton;
     private BrowserIconView tabButton;
     private BrowserIconView shieldButton;
-    private BrowserIconView refreshButton;
+    BrowserIconView refreshButton;
     private BrowserIconView goButton;
     private View startupSurface;
     private TextView startupStatus;
     protected ValueCallback<Uri[]> fileChooserCallback;
     protected WebView fileChooserView;
     protected String fileChooserDocumentUrl = "";
-    private String homeToken;
+    String homeToken;
     private String adPickToken;
     private String qrToken;
     protected final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -245,7 +225,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected boolean startupReady;
     private final long startupStartedAt = SystemClock.elapsedRealtime();
     private long startupReadyAt;
-    private long startupNavigationAt;
+    long startupNavigationAt;
     protected final StartupReadiness startupReadiness = new StartupReadiness(
             StartupReadiness.VIEW | StartupReadiness.DATA | StartupReadiness.FILTERS | StartupReadiness.RESUMED);
     protected Bundle startupSavedState;
@@ -323,7 +303,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected String searchEngine;
     protected volatile String performanceMode;
     protected volatile Set<String> siteExceptions;
-    private int blockedAtPageStart;
+    int blockedAtPageStart;
     protected volatile boolean scriptDownloadInProgress;
     protected final ConcurrentHashMap<WebView, String> scriptBridgeTokens = new ConcurrentHashMap<WebView, String>();
     protected final ConcurrentHashMap<WebView, Long> scriptDocumentGenerations = new ConcurrentHashMap<WebView, Long>();
@@ -368,35 +348,35 @@ public class BrowserCore extends Activity implements Runnable {
     private boolean compatibilityDialogShowing;
     private String lastCompatibilityOfferHost = "";
     private long lastCompatibilityOfferAt;
-    private boolean rendererRecoveryPending;
+    boolean rendererRecoveryPending;
     // WebView request callbacks run off the UI thread. Never call WebView methods there.
     protected volatile String currentPageUrl = HOME_URL;
     volatile String currentPageHost = "";
-    private boolean homeThemeRepairPending;
+    boolean homeThemeRepairPending;
     final ConcurrentHashMap<WebView, String> pageHosts = new ConcurrentHashMap<WebView, String>();
     final ConcurrentHashMap<WebView, String> startedPageUrls = new ConcurrentHashMap<WebView, String>();
-    private final ConcurrentHashMap<WebView, Boolean> adBlockActiveByView = new ConcurrentHashMap<WebView, Boolean>();
-    private final ConcurrentHashMap<WebView, String> mobileUserAgents = new ConcurrentHashMap<WebView, String>();
+    final ConcurrentHashMap<WebView, Boolean> adBlockActiveByView = new ConcurrentHashMap<WebView, Boolean>();
+    final ConcurrentHashMap<WebView, String> mobileUserAgents = new ConcurrentHashMap<WebView, String>();
     protected final ConcurrentHashMap<WebView, String> appliedSiteSettings = new ConcurrentHashMap<WebView, String>();
-    private final ConcurrentHashMap<WebView, InitialNavigationGuard> initialNavigationGuards =
+    final ConcurrentHashMap<WebView, InitialNavigationGuard> initialNavigationGuards =
             new ConcurrentHashMap<WebView, InitialNavigationGuard>();
-    private final ConcurrentHashMap<WebView, NavigationGestureGuard> navigationGestureGuards =
+    final ConcurrentHashMap<WebView, NavigationGestureGuard> navigationGestureGuards =
             new ConcurrentHashMap<WebView, NavigationGestureGuard>();
     private final ConcurrentHashMap<WebView, String> navigationSourceDocuments = new ConcurrentHashMap<WebView, String>();
-    private final ConcurrentHashMap<WebView, MainFrameNavigationContext> mainFrameNavigationContexts =
+    final ConcurrentHashMap<WebView, MainFrameNavigationContext> mainFrameNavigationContexts =
             new ConcurrentHashMap<WebView, MainFrameNavigationContext>();
-    private final ConcurrentHashMap<WebView, String> popupSourceDocuments = new ConcurrentHashMap<WebView, String>();
-    private final ConcurrentHashMap<WebView, Object> cosmeticInjected = new ConcurrentHashMap<WebView, Object>();
-    private final Set<WebView> unresponsiveWebViews = ConcurrentHashMap.newKeySet();
-    private final Set<WebView> trustedHomeViews = ConcurrentHashMap.newKeySet();
-    private final Set<WebView> customHomeViews = ConcurrentHashMap.newKeySet();
-    private final Set<WebView> adPickerViews = ConcurrentHashMap.newKeySet();
+    final ConcurrentHashMap<WebView, String> popupSourceDocuments = new ConcurrentHashMap<WebView, String>();
+    final ConcurrentHashMap<WebView, Object> cosmeticInjected = new ConcurrentHashMap<WebView, Object>();
+    final Set<WebView> unresponsiveWebViews = ConcurrentHashMap.newKeySet();
+    final Set<WebView> trustedHomeViews = ConcurrentHashMap.newKeySet();
+    final Set<WebView> customHomeViews = ConcurrentHashMap.newKeySet();
+    final Set<WebView> adPickerViews = ConcurrentHashMap.newKeySet();
     private static final class AdPickerSession {
         final String documentUrl;
         AdPickerSession(String url) { documentUrl = navigationDocumentUrl(url); }
     }
-    private final ConcurrentHashMap<WebView, AdPickerSession> adPickerSessions = new ConcurrentHashMap<WebView, AdPickerSession>();
-    private final Set<WebView> qrScannerViews = ConcurrentHashMap.newKeySet();
+    final ConcurrentHashMap<WebView, AdPickerSession> adPickerSessions = new ConcurrentHashMap<WebView, AdPickerSession>();
+    final Set<WebView> qrScannerViews = ConcurrentHashMap.newKeySet();
     protected NativeQrScanner nativeQrScanner;
     protected final Set<String> faviconFetchQueued = ConcurrentHashMap.newKeySet();
     final ConcurrentHashMap<WebView, String> renderedHomeKeys = new ConcurrentHashMap<WebView, String>();
@@ -418,18 +398,18 @@ public class BrowserCore extends Activity implements Runnable {
     private Boolean renderedForwardEnabled;
     Integer renderedTabCount;
     private Boolean renderedShieldActive;
-    private PermissionRequest pendingPermissionRequest;
-    private String[] pendingWebPermissionResources;
-    private WebView pendingPermissionView;
-    private String pendingPermissionOrigin;
+    PermissionRequest pendingPermissionRequest;
+    String[] pendingWebPermissionResources;
+    WebView pendingPermissionView;
+    String pendingPermissionOrigin;
     protected GeolocationPermissions.Callback pendingGeolocationCallback;
     protected String pendingGeolocationOrigin;
     protected WebView pendingGeolocationView;
     protected Runnable pendingVaultAction;
     protected Runnable pendingVaultCancelAction;
     protected long vaultUnlockedUntil;
-    private PasswordVault.Credential stagedCredential;
-    private long stagedCredentialAt;
+    PasswordVault.Credential stagedCredential;
+    long stagedCredentialAt;
     private String lastCredentialOfferKey = "";
     private long lastCredentialOfferAt;
     protected final Runnable vaultLock = new Runnable() {
@@ -529,7 +509,7 @@ public class BrowserCore extends Activity implements Runnable {
         // so let the view draw immediately while the startup surface fades away.
         initialView.setAlpha(1f);
 
-        // configureWebView() runs before this field is assigned, so its generic renderer policy
+        // The view setup runs before this field is assigned, so its generic renderer policy
         // cannot yet know that this is the visible tab. Promote it immediately after binding;
         // otherwise the first homepage/network navigation may run at background priority.
         applyPerformanceMode(webView);
@@ -778,7 +758,7 @@ public class BrowserCore extends Activity implements Runnable {
         return false;
     }
 
-    private String homeToken() {
+    String homeToken() {
         if (homeToken == null) homeToken = UrlCleaner.randomToken();
         return homeToken;
     }
@@ -1262,13 +1242,13 @@ public class BrowserCore extends Activity implements Runnable {
         // The window already uses hardware acceleration. A permanent View layer adds
         // a full-viewport texture on top of Chromium's own compositor, including hot tabs.
         styleWebView(view);
-        configureWebView(view);
+        webViewSetup().apply(view);
         pageHosts.put(view, "");
         return view;
     }
 
     /** Observe actual finger direction; resize, fling and script scrolls are not gestures. */
-    private void observeImmersiveTouch(WebView source, MotionEvent event) {
+    void observeImmersiveTouch(WebView source, MotionEvent event) {
         if (source != webView || activityDestroyed || event == null) return;
         int action = event.getActionMasked();
         // A sheet, custom video view, or window transition may appear between DOWN and CANCEL.
@@ -1414,7 +1394,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Cancel only an active property animation and detach stale callbacks first. */
-    private static void cancelViewAnimationIfRunning(View view) {
+    static void cancelViewAnimationIfRunning(View view) {
         if (view == null) return;
         ViewPropertyAnimator animator = view.animate();
         // ViewPropertyAnimator has no isRunning() API. Clearing callbacks before
@@ -1508,7 +1488,7 @@ public class BrowserCore extends Activity implements Runnable {
         return null;
     }
 
-    private String pageHostFor(WebView view) {
+    String pageHostFor(WebView view) {
         if (view == webView) return currentPageHost;
         String value = pageHosts.get(view);
         return value == null ? "" : value;
@@ -1604,7 +1584,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Shared denial path for auth, Web permission and geolocation dialogs. */
-    private static final class DenyDialog implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener {
+    static final class DenyDialog implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener {
         private final Object request;
         private final String origin;
         DenyDialog(Object request, String origin) { this.request = request; this.origin = origin; }
@@ -1961,637 +1941,7 @@ public class BrowserCore extends Activity implements Runnable {
         predictiveBackCallback = null;
     }
 
-    /** Installs the cold-start payload already assembled on the background startup thread. */
-
-    /** UI-only registration; expensive payload assembly is performed before this call. */
-
-    protected void configureWebView(final WebView target) {
-        initialNavigationGuards.put(target, new InitialNavigationGuard());
-        navigationGestureGuards.put(target, new NavigationGestureGuard(
-                ViewConfiguration.get(this).getScaledTouchSlop()));
-        mainFrameNavigationContexts.put(target, new MainFrameNavigationContext());
-        WebSettings settings = target.getSettings();
-        WebViewPolicy.applySecureDefaults(settings, WebSettings.LOAD_DEFAULT);
-        settings.setLoadsImagesAutomatically(true);
-        settings.setLoadWithOverviewMode(false);
-        settings.setUseWideViewPort(false);
-        settings.setMediaPlaybackRequiresUserGesture(true);
-        // target=_blank and user-gesture popups are promoted to real browser tabs.
-        settings.setSupportMultipleWindows(true);
-        settings.setTextZoom(100);
-        String initialUserAgent = settings.getUserAgentString();
-        String mobileUserAgent = WebViewPolicy.mobileUserAgent(initialUserAgent);
-        mobileUserAgents.put(target, mobileUserAgent);
-        applyDesktopMode(target, settings, initialUserAgent);
-        applyPerformanceMode(target, settings);
-
-        CookieManager cookieManager = CookieManager.getInstance();
-        cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(target, acceptThirdPartyCookies);
-        // Configure the native renderer before any URL can be loaded. No page-wide JavaScript or
-        // DOM traversal is involved in dark mode.
-        applyDarkMode(target, settings);
-        script().installDocumentStartUserScripts(target);
-
-        EdgeNavigationController.attach(target, new EdgeNavigationController.Callback() {
-            @Override public void onTouchEvent(MotionEvent event) {
-                // Tapping the page while the native home field is focused must dismiss
-                // the IME. The WebView is unfocusable in this mode (so it cannot steal a
-                // stray input connection), which also means it will not clear the native
-                // field's focus on its own — do it explicitly here.
-                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    dismissHomeKeyboardOnOutsideTouch();
-                }
-                observeNavigationTouch(target, event);
-                observeImmersiveTouch(target, event);
-            }
-            @Override public boolean isEnabled() { return edgeNavigationEnabled; }
-            @Override public boolean canGoBack() { return target.canGoBack(); }
-            @Override public boolean canGoForward() { return target.canGoForward(); }
-            @Override public void goBack() {
-                goBackWebView(target);
-                scheduleRestoredHomeRepair(target);
-            }
-            @Override public void goForward() { goForwardWebView(target); }
-        });
-        target.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View ignored) { return handleWebViewLongPress(target); }
-        });
-
-        if (Build.VERSION.SDK_INT >= 29) {
-            RendererWatchdog.attach(target, getMainExecutor(), new RendererWatchdog.Callback() {
-                @Override public void onUnresponsive(final WebView view, final RendererWatchdog.Terminator terminateRenderer) {
-                    if (view == null || !unresponsiveWebViews.add(view)) return;
-                    uiHandler.postDelayed(new Runnable() {
-                        @Override public void run() {
-                            if (!unresponsiveWebViews.remove(view) || isFinishing()) return;
-                            if (!terminateRenderer.terminate()) {
-                                try { view.stopLoading(); } catch (RuntimeException ignored) {}
-                            }
-                            toast("页面无响应，正在重启渲染器");
-                        }
-                    }, 4500L);
-                }
-
-                @Override public void onResponsive(WebView view) {
-                    if (view != null) unresponsiveWebViews.remove(view);
-                }
-            });
-        }
-
-        target.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                clearMainFrameRequest(view);
-                if (adPickerSessions.containsKey(view)) {
-                    clearMainFrameNavigation(view);
-                    return true;
-                }
-                // Check using the source document before destination settings replace its host.
-                // Native touch state also protects providers using the legacy callback.
-                if (shouldBlockPageNavigation(view, url, false, false)) return true;
-                navigationCoordinator().rememberAcceptedTouchNavigation(view, url, false, false);
-                navigationCoordinator().rememberMainFrameNavigation(view, url);
-                if (view != webView) return false;
-                if (isNetworkPage(url)) {
-                    prepareNetworkDestination(view, url);
-                    watchInitialNetworkNavigation(view, url);
-                }
-                return handleNavigation(view, url);
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (adPickerSessions.containsKey(view)) {
-                    clearMainFrameNavigation(view);
-                    return true;
-                }
-                if (request == null) return false;
-                // Subframe navigation must never change the active page host or its
-                // WebSettings. Doing so breaks SPA controls while scrolling still works.
-                if (!request.isForMainFrame()) return false;
-                clearMainFrameRequest(view);
-                String url = request.getUrl().toString();
-                if (shouldBlockPageNavigation(view, url, request.hasGesture(), request.isRedirect())) return true;
-                navigationCoordinator().rememberAcceptedTouchNavigation(view, url, request.hasGesture(), request.isRedirect());
-                navigationCoordinator().rememberMainFrameNavigation(view, url);
-                if (view != webView) return false;
-                if (isNetworkPage(url)) {
-                    prepareNetworkDestination(view, url);
-                    watchInitialNetworkNavigation(view, url);
-                }
-                return handleNavigation(view, url);
-            }
-
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
-                return interceptRequest(view, url);
-            }
-
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (request == null) return null;
-                return interceptRequest(view, request);
-            }
-
-            @Override
-            public void onLoadResource(WebView view, String url) {
-                super.onLoadResource(view, url);
-                // shouldInterceptRequest() already observes media candidates off the UI
-                // thread. onLoadResource is a redundant UI-thread callback for every static
-                // asset; scanning it here makes image/script-heavy pages compete with Chromium
-                // for the frame budget. The explicit media probe still covers DOM/blob players
-                // when the media center is opened.
-            }
-
-            @Override
-            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                super.onPageStarted(view, url, favicon);
-                // URL changes from pushState/replaceState keep this generation. A real main-frame
-                // navigation advances it before cancelling requests from the outgoing document.
-                script().advanceScriptDocumentGeneration(view);
-                NavigationGestureGuard gestureGuard = navigationGestureGuards.get(view);
-                String initiatingDocument = protectedNavigationSourceDocument(view);
-                long startedAt = SystemClock.uptimeMillis();
-                // POST may skip override, and some providers start the page before the
-                // request callback. Preserve a verified drag before replacing source state.
-                if (gestureGuard != null && gestureGuard.hasRecentDrag(initiatingDocument, startedAt) &&
-                        navigationProtectionActive(navigationSourceHost(view, initiatingDocument))) {
-                    gestureGuard.onNavigationAccepted(initiatingDocument, url, true, false, startedAt);
-                    navigationCoordinator().rememberMainFrameNavigation(view, url);
-                }
-                if (view == webView && !isHomeUrl(url)) hideHomeSearchOverlay();
-                MainFrameNavigationContext navigationContext = mainFrameNavigationContexts.get(view);
-                if (navigationContext != null) navigationContext.onPageStarted(url);
-                if (gestureGuard != null) gestureGuard.onPageStarted(url);
-                popupSourceDocuments.remove(view);
-                rememberNavigationSourceDocument(view, url);
-                if (view == webView) showBrowserChrome(false);
-                // A chooser belongs to the document that opened it. If that document
-                // navigates before Android returns a result, never deliver the selected
-                // URI to the replacement page.
-                if (fileChooserCallback != null && fileChooserView == view) finishFileChooser(null);
-                String startedHost = hostOf(url);
-                cacheFavicon(startedHost, favicon);
-                startedPageUrls.put(view, navigationDocumentUrl(url));
-                unresponsiveWebViews.remove(view);
-                adPickerViews.remove(view);
-                adPickerSessions.remove(view);
-                if (isQrScannerUrl(url)) qrScannerViews.add(view); else qrScannerViews.remove(view);
-                script().cancelScriptRequests(view);
-                if (InternalNavigationPolicy.shouldClearHomeTrust(isHomeUrl(url), url)) {
-                    trustedHomeViews.remove(view);
-                    customHomeViews.remove(view);
-                }
-                boolean offline = isOfflineUrl(url);
-                if (offline) prepareOfflineDestination(view, url);
-                else if (isInternalBrowserUrl(url)) prepareHomeDestination(view);
-                else {
-                    applyPageAccessPolicy(view, url);
-                    applySiteSettings(view, startedHost);
-                    // POST and history/provider navigations can bypass shouldOverrideUrlLoading.
-                    prepareNavigationConnections(url);
-                    installConnectionHintScript(view, url, true);
-                }
-                updateTabForView(view, url, view.getTitle());
-                cosmeticInjected.remove(view);
-                if (url != null) {
-                    pageHosts.put(view, startedHost);
-                    adBlockActiveByView.put(view, Boolean.valueOf(isAdBlockActiveForHost(startedHost)));
-                }
-                if (view != webView) return;
-                // Cancel queued work from the previous document before arranging any early
-                // cosmetic task for this one. The old ordering could enqueue the task and then
-                // immediately clear it in advanceNavigationSequence().
-                advanceNavigationSequence();
-                if (url != null) {
-                    currentPageUrl = url;
-                    currentPageHost = startedHost;
-                    if (stagedCredential != null && !currentPageHost.equalsIgnoreCase(stagedCredential.host)) {
-                        stagedCredential.clear();
-                        stagedCredential = null;
-                        stagedCredentialAt = 0L;
-                    }
-                    mediaSniffer.beginPage(url);
-                }
-                // Stop the previous document's terminal fade before the new page
-                // starts reporting progress. Regular progress updates must not
-                // cancel this animation on every callback.
-                cancelViewAnimationIfRunning(progressBar);
-                blockedAtPageStart = adBlock.getBlockedCount();
-                if (view == webView && refreshButton != null) {
-                    cancelViewAnimationIfRunning(refreshButton);
-                    refreshButton.animate().rotationBy(180f).setDuration(reduceMotion() ? 100L : 220L).start();
-                }
-                pageCommitted = false;
-                pageFinished = false;
-                preparedInjection = null;
-                schedulePageEnhancements(url, navigationSequence);
-                if (url != null && isAdBlockActiveForHost(currentPageHost) &&
-                        adBlock.requiresEarlyCosmetic(currentPageHost)) {
-                    // Let document-start user scripts claim the navigation worker first; CSS
-                    // construction remains off the UI thread and can follow in the same window.
-                    scheduleCosmeticInjection(view, currentPageHost);
-                }
-                requestChromeUpdate();
-            }
-
-            @Override
-            public void onPageCommitVisible(WebView view, String url) {
-                if (view == webView) unfreezeNavigationMargins();
-                super.onPageCommitVisible(view, url);
-                retireMainFrameNavigation(view, url);
-                String expectedDocument = startedPageUrls.get(view);
-                if (expectedDocument != null && !expectedDocument.equals(navigationDocumentUrl(url))) return;
-                NavigationGestureGuard gestureGuard = navigationGestureGuards.get(view);
-                if (gestureGuard != null) gestureGuard.onNavigationCommitted(url);
-                InitialNavigationGuard guard = initialNavigationGuards.get(view);
-                if (guard != null && guard.acknowledge(url) && view == webView && startupNavigationAt != 0L)
-                    recordStartupNavigation("首航已提交", url);
-                if (view != webView) return;
-                pageCommitted = true;
-                injectPreparedStart(navigationSequence);
-                // Cached rules compile independently of this callback. Only their network
-                // refresh waits for the completed document's idle window.
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                retireMainFrameNavigation(view, url);
-                // History can restore the cached home document without onPageStarted. Its
-                // last started URL then still belongs to the page we just left; authenticate
-                // the restored document before that stale-callback guard returns.
-                String settledUrl = view.getUrl() == null ? url : view.getUrl();
-                if (isHomeUrl(settledUrl)) verifyTrustedHome(view);
-                String expectedDocument = startedPageUrls.get(view);
-                if (expectedDocument != null && !expectedDocument.equals(navigationDocumentUrl(url))) {
-                    if (view == webView && homeThemeRepairPending &&
-                            (isHomeUrl(url) || isHomeUrl(view.getUrl()))) {
-                        view.post(new Runnable() {
-                            @Override public void run() {
-                                if (!activityDestroyed && webView == view &&
-                                        isHomeUrl(currentPageUrl) && isHomeUrl(view.getUrl()) && homeThemeRepairPending)
-                                    showHome(true);
-                            }
-                        });
-                    }
-                    return;
-                }
-                NavigationGestureGuard gestureGuard = navigationGestureGuards.get(view);
-                if (gestureGuard != null) gestureGuard.onNavigationCommitted(url);
-                if (isHomeUrl(url) || isHomeUrl(settledUrl)) {
-                    // A back gesture can restore a homepage document generated before the
-                    // latest theme switch. Native chrome already reflects the new mode, so
-                    // replace that stale document before it becomes visible as a mixed page.
-                    if (view == webView && (homeThemeRepairPending || !isHomeRenderCurrent(view))) {
-                        view.post(new Runnable() {
-                            @Override public void run() {
-                                if (!activityDestroyed && webView == view &&
-                                        isHomeUrl(currentPageUrl) && isHomeUrl(view.getUrl()) &&
-                                        (homeThemeRepairPending || !isHomeRenderCurrent(view)))
-                                    showHome(true);
-                            }
-                        });
-                        return;
-                    }
-                }
-                InitialNavigationGuard guard = initialNavigationGuards.get(view);
-                if (guard != null && guard.acknowledge(settledUrl) && view == webView && startupNavigationAt != 0L)
-                    recordStartupNavigation("首航已完成", settledUrl);
-                updateTabForView(view, settledUrl, view.getTitle());
-                if (settledUrl != null) {
-                    String finishedHost = hostOf(settledUrl);
-                    pageHosts.put(view, finishedHost);
-                    adBlockActiveByView.put(view, Boolean.valueOf(isAdBlockActiveForHost(finishedHost)));
-                    if (isNetworkPage(settledUrl) && isAdBlockActiveForHost(finishedHost)) {
-                        // An explicit site rule may already have been scheduled at page start.
-                        // Keep that ticket for the same document so the CSS is built only once;
-                        // generic subscription selectors still start at page finish.
-                        boolean earlyCosmetic = adBlock.requiresEarlyCosmetic(finishedHost);
-                        if (!earlyCosmetic || cosmeticInjected.get(view) == null) {
-                            if (!earlyCosmetic) cosmeticInjected.remove(view);
-                            scheduleCosmeticInjection(view, finishedHost);
-                        }
-                    }
-                }
-                if (view != webView) return;
-                if (settledUrl != null) {
-                    currentPageUrl = settledUrl;
-                    currentPageHost = hostOf(settledUrl);
-                }
-                pageFinished = true;
-                pageCommitted = true;
-                // onPageFinished can precede window load. The media scheduler verifies the
-                // actual load end, then an idle/frame boundary, before wrapping fetch/XHR.
-                media().scheduleLiveMediaCapture(view, settledUrl, navigationSequence);
-                if (view == webView && isNetworkPage(settledUrl)) scheduleDeferredStartupWork();
-                collectConnectionHints(view, settledUrl, navigationSequence);
-                if (refreshButton != null) refreshButton.animate().rotation(0f).setDuration(120L).start();
-                injectPreparedStart(navigationSequence);
-                injectPreparedEnd(navigationSequence);
-                if (dataStore != null && !isInternalBrowserUrl(settledUrl))
-                    dataStore.recordVisit(view.getTitle(), settledUrl);
-                tabs().updateCurrentTab(settledUrl, view.getTitle());
-                persistSession();
-                requestChromeUpdate();
-            }
-
-            @Override
-            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-                super.doUpdateVisitedHistory(view, url, isReload);
-                // pushState/replaceState can change the page identity without onPageStarted.
-                // Keep this separate from startedPageUrls, which also guards page callbacks.
-                if (url != null) rememberNavigationSourceDocument(view, url);
-                updateTabForView(view, url, view.getTitle());
-                if (url != null) pageHosts.put(view, hostOf(url));
-                // Cached history restoration may also skip onPageFinished. A URL alone does
-                // not grant command access: the probe checks the document's private token.
-                if (isHomeUrl(view.getUrl())) verifyTrustedHome(view);
-                if (view != webView) return;
-                String previousUrl = currentPageUrl;
-                if (url != null) {
-                    currentPageUrl = url;
-                    currentPageHost = hostOf(url);
-                }
-                String historyUrl = url == null ? view.getUrl() : url;
-                if ((isHomeUrl(historyUrl) || isHomeUrl(view.getUrl())) &&
-                        (homeThemeRepairPending || !isHomeRenderCurrent(view))) {
-                    // History restoration may use the provider's cached document and skip
-                    // onPageFinished. Repair the stale themed homepage at the history callback.
-                    view.post(new Runnable() {
-                        @Override public void run() {
-                            if (!activityDestroyed && webView == view &&
-                                    isHomeUrl(currentPageUrl) && isHomeUrl(view.getUrl()) &&
-                                    (homeThemeRepairPending || !isHomeRenderCurrent(view))) showHome(true);
-                        }
-                    });
-                    return;
-                }
-                tabs().updateCurrentTab(url, view.getTitle());
-                requestChromeUpdate();
-            }
-
-            public boolean onRenderProcessGone(final WebView view, android.webkit.RenderProcessGoneDetail detail) {
-                // A renderer callback can arrive after a tab was closed or frozen. Such a
-                // detached view must not tear down the surviving tab set during recovery.
-                if (activityDestroyed || view == null || tabForView(view) == null) return true;
-                if (!rendererRecoveryPending) {
-                    rendererRecoveryPending = true;
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() { recoverFromRendererLoss(); }
-                    });
-                }
-                return true;
-            }
-
-            @Override
-            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                handler.cancel();
-                if (view == webView && !activityDestroyed) {
-                    toast("证书验证失败，已停止加载");
-                    String failed = error == null ? currentPageUrl : error.getUrl();
-                    String current = view.getUrl();
-                    if (failed != null && current != null &&
-                            sameCredentialDocument(failed, current) &&
-                            hostOf(failed).equalsIgnoreCase(currentPageHost)) {
-                        maybeOfferCompatibilityMode(failed, "主页面证书或 HTTPS 加载失败");
-                    }
-                }
-            }
-
-            @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                super.onReceivedError(view, request, error);
-                if (request != null && request.isForMainFrame() && request.getUrl() != null)
-                    retireMainFrameNavigation(view, request.getUrl().toString());
-                if (view == webView && request != null && request.isForMainFrame() &&
-                        error != null && compatibilityRelevantError(error.getErrorCode())) {
-                    String failed = request.getUrl() == null ? currentPageUrl : request.getUrl().toString();
-                    String current = view.getUrl();
-                    if (current != null && sameCredentialDocument(failed, current))
-                        maybeOfferCompatibilityMode(failed, "主页面加载失败（" + error.getErrorCode() + "）");
-                }
-            }
-
-            @Override
-            public void onReceivedHttpAuthRequest(WebView view, final android.webkit.HttpAuthHandler handler, String host, String realm) {
-                if (view != webView || handler == null) { if (handler != null) handler.cancel(); return; }
-                final String expectedUrl = view.getUrl();
-                final String expectedHost = host == null ? "" : host.toLowerCase(Locale.US);
-                final EditText username = new EditText(BrowserCore.this);
-                username.setHint("用户名");
-                username.setSingleLine(true);
-                final EditText password = new EditText(BrowserCore.this);
-                password.setHint("密码");
-                password.setSingleLine(true);
-                password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-                LinearLayout fields = new LinearLayout(BrowserCore.this);
-                fields.setOrientation(LinearLayout.VERTICAL);
-                fields.setPadding(dp(18), 0, dp(18), 0);
-                fields.addView(username);
-                fields.addView(password);
-                DenyDialog deny = new DenyDialog(handler, null);
-                AlertDialog dialog = new AlertDialog.Builder(BrowserCore.this).setTitle("网站身份验证")
-                        .setMessage(host + (realm == null || realm.length() == 0 ? "" : " · " + realm)).setView(fields)
-                        .setPositiveButton("登录", new DialogInterface.OnClickListener() {
-                            @Override public void onClick(DialogInterface dialog, int which) {
-                                String current = view.getUrl();
-                                if (activityDestroyed || view != webView || !sameCredentialDocument(expectedUrl, current) ||
-                                        !expectedHost.equalsIgnoreCase(hostOf(current))) {
-                                    handler.cancel();
-                                    toast("页面已经变化，已取消身份验证");
-                                    return;
-                                }
-                                handler.proceed(username.getText().toString(), password.getText().toString());
-                            }
-                        }).setNegativeButton("取消", deny).setOnCancelListener(deny).create();
-                secureDialog(dialog);
-                dialog.show();
-            }
-        });
-
-        target.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onProgressChanged(WebView view, int newProgress) {
-                if (view == webView) {
-                    // A queued or merely accepted navigation commonly reports exactly 10%.
-                    // Crossing that boundary proves the main-frame load made forward progress.
-                    InitialNavigationGuard guard = initialNavigationGuards.get(view);
-                    if (newProgress > 10 && guard != null && !guard.isAcknowledged()) {
-                        String url = view.getUrl();
-                        if (guard.acknowledge(url) && startupNavigationAt != 0L)
-                            recordStartupNavigation("首航已响应", url);
-                    }
-                    scheduleProgressUpdate(newProgress);
-                }
-            }
-
-            @Override
-            public void onReceivedTitle(WebView view, String title) {
-                updateTabForView(view, view.getUrl(), title);
-                if (view == webView) requestChromeUpdate();
-            }
-
-            @Override
-            public void onReceivedIcon(WebView view, android.graphics.Bitmap icon) {
-                cacheFavicon(hostOf(view == null ? null : view.getUrl()), icon);
-            }
-
-            @Override
-            public boolean onJsPrompt(final WebView view, String url, String message,
-                                      final String defaultValue, JsPromptResult result) {
-                if (handleQrScannerPrompt(view, message, defaultValue, result)) return true;
-                if (handleAdPickerPrompt(view, message, defaultValue, result)) return true;
-                if (message != null && (message.startsWith("__MEDIAN_CREDENTIAL__") ||
-                        message.startsWith("__MEDIAN_AUTOFILL__"))) {
-                    // Legacy page-controlled password markers are inert. Do not parse them or
-                    // let them reach Chromium's prompt UI.
-                    if (result != null) result.confirm("");
-                    return true;
-                }
-                if (homeToken != null && homeToken.equals(message)) {
-                    boolean accepted = result != null && view == webView && isHomeUrl(view.getUrl()) &&
-                            trustedHomeViews.contains(view) && !customHomeViews.contains(view) &&
-                            defaultValue != null && defaultValue.startsWith("median://");
-                    if (result != null) result.confirm("");
-                    if (accepted) view.post(new Runnable() {
-                        @Override public void run() {
-                            if (activityDestroyed || view != webView || !isHomeUrl(view.getUrl()) ||
-                                    !trustedHomeViews.contains(view) || customHomeViews.contains(view)) return;
-                            handleNavigation(view, defaultValue);
-                        }
-                    });
-                    return true;
-                }
-                if (script().handleScriptBridgePrompt(view, url, message, result)) return true;
-                return super.onJsPrompt(view, url, message, defaultValue, result);
-            }
-
-            @Override
-            public void onShowCustomView(View view, CustomViewCallback callback) {
-                if (target != webView) { callback.onCustomViewHidden(); return; }
-                enterFullscreen(view, callback);
-            }
-
-            @Override
-            public void onHideCustomView() {
-                if (target == webView) exitFullscreen();
-            }
-
-            @Override
-            public void onPermissionRequest(PermissionRequest request) {
-                handleWebPermissionRequest(target, request);
-            }
-
-            @Override
-            public void onPermissionRequestCanceled(PermissionRequest request) {
-                if (request != null && request == pendingPermissionRequest) {
-                    pendingPermissionRequest = null;
-                    pendingWebPermissionResources = null;
-                    pendingPermissionView = null;
-                    pendingPermissionOrigin = null;
-                }
-            }
-
-            @Override
-            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                handleGeolocationRequest(target, origin, callback);
-            }
-
-            @Override
-            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-                if (adPickerSessions.containsKey(view)) return false;
-                SiteSettingsStore.SiteSettings site = siteSettingsStore == null
-                        ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(pageHostFor(view));
-                int popups = site.get(SiteSettingsStore.POPUPS);
-                if (popups == SiteSettingsStore.BLOCK || (!isUserGesture && popups != SiteSettingsStore.ALLOW) ||
-                        resultMsg == null || !(resultMsg.obj instanceof WebView.WebViewTransport)) return false;
-                // A drag is not an intentional request for a new window. Explicit per-site
-                // ALLOW continues to permit automatic popups as the user requested.
-                NavigationGestureGuard gestureGuard = navigationGestureGuards.get(view);
-                String sourceDocument = navigationSourceDocument(view);
-                if (popups != SiteSettingsStore.ALLOW && isUserGesture &&
-                        navigationProtectionActive(navigationSourceHost(view, sourceDocument)) &&
-                        gestureGuard != null && gestureGuard.hasRecentDrag(sourceDocument, SystemClock.uptimeMillis())) return false;
-                if (tabs().list.size() >= MAX_TABS) {
-                    if (isUserGesture) toast("标签页已达到 " + MAX_TABS + " 个上限");
-                    return false;
-                }
-                BrowserTab tab = new BrowserTab();
-                WebView popup = createConfiguredWebView();
-                if (sourceDocument.length() > 0) popupSourceDocuments.put(popup, sourceDocument);
-                bindWebViewToTab(tab, popup);
-                tab.lastActiveAt = SystemClock.uptimeMillis();
-                tabs().list.add(tab);
-                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
-                transport.setWebView(popup);
-                resultMsg.sendToTarget();
-                tabs().activateTab(tabs().list.size() - 1);
-                return true;
-            }
-
-            @Override
-            public void onCloseWindow(WebView window) {
-                BrowserTab tab = tabForView(window);
-                if (tab == null) return;
-                int index = tabs().list.indexOf(tab);
-                if (index == tabs().activeIndex) {
-                    tabs().closeCurrentTab();
-                } else if (index >= 0) {
-                    tabs().list.remove(index);
-                    tabs().destroyTabView(tab, false);
-                    if (index < tabs().activeIndex) tabs().activeIndex--;
-                    renderedTabCount = null;
-                    persistSession();
-                    requestChromeUpdate();
-                }
-            }
-
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (view != webView) {
-                    try { if (callback != null) callback.onReceiveValue(null); } catch (RuntimeException ignored) {}
-                    return true;
-                }
-                finishFileChooser(null);
-                fileChooserCallback = callback;
-                fileChooserView = view;
-                fileChooserDocumentUrl = navigationDocumentUrl(view.getUrl());
-                Intent intent;
-                try {
-                    intent = params.createIntent();
-                } catch (Exception e) {
-                    intent = new Intent(Intent.ACTION_GET_CONTENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType("*/*");
-                }
-                try {
-                    startActivityForResult(intent, FILE_CHOOSER_REQUEST);
-                    return true;
-                } catch (Exception e) {
-                    finishFileChooser(null);
-                    toast("没有可用的文件选择器");
-                    return true;
-                }
-            }
-        });
-
-        target.setDownloadListener(new DownloadListener() {
-            @Override public void onDownloadStart(String url, String userAgent, String contentDisposition,
-                                                  String mimetype, long contentLength) {
-                if (adPickerSessions.containsKey(target)) return;
-                if (script().looksLikeUserScript(url)) {
-                    script().installScriptFromUrl(url);
-                    return;
-                }
-                downloads().enqueueDownload(target, url, userAgent, contentDisposition, mimetype, contentLength);
-            }
-        });
-
-    }
-
-    private boolean handleWebViewLongPress(final WebView source) {
+    boolean handleWebViewLongPress(final WebView source) {
         WebView.HitTestResult hit = source == null ? null : source.getHitTestResult();
         if (hit == null) return false;
         int type = hit.getType();
@@ -2675,7 +2025,7 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception ignored) { return false; }
     }
 
-    private WebResourceResponse interceptRequest(WebView source, String requestUrl) {
+    WebResourceResponse interceptRequest(WebView source, String requestUrl) {
         Uri uri = null;
         try { uri = Uri.parse(requestUrl); } catch (RuntimeException ignored) {}
         WebResourceResponse homeAsset = interceptHomeAsset(source, uri);
@@ -2689,7 +2039,7 @@ public class BrowserCore extends Activity implements Runnable {
         return null;
     }
 
-    private WebResourceResponse interceptRequest(WebView source, Uri requestUri) {
+    WebResourceResponse interceptRequest(WebView source, Uri requestUri) {
         WebResourceResponse homeAsset = interceptHomeAsset(source, requestUri);
         if (homeAsset != null) return homeAsset;
         String pageHost = pageHostFor(source);
@@ -2700,7 +2050,7 @@ public class BrowserCore extends Activity implements Runnable {
         return null;
     }
 
-    private WebResourceResponse interceptRequest(WebView source, WebResourceRequest request) {
+    WebResourceResponse interceptRequest(WebView source, WebResourceRequest request) {
         Uri requestUri = request.getUrl();
         boolean mainFrame = request.isForMainFrame();
         WebResourceResponse homeAsset = interceptHomeAsset(source, requestUri);
@@ -2832,7 +2182,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Copies WebView-owned icon pixels before handing the bounded write to the worker queue. */
-    private void cacheFavicon(final String host, android.graphics.Bitmap icon) {
+    void cacheFavicon(final String host, android.graphics.Bitmap icon) {
         if (icon == null || host == null || host.length() == 0 || favicons == null ||
                 scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown()) return;
         final android.graphics.Bitmap copy;
@@ -2887,7 +2237,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private void scheduleCosmeticInjection(final WebView source, final String pageHost) {
+    void scheduleCosmeticInjection(final WebView source, final String pageHost) {
         if (source == null || pageHost == null || pageHost.length() == 0) return;
         // YouTube is intentionally excluded from cosmetic filtering because generic selectors
         // can interfere with its player. Avoid even scheduling an empty cleanup script there.
@@ -2959,7 +2309,7 @@ public class BrowserCore extends Activity implements Runnable {
                 Collections.<String, String>emptyMap(), new ByteArrayInputStream(EMPTY_RESPONSE));
     }
 
-    private void observeNavigationTouch(WebView source, MotionEvent event) {
+    void observeNavigationTouch(WebView source, MotionEvent event) {
         NavigationGestureGuard guard = navigationGestureGuards.get(source);
         if (guard == null || event == null) return;
         String document = navigationSourceDocument(source);
@@ -2979,23 +2329,23 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private String navigationSourceDocument(WebView source) { return navigationCoordinator().navigationSourceDocument(source); }
+    String navigationSourceDocument(WebView source) { return navigationCoordinator().navigationSourceDocument(source); }
 
-    private void rememberNavigationSourceDocument(WebView source, String url) { navigationCoordinator().rememberNavigationSourceDocument(source, url); }
+    void rememberNavigationSourceDocument(WebView source, String url) { navigationCoordinator().rememberNavigationSourceDocument(source, url); }
 
-    private String protectedNavigationSourceDocument(WebView source) { return navigationCoordinator().protectedNavigationSourceDocument(source); }
+    String protectedNavigationSourceDocument(WebView source) { return navigationCoordinator().protectedNavigationSourceDocument(source); }
 
-    private String navigationSourceHost(WebView source, String document) { return navigationCoordinator().navigationSourceHost(source, document); }
+    String navigationSourceHost(WebView source, String document) { return navigationCoordinator().navigationSourceHost(source, document); }
 
-    private boolean navigationProtectionActive(String sourceHost) { return navigationCoordinator().navigationProtectionActive(sourceHost); }
+    boolean navigationProtectionActive(String sourceHost) { return navigationCoordinator().navigationProtectionActive(sourceHost); }
 
-    private void rememberMainFrameNavigation(WebView source, String targetUrl) { navigationCoordinator().rememberMainFrameNavigation(source, targetUrl); }
+    void rememberMainFrameNavigation(WebView source, String targetUrl) { navigationCoordinator().rememberMainFrameNavigation(source, targetUrl); }
 
-    private void clearMainFrameRequest(WebView source) { navigationCoordinator().clearMainFrameRequest(source); }
+    void clearMainFrameRequest(WebView source) { navigationCoordinator().clearMainFrameRequest(source); }
 
-    private void clearMainFrameNavigation(WebView source) { navigationCoordinator().clearMainFrameNavigation(source); }
+    void clearMainFrameNavigation(WebView source) { navigationCoordinator().clearMainFrameNavigation(source); }
 
-    private void retireMainFrameNavigation(WebView source, String url) { navigationCoordinator().retireMainFrameNavigation(source, url); }
+    void retireMainFrameNavigation(WebView source, String url) { navigationCoordinator().retireMainFrameNavigation(source, url); }
 
     protected void reloadWebView(WebView target) {
         clearMainFrameNavigation(target);
@@ -3003,13 +2353,13 @@ public class BrowserCore extends Activity implements Runnable {
         target.reload();
     }
 
-    private void goBackWebView(WebView target) {
+    void goBackWebView(WebView target) {
         clearMainFrameNavigation(target);
         prepareHistoryConnectionHints(target, -1);
         target.goBack();
     }
 
-    private void goForwardWebView(WebView target) {
+    void goForwardWebView(WebView target) {
         clearMainFrameNavigation(target);
         prepareHistoryConnectionHints(target, 1);
         target.goForward();
@@ -3030,7 +2380,7 @@ public class BrowserCore extends Activity implements Runnable {
         } else removeConnectionHintScript(target);
     }
 
-    private boolean shouldBlockPageNavigation(WebView source, String targetUrl, boolean hasGesture,
+    boolean shouldBlockPageNavigation(WebView source, String targetUrl, boolean hasGesture,
                                                boolean serverRedirect) {
         if (source == null || !isNetworkPage(targetUrl)) return false;
         String sourceDocument = protectedNavigationSourceDocument(source);
@@ -3057,7 +2407,7 @@ public class BrowserCore extends Activity implements Runnable {
         return !navigationAllowed;
     }
 
-    private boolean handleNavigation(WebView source, String url) {
+    boolean handleNavigation(WebView source, String url) {
         if (url == null) return false;
         if (!startupReady && url.startsWith("median://")) {
             requireStartupReady();
@@ -3182,7 +2532,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Restores the trusted local homepage baseline after restrictive site or MHTML settings. */
-    private void prepareHomeDestination(WebView target) {
+    void prepareHomeDestination(WebView target) {
         if (target == null) return;
         removeConnectionHintScript(target);
         clearMainFrameNavigation(target);
@@ -3238,15 +2588,15 @@ public class BrowserCore extends Activity implements Runnable {
         connectionHints.removeConnectionHintScript(target);
     }
 
-    private void installConnectionHintScript(WebView target, String url) {
+    void installConnectionHintScript(WebView target, String url) {
         connectionHints.installConnectionHintScript(target, url);
     }
 
-    private void installConnectionHintScript(WebView target, String url, boolean applyToCurrentDocument) {
+    void installConnectionHintScript(WebView target, String url, boolean applyToCurrentDocument) {
         connectionHints.installConnectionHintScript(target, url, applyToCurrentDocument);
     }
 
-    private void collectConnectionHints(WebView source, String url, long sequence) {
+    void collectConnectionHints(WebView source, String url, long sequence) {
         connectionHints.collectConnectionHints(source, url, sequence);
     }
 
@@ -3254,7 +2604,7 @@ public class BrowserCore extends Activity implements Runnable {
         connectionHints.clearConnectionHints();
     }
 
-    private void prepareNavigationConnections(String url) {
+    void prepareNavigationConnections(String url) {
         connectionHints.prepareNavigationConnections(url);
     }
 
@@ -3367,7 +2717,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Persists one privacy-safe cold-start record for the built-in compatibility report. */
-    private void recordStartupNavigation(String result, String url) {
+    void recordStartupNavigation(String result, String url) {
         if (prefs == null || startupNavigationAt == 0L) return;
         long now = SystemClock.elapsedRealtime();
         PackageInfo provider = WebView.getCurrentWebViewPackage();
@@ -3613,6 +2963,13 @@ public class BrowserCore extends Activity implements Runnable {
     TabController tabs() {
         if (tabController == null) tabController = new TabController(this);
         return tabController;
+    }
+
+    private WebViewSetupController webViewSetupController;
+
+    WebViewSetupController webViewSetup() {
+        if (webViewSetupController == null) webViewSetupController = new WebViewSetupController(this);
+        return webViewSetupController;
     }
 
     private SearchController searchController;
@@ -3861,8 +3218,8 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void buildHomeSearchOverlay() { homeSearch().build(); }
     private void syncHomeSearchOverlay() { homeSearch().sync(); }
-    private void hideHomeSearchOverlay() { homeSearch().hide(); }
-    private void dismissHomeKeyboardOnOutsideTouch() { homeSearch().dismissKeyboardOnOutsideTouch(); }
+    void hideHomeSearchOverlay() { homeSearch().hide(); }
+    void dismissHomeKeyboardOnOutsideTouch() { homeSearch().dismissKeyboardOnOutsideTouch(); }
 
     /** Shared submit path for the address bar: IME action and the on-screen arrow button. */
     private void submitAddressBar() { inputCoordinator().submitAddressBar(); }
@@ -3880,7 +3237,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void dismissNavigationKeyboard() { inputCoordinator().dismissNavigationKeyboard(); }
 
-    private void unfreezeNavigationMargins() { inputCoordinator().unfreezeNavigationMargins(); }
+    void unfreezeNavigationMargins() { inputCoordinator().unfreezeNavigationMargins(); }
 
     protected void loadInput(String input) {
         if (input == null) return;
@@ -4058,7 +3415,7 @@ public class BrowserCore extends Activity implements Runnable {
         return key.toString();
     }
 
-    private boolean isHomeRenderCurrent(WebView view) {
+    boolean isHomeRenderCurrent(WebView view) {
         if (view == null) return false;
         String rendered = renderedHomeKeys.get(view);
         if (rendered == null) return false;
@@ -4067,7 +3424,7 @@ public class BrowserCore extends Activity implements Runnable {
         return rendered.equals(homeRenderKey(homePageConfig(), homeShortcuts(bookmarks)));
     }
 
-    private void scheduleRestoredHomeRepair(final WebView target) {
+    void scheduleRestoredHomeRepair(final WebView target) {
         if (target == null || target != webView || activityDestroyed) return;
         Runnable repair = new Runnable() {
             @Override public void run() {
@@ -4124,7 +3481,7 @@ public class BrowserCore extends Activity implements Runnable {
                 prefs.getString("home_custom_css", ""));
     }
 
-    private void verifyTrustedHome(final WebView view) {
+    void verifyTrustedHome(final WebView view) {
         if (view == null || activityDestroyed || tabForView(view) == null) return;
         String probe = "(function(){var m=document.querySelector('meta[name=median-home-token]');return !!m&&m.content===" +
                 JSONObject.quote(homeToken()) + ";})();";
@@ -4154,7 +3511,7 @@ public class BrowserCore extends Activity implements Runnable {
         });
     }
 
-    private void schedulePageEnhancements(final String url, final long sequence) {
+    void schedulePageEnhancements(final String url, final long sequence) {
         if (!isNetworkPage(url)) return;
         final WebView target = webView;
         final boolean ensureScripts = scriptStore != null && scriptStore.hasEnabledScripts();
@@ -4194,14 +3551,14 @@ public class BrowserCore extends Activity implements Runnable {
         return next;
     }
 
-    private void injectPreparedStart(long sequence) {
+    void injectPreparedStart(long sequence) {
         PreparedInjection prepared = preparedInjection;
         if (prepared == null || prepared.sequence != sequence || injectedStartSequence == sequence) return;
         injectedStartSequence = sequence;
         if (prepared.startScript.length() > 0) script().executeUserScriptPayload(prepared.startScript);
     }
 
-    private void injectPreparedEnd(final long sequence) {
+    void injectPreparedEnd(final long sequence) {
         final PreparedInjection prepared = preparedInjection;
         if (prepared == null || prepared.sequence != sequence || injectedEndSequence == sequence) return;
         injectedEndSequence = sequence;
@@ -4220,7 +3577,7 @@ public class BrowserCore extends Activity implements Runnable {
         return isAdBlockActiveForHost(hostOf(url));
     }
 
-    private boolean isAdBlockActiveForHost(String host) {
+    boolean isAdBlockActiveForHost(String host) {
         if (!adBlockEnabled) return false;
         SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? null : siteSettingsStore.forHost(host);
         if (site != null && site.compatibilityMode()) return false;
@@ -4288,7 +3645,7 @@ public class BrowserCore extends Activity implements Runnable {
         catch (RuntimeException ignored) {}
     }
 
-    private boolean handleAdPickerPrompt(final WebView source, String message, String value,
+    boolean handleAdPickerPrompt(final WebView source, String message, String value,
                                          JsPromptResult result) {
         if (!adPickToken().equals(message)) return false;
         final AdPickerSession session = source == null ? null : adPickerSessions.get(source);
@@ -4795,14 +4152,14 @@ public class BrowserCore extends Activity implements Runnable {
         toast("已为此网站启用兼容模式");
     }
 
-    private static boolean compatibilityRelevantError(int errorCode) {
+    static boolean compatibilityRelevantError(int errorCode) {
         return errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE ||
                 errorCode == WebViewClient.ERROR_REDIRECT_LOOP ||
                 errorCode == WebViewClient.ERROR_UNSUPPORTED_SCHEME ||
                 errorCode == WebViewClient.ERROR_UNKNOWN;
     }
 
-    private void maybeOfferCompatibilityMode(final String failedUrl, String reason) {
+    void maybeOfferCompatibilityMode(final String failedUrl, String reason) {
         if (isFinishing() || !activityResumed || compatibilityDialogShowing ||
                 failedUrl == null || failedUrl.length() == 0 || !isNetworkPage(failedUrl)) return;
         final String host = hostOf(failedUrl);
@@ -4973,7 +4330,7 @@ public class BrowserCore extends Activity implements Runnable {
         nativeQrScanner = null;
     }
 
-    private boolean handleQrScannerPrompt(final WebView source, String message, String value,
+    boolean handleQrScannerPrompt(final WebView source, String message, String value,
                                           JsPromptResult result) {
         if (!qrToken().equals(message)) return false;
         boolean accepted = result != null && source != null && source == webView &&
@@ -5734,7 +5091,7 @@ public class BrowserCore extends Activity implements Runnable {
         catch (RuntimeException ignored) { return false; }
     }
 
-    private void recoverFromRendererLoss() {
+    void recoverFromRendererLoss() {
         if (activityDestroyed || isFinishing() || webContainer == null) {
             rendererRecoveryPending = false;
             return;
@@ -5823,7 +5180,7 @@ public class BrowserCore extends Activity implements Runnable {
         return UiText.ellipsize(value, 34);
     }
 
-    private void enterFullscreen(View view, WebChromeClient.CustomViewCallback callback) {
+    void enterFullscreen(View view, WebChromeClient.CustomViewCallback callback) {
         if (customView != null) {
             callback.onCustomViewHidden();
             return;
@@ -6284,21 +5641,21 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private void applyDesktopMode() {
+    void applyDesktopMode() {
         for (BrowserTab tab : tabs().list) if (tab.liveView != null) applyDesktopMode(tab.liveView);
     }
 
-    private void applyDesktopMode(WebView target) {
+    void applyDesktopMode(WebView target) {
         if (target == null) return;
         WebSettings settings = target.getSettings();
         applyDesktopMode(target, settings, settings.getUserAgentString());
     }
 
-    private void applyDesktopMode(WebView target, WebSettings settings) {
+    void applyDesktopMode(WebView target, WebSettings settings) {
         applyDesktopMode(target, settings, settings.getUserAgentString());
     }
 
-    private void applyDesktopMode(WebView target, WebSettings settings, String currentUserAgent) {
+    void applyDesktopMode(WebView target, WebSettings settings, String currentUserAgent) {
         SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(pageHostFor(target));
         int desktop = site.get(SiteSettingsStore.DESKTOP);
         boolean enabled = desktop == SiteSettingsStore.ALLOW || (desktop == SiteSettingsStore.INHERIT && desktopMode);
@@ -6329,7 +5686,7 @@ public class BrowserCore extends Activity implements Runnable {
         return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " + chrome + " Safari/537.36";
     }
 
-    private void applySiteSettings(WebView target, String host) {
+    void applySiteSettings(WebView target, String host) {
         if (target == null) return;
         String normalized = host == null ? "" : host;
         pageHosts.put(target, normalized);
@@ -6645,7 +6002,7 @@ public class BrowserCore extends Activity implements Runnable {
                 }).show();
     }
 
-    private void handleWebPermissionRequest(final WebView source, final PermissionRequest request) {
+    void handleWebPermissionRequest(final WebView source, final PermissionRequest request) {
         if (pendingPermissionRequest != null && pendingPermissionRequest != request) clearPendingWebPermission(true);
         if (request == null || source == null || source != webView || request.getOrigin() == null ||
                 !sameSecureOrigin(request.getOrigin().toString(), source.getUrl())) {
@@ -6734,7 +6091,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (deny && pending != null) pending.deny();
     }
 
-    private void handleGeolocationRequest(final WebView source, final String origin, final GeolocationPermissions.Callback callback) {
+    void handleGeolocationRequest(final WebView source, final String origin, final GeolocationPermissions.Callback callback) {
         if (callback == null) return;
         if (pendingGeolocationCallback != null && pendingGeolocationCallback != callback) {
             pendingGeolocationCallback.invoke(pendingGeolocationOrigin, false, false);
@@ -6876,7 +6233,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private void scheduleProgressUpdate(int progress) {
+    void scheduleProgressUpdate(int progress) {
         pendingProgress = progress;
         if (progressUpdatePending || webView == null) return;
         progressUpdatePending = true;
@@ -6955,7 +6312,7 @@ public class BrowserCore extends Activity implements Runnable {
         catch (RuntimeException ignored) { return false; }
     }
 
-    private boolean isReservedInternalHost(String url) { return navigationCoordinator().isReservedInternalHost(url); }
+    boolean isReservedInternalHost(String url) { return navigationCoordinator().isReservedInternalHost(url); }
 
     protected static String navigationDocumentUrl(String url) {
         if (url == null) return "";
