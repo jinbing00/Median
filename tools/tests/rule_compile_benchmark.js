@@ -42,7 +42,7 @@ function run(command,argv){
 let successful=false;
 try {
 run('javac',['-encoding','UTF-8','--release','17','-d',out,path.join(__dirname,'adblock_stubs/android/net/Uri.java'),
- path.join(src,'AdBlockEngine.java'),path.join(out,'BeforeAdBlockEngine.java'),path.join(out,'RuleCompileBenchmark.java')]);
+ path.join(src,'SiteSuffixPolicy.java'),path.join(src,'AdBlockEngine.java'),path.join(out,'BeforeAdBlockEngine.java'),path.join(out,'RuleCompileBenchmark.java')]);
 run('java',['-Xms512m','-Xmx768m','-cp',out,'com.xinyv.median.RuleCompileBenchmark']);
 successful=true;
 }finally{

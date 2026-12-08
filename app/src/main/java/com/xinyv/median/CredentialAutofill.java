@@ -42,7 +42,7 @@ final class CredentialAutofill {
                 "function setv(e,v){if(!e||(!" + overwrite + "&&String(e.value||'').length&&String(e.value)!==String(v)))return false;try{var p=e,d;while(p&&!d){p=Object.getPrototypeOf(p);d=p&&Object.getOwnPropertyDescriptor(p,'value');}" +
                 "if(d&&d.set)d.set.call(e,v);else e.value=v;var E=typeof InputEvent==='function'?InputEvent:Event;e.dispatchEvent(new E('input',{bubbles:true,inputType:'insertText',data:null}));" +
                 "e.dispatchEvent(new Event('change',{bubbles:true}));return true;}catch(x){try{e.value=v;return true;}catch(y){return false;}}}" +
-                "var F=fields(),p=password(F),u=p?username(F,p):null,a=p?setv(u," + jsQuote(username) + "):false,b=p?setv(p," + jsQuote(password) + "):false;" +
+                "var F=fields(),p=password(F),u=p?username(F,p):null,a=p?setv(u," + JsLiteral.quote(username) + "):false,b=p?setv(p," + JsLiteral.quote(password) + "):false;" +
                 "if(p)try{p.focus({preventScroll:true});}catch(x){try{p.focus();}catch(y){}}return JSON.stringify({filled:!!b,username:!!a});})();";
     }
 
@@ -55,25 +55,6 @@ final class CredentialAutofill {
     /** Compatibility output for legacy test/build callers; page credential capture is disabled. */
     static String captureScript(String ignoredToken) {
         return "(function(){})();";
-    }
-
-    private static String jsQuote(String value) {
-        String input = value == null ? "" : value;
-        StringBuilder out = new StringBuilder(input.length() + 2).append('"');
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-            if (c == '"' || c == '\\') out.append('\\').append(c);
-            else if (c == '\n') out.append("\\n");
-            else if (c == '\r') out.append("\\r");
-            else if (c == '\t') out.append("\\t");
-            else if (c < 0x20 || c == '\u2028' || c == '\u2029') {
-                String hex = Integer.toHexString(c);
-                out.append("\\u");
-                for (int pad = hex.length(); pad < 4; pad++) out.append('0');
-                out.append(hex);
-            } else out.append(c);
-        }
-        return out.append('"').toString();
     }
 
     private CredentialAutofill() {}

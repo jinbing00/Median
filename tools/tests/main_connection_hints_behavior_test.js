@@ -157,7 +157,7 @@ ${extract('    private void onStartupDataReady()')}
 function run(name,args){const executable=jdk?path.join(jdk,'bin',name+(process.platform==='win32'?'.exe':'')):name;const r=cp.spawnSync(executable,args,{encoding:'utf8',windowsHide:true});if(r.stdout)process.stdout.write(r.stdout);if(r.stderr)process.stderr.write(r.stderr);if(r.error||r.status!==0)throw r.error||new Error(name+' exit '+r.status);}
 run('javac',['-encoding','UTF-8','--release','17','-d',out,...files,
  path.join(project,'app/src/main/java/com/xinyv/median/NavigationConnectionHints.java'),
- path.join(project,'app/src/main/java/com/xinyv/median/AdBlockEngine.java'),path.join(project,'app/src/main/java/com/xinyv/median/ConnectionHintsStore.java'),
+ path.join(project,'app/src/main/java/com/xinyv/median/SiteSuffixPolicy.java'),path.join(project,'app/src/main/java/com/xinyv/median/AdBlockEngine.java'),path.join(project,'app/src/main/java/com/xinyv/median/ConnectionHintsStore.java'),
  path.join(project,'app/src/main/java/com/xinyv/median/ConnectionHintsScript.java'),path.join(project,'app/src/main/java/com/xinyv/median/ConnectionPreconnectScript.java'),
  path.join(project,'app/src/main/java/androidx/webkit/ScriptHandler.java')]);
 run('java',['-cp',out,'com.xinyv.median.MainHintsRegression']);

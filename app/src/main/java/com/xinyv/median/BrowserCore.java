@@ -4863,11 +4863,7 @@ public class BrowserCore extends Activity implements Runnable {
         showActionSheet("网站设置", host + " · 仅影响当前网站", items, icons,
                 kinds, null, null, new SheetHandler() {
             @Override public void onItem(int which) {
-                if (!host.equalsIgnoreCase(currentHost())) {
-                    dismissOverlayForNavigation();
-                    toast("页面已经变化，请重新打开网站设置");
-                    return;
-                }
+                if (!siteStillCurrent(host)) return;
                 if (which == 0) {
                     toggleCompatibilityMode(host, settings);
                     postAfterUiTransition(new Runnable() {
@@ -4888,6 +4884,21 @@ public class BrowserCore extends Activity implements Runnable {
         });
     }
 
+    /** 面板回调可能在导航之后才到达；站点变了就丢弃这次操作。 */
+    private boolean siteStillCurrent(final String host) {
+        if (host.equalsIgnoreCase(currentHost())) return true;
+        dismissOverlayForNavigation();
+        toast("页面已经变化，请重新打开网站设置");
+        return false;
+    }
+
+    /** 二级面板的「返回」与手势返回都回到网站设置首页。 */
+    private Runnable backToSiteSettings() {
+        return new Runnable() {
+            @Override public void run() { showSiteSettings(); }
+        };
+    }
+
     private void showSiteContentSettings(final String host) {
         final SiteSettingsStore.SiteSettings settings = siteSettingsStore.forHost(host);
         String[] items = new String[] {
@@ -4903,15 +4914,9 @@ public class BrowserCore extends Activity implements Runnable {
                 BrowserIconView.SHIELD, BrowserIconView.SPEED, BrowserIconView.CLEAN };
         int[] kinds = actionKinds(items.length);
         showActionSheet("内容与隐私", host + " · 轻触依次切换：跟随、允许、阻止", items, icons,
-                kinds, null, new Runnable() {
-                    @Override public void run() { showSiteSettings(); }
-                }, new SheetHandler() {
+                kinds, null, backToSiteSettings(), new SheetHandler() {
                     @Override public void onItem(int which) {
-                        if (!host.equalsIgnoreCase(currentHost())) {
-                            dismissOverlayForNavigation();
-                            toast("页面已经变化，请重新打开网站设置");
-                            return;
-                        }
+                        if (!siteStillCurrent(host)) return;
                         int key = which == 0 ? SiteSettingsStore.JAVASCRIPT :
                                 which == 1 ? SiteSettingsStore.IMAGES :
                                 which == 2 ? SiteSettingsStore.THIRD_PARTY_COOKIES :
@@ -4934,15 +4939,9 @@ public class BrowserCore extends Activity implements Runnable {
         };
         int[] icons = new int[] { BrowserIconView.SHIELD, BrowserIconView.SHIELD, BrowserIconView.SHIELD };
         showActionSheet("网站权限", host + " · 跟随表示每次询问", items, icons,
-                actionKinds(items.length), null, new Runnable() {
-                    @Override public void run() { showSiteSettings(); }
-                }, new SheetHandler() {
+                actionKinds(items.length), null, backToSiteSettings(), new SheetHandler() {
                     @Override public void onItem(int which) {
-                        if (!host.equalsIgnoreCase(currentHost())) {
-                            dismissOverlayForNavigation();
-                            toast("页面已经变化，请重新打开网站设置");
-                            return;
-                        }
+                        if (!siteStillCurrent(host)) return;
                         int key = which == 0 ? SiteSettingsStore.LOCATION :
                                 which == 1 ? SiteSettingsStore.CAMERA : SiteSettingsStore.MICROPHONE;
                         settings.set(key, nextTriState(settings.get(key)));
@@ -4962,15 +4961,9 @@ public class BrowserCore extends Activity implements Runnable {
         };
         int[] icons = new int[] { BrowserIconView.DESKTOP, BrowserIconView.APPEARANCE, BrowserIconView.SEARCH };
         showActionSheet("显示方式", host, items, icons, actionKinds(items.length), null,
-                new Runnable() {
-                    @Override public void run() { showSiteSettings(); }
-                }, new SheetHandler() {
+                backToSiteSettings(), new SheetHandler() {
                     @Override public void onItem(int which) {
-                        if (!host.equalsIgnoreCase(currentHost())) {
-                            dismissOverlayForNavigation();
-                            toast("页面已经变化，请重新打开网站设置");
-                            return;
-                        }
+                        if (!siteStillCurrent(host)) return;
                         if (which < 2) {
                             int key = which == 0 ? SiteSettingsStore.DESKTOP : SiteSettingsStore.DARK;
                             settings.set(key, nextTriState(settings.get(key)));

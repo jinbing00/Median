@@ -604,6 +604,7 @@ javac -encoding UTF-8 --release 17 -d "$TMP" \
   tools/tests/EdgeNavigationPolicySelfTest.java
 java -cp "$TMP" com.xinyv.median.EdgeNavigationPolicySelfTest
 javac -encoding UTF-8 --release 17 -d "$TMP" \
+  app/src/main/java/com/xinyv/median/SiteSuffixPolicy.java \
   app/src/main/java/com/xinyv/median/NavigationGestureGuard.java \
   tools/tests/NavigationGestureGuardSelfTest.java
 java -cp "$TMP" com.xinyv.median.NavigationGestureGuardSelfTest
@@ -638,6 +639,7 @@ node --check "$TMP/media-probe.js" >/dev/null
 node tools/tests/media_probe_behavior_test.js "$TMP/media-install.js" "$TMP/media-probe.js"
 echo 'Generated media probe JavaScript syntax passed'
 javac -encoding UTF-8 --release 17 -d "$TMP" \
+  app/src/main/java/com/xinyv/median/JsLiteral.java \
   app/src/main/java/com/xinyv/median/AdPickerScript.java \
   app/src/main/java/com/xinyv/median/QrScannerPage.java \
   tools/tests/UiScriptSelfTest.java
@@ -656,6 +658,7 @@ node tools/tests/ad_picker_behavior_test.js "$TMP/ad-picker.js" "$TMP/ad-hide.js
 node --check "$TMP/qr-scanner.js" >/dev/null
 echo 'Generated ad picker and QR scanner JavaScript syntax passed'
 javac -encoding UTF-8 --release 17 -d "$TMP" \
+  app/src/main/java/com/xinyv/median/JsLiteral.java \
   app/src/main/java/com/xinyv/median/CredentialAutofill.java \
   tools/tests/CredentialAutofillSelfTest.java
 java -cp "$TMP" com.xinyv.median.CredentialAutofillSelfTest

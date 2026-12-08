@@ -18,7 +18,7 @@ final class QrScannerPage {
                 + muted + ";margin-bottom:18px}.camera{position:relative;overflow:hidden;aspect-ratio:1/1;border-radius:24px;background:#090a0b;box-shadow:0 10px 36px rgba(0,0,0,.24)}video{width:100%;height:100%;object-fit:cover}.frame{position:absolute;inset:19%;border:3px solid #8ab4f8;border-radius:22px;box-shadow:0 0 0 999px rgba(0,0,0,.22)}#status{min-height:48px;margin:16px 2px 8px;color:"
                 + muted + "}.actions{display:grid;gap:10px}button{width:100%;border:0;border-radius:16px;padding:13px 16px;background:#1a73e8;color:#fff;font:600 15px system-ui,sans-serif}button.secondary{background:"
                 + card + ";color:" + text + ";box-shadow:0 1px 4px rgba(0,0,0,.14)}</style></head><body><main><h1>扫描二维码</h1><div class=sub>对准二维码，识别后由你决定打开或复制</div><div class=camera><video id=v playsinline muted></video><div class=frame></div></div><div id=status>正在准备摄像头…</div><div class=actions><button id=system class=secondary>使用系统扫码应用</button><button id=cancel class=secondary>返回浏览器</button></div></main><script>"
-                + "'use strict';var T=" + quote(token) + ",video=document.getElementById('v'),status=document.getElementById('status'),stream=null,stopped=false,starting=false,restart=false,last=0;"
+                + "'use strict';var T=" + JsLiteral.quote(token) + ",video=document.getElementById('v'),status=document.getElementById('status'),stream=null,stopped=false,starting=false,restart=false,last=0;"
                 + "function stop(){stopped=true;if(stream)stream.getTracks().forEach(function(t){t.stop();});stream=null;video.srcObject=null;}window.__medianStopScanner=stop;"
                 + "function send(value){stop();try{window.prompt(T,JSON.stringify(value));}catch(_){}}"
                 + "document.getElementById('system').onclick=function(){send({external:true});};document.getElementById('cancel').onclick=function(){send({cancel:true});};"
@@ -27,24 +27,5 @@ final class QrScannerPage {
                 + "try{var detector=new BarcodeDetector({formats:['qr_code']}),next=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:1280}}});if(stopped){next.getTracks().forEach(function(t){t.stop();});return;}stream=next;video.srcObject=stream;await video.play();status.textContent='将二维码放入取景框';"
                 + "async function scan(now){if(stopped)return;if(now-last<120){requestAnimationFrame(scan);return;}last=now;try{var codes=await detector.detect(video);if(stopped)return;if(codes&&codes.length&&codes[0].rawValue){send({value:String(codes[0].rawValue)});return;}}catch(_){}if(!stopped)requestAnimationFrame(scan);}requestAnimationFrame(scan);"
                 + "}catch(e){status.textContent='无法使用摄像头。请检查系统权限，或改用系统扫码应用。';stop();}finally{starting=false;if(restart&&!document.hidden){restart=false;start();}}}window.__medianRestartScanner=start;start();</script></body></html>";
-    }
-
-    private static String quote(String value) {
-        String input = value == null ? "" : value;
-        StringBuilder out = new StringBuilder(input.length() + 2).append('"');
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-            if (c == '"' || c == '\\') out.append('\\').append(c);
-            else if (c == '\n') out.append("\\n");
-            else if (c == '\r') out.append("\\r");
-            else if (c == '\t') out.append("\\t");
-            else if (c < 0x20 || c == '\u2028' || c == '\u2029') {
-                String hex = Integer.toHexString(c);
-                out.append("\\u");
-                for (int pad = hex.length(); pad < 4; pad++) out.append('0');
-                out.append(hex);
-            } else out.append(c);
-        }
-        return out.append('"').toString();
     }
 }

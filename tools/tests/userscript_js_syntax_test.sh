@@ -328,6 +328,7 @@ javac -encoding UTF-8 --release 17 -d "$TMP/classes" \
   app/src/main/java/com/xinyv/median/AtomicTextFile.java \
   app/src/main/java/com/xinyv/median/NetworkSecurity.java \
   "$TMP/src/com/xinyv/median/BuildConfig.java" \
+  app/src/main/java/com/xinyv/median/JsLiteral.java \
   app/src/main/java/com/xinyv/median/UserScriptStore.java \
   "$TMP/src/com/xinyv/median/UserScriptGeneratedJsSelfTest.java"
 java -cp "$TMP/classes" com.xinyv.median.UserScriptGeneratedJsSelfTest > "$TMP/generated-userscript.js"

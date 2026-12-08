@@ -18,14 +18,6 @@ import java.util.Locale;
 final class NavigationGestureGuard {
     static final long RECENT_DRAG_WINDOW_MS = 700L;
     static final long NAVIGATION_CHAIN_WINDOW_MS = 10_000L;
-    // Match the bounded common-suffix policy used by network third-party rules, including
-    // services whose independently operated tenants must not receive a same-site exemption.
-    private static final String TWO_LEVEL_SUFFIXES =
-            "|ac.uk|co.uk|gov.uk|org.uk|me.uk|com.cn|net.cn|org.cn|gov.cn|com.tw|net.tw|org.tw|" +
-            "com.au|net.au|org.au|edu.au|co.jp|ne.jp|or.jp|co.kr|or.kr|co.nz|org.nz|co.in|firm.in|" +
-            "com.br|com.mx|com.sg|com.hk|com.my|com.ph|com.tr|com.ar|com.pl|com.ua|co.za|co.il|" +
-            "github.io|appspot.com|blogspot.com|wordpress.com|pages.dev|workers.dev|vercel.app|netlify.app|" +
-            "herokuapp.com|firebaseapp.com|web.app|azurewebsites.net|cloudfront.net|notion.site|duckdns.org|";
 
     private final float touchSlop;
     private boolean active;
@@ -280,16 +272,9 @@ final class NavigationGestureGuard {
         String host = httpHost(raw);
         if (host.length() == 0) return "";
         if (isIpLiteral(host) || host.indexOf(':') >= 0) return host;
-        int lastDot = host.lastIndexOf('.');
-        if (lastDot <= 0 || lastDot == host.length() - 1) return host;
-        int secondDot = host.lastIndexOf('.', lastDot - 1);
-        if (secondDot < 0) return host;
-        String suffix = host.substring(secondDot + 1);
-        if (TWO_LEVEL_SUFFIXES.contains("|" + suffix + "|")) {
-            int thirdDot = host.lastIndexOf('.', secondDot - 1);
-            return host.substring(thirdDot + 1);
-        }
-        return suffix;
+        // Same policy as the network third-party rules, so a gesture chain and a rule
+        // exemption never disagree about which hosts count as one site.
+        return SiteSuffixPolicy.siteKey(host);
     }
 
     private static String httpHost(String raw) {

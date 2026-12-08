@@ -347,7 +347,7 @@ final class UserScriptStore {
                     "document-body".equalsIgnoreCase(script.runAt);
             if (isStart != documentStart) continue;
             included = true;
-            String key = jsQuote(script.id);
+            String key = JsLiteral.quote(script.id);
             out.append("(function(){if(window.__medianInstalled[").append(key).append("])return;window.__medianInstalled[").append(key).append("]=1;try{(function(){\n");
             if (script.noFrames) out.append("if(window.top!==window.self)return;\n");
             appendCompatibilityApi(out, script, bridgeToken, dispatchObjectName(bridgeToken, script.id));
@@ -515,7 +515,7 @@ final class UserScriptStore {
             out.append("(function(){if(!(")
                     .append(jsPatternTest(script.compiledMatches, "__mu"))
                     .append(")||(").append(jsPatternTest(script.compiledExcludes, "__mu"))
-                    .append("))return;var __medianKey=").append(jsQuote(script.id))
+                    .append("))return;var __medianKey=").append(JsLiteral.quote(script.id))
                     .append(";if(window.__medianInstalled[__medianKey])return;window.__medianInstalled[__medianKey]=1;var __medianRun=function(){try{(function(){\n");
             if (script.noFrames) out.append("if(window.top!==window.self)return;\n");
             appendCompatibilityApi(out, script, marker, dispatchObjectName(marker, script.id));
@@ -607,7 +607,7 @@ final class UserScriptStore {
             if (inlineCase) {
                 expression = "(function(v){try{var u=new URL(v);return u.protocol.toLowerCase()+'//'+u.host.toLowerCase()+u.pathname+u.search+u.hash;}catch(_){return String(v);}})(" + valueExpression + ")";
             }
-            out.append("(new RegExp(").append(jsQuote(source)).append(',').append(jsQuote(flags))
+            out.append("(new RegExp(").append(JsLiteral.quote(source)).append(',').append(JsLiteral.quote(flags))
                     .append(").test(").append(expression).append("))");
         }
         return out.toString();
@@ -956,7 +956,7 @@ final class UserScriptStore {
         out.append("var __medianApiFactory=function(C){var __msid=C.i,__mbt=C.t,__mb=!!C.b,__mp=(typeof window.prompt==='function'?window.prompt.bind(window):null);"
                 + "var __mraw=function(a,p){try{if(!__mb||!__mp||__mbt.length<32)return null;var r=__mp('__MEDIAN_BRIDGE__'+JSON.stringify({t:__mbt,s:__msid,a:a,p:p||{}}),'');return r?JSON.parse(r):null;}catch(e){return null;}};"
                 + "var unsafeWindow=window,__mk=__msid+':',__mcall=__mraw,__mcb=Object.create(null),__mmenu=Object.create(null),__mmc=1;"
-                + "var GM_info={script:{name:C.n,version:C.v,namespace:C.ns,description:C.de,author:C.a,homepage:C.h,homepageURL:C.h,source:C.so,downloadURL:C.du,updateURL:C.uu,runAt:C.ra,uuid:C.i,matches:C.ma||[],includes:C.ma||[],excludes:C.ex||[],grant:C.gr||[],connects:C.co||[],resources:Object.keys(C.r||{})},scriptMetaStr:C.ms||'',scriptHandler:'Median',version:" + jsQuote(BuildConfig.VERSION_NAME) + ",isIncognito:false,platform:{browserName:'Median',os:'android'}};"
+                + "var GM_info={script:{name:C.n,version:C.v,namespace:C.ns,description:C.de,author:C.a,homepage:C.h,homepageURL:C.h,source:C.so,downloadURL:C.du,updateURL:C.uu,runAt:C.ra,uuid:C.i,matches:C.ma||[],includes:C.ma||[],excludes:C.ex||[],grant:C.gr||[],connects:C.co||[],resources:Object.keys(C.r||{})},scriptMetaStr:C.ms||'',scriptHandler:'Median',version:" + JsLiteral.quote(BuildConfig.VERSION_NAME) + ",isIncognito:false,platform:{browserName:'Median',os:'android'}};"
                 + "var __mdecode=function(p,rt){if(!p)return p;rt=String(rt||'').toLowerCase();try{if((rt==='arraybuffer'||rt==='blob')&&typeof p.response==='string'){var b=atob(p.response),a=new Uint8Array(b.length);for(var j=0;j<b.length;j++)a[j]=b.charCodeAt(j);p.response=rt==='blob'&&typeof Blob==='function'?new Blob([a],{type:String(p.contentType||'application/octet-stream')}):a.buffer;}else if(rt==='json'&&typeof p.response==='string'){p.response=p.response.length?JSON.parse(p.response):null;}else if(rt==='document'&&typeof p.response==='string'){p.response=(new DOMParser()).parseFromString(p.response,p.contentType&&p.contentType.indexOf('xml')>=0?'application/xml':'text/html');}}catch(_){if(rt==='json')p.response=null;}return p;};"
                 + "var __mdispatch=function(t,i,e,p){var x=__mcb[i];if(!x||t!==__mbt)return;p=__mdecode(p,x.o.responseType);if(p&&typeof p==='object')p.context=x.o.context;if(e==='progress'){if(x.o.onprogress)x.o.onprogress(p);return;}try{if(p&&typeof p==='object')p.readyState=4;if(x.o.onreadystatechange)x.o.onreadystatechange(p);if(e==='load'&&x.o.onload)x.o.onload(p);else if(e==='error'&&x.o.onerror)x.o.onerror(p);else if(e==='timeout'&&x.o.ontimeout)x.o.ontimeout(p);else if(e==='abort'&&x.o.onabort)x.o.onabort(p);}finally{if(x.o.onloadend)x.o.onloadend(p);delete __mcb[i];}};"
                 + "var __mlist=function(t){if(t!==__mbt)return[];return Object.keys(__mmenu).map(function(i){var x=__mmenu[i];return{id:i,caption:x.c,script:C.n};});};"
@@ -991,44 +991,44 @@ final class UserScriptStore {
     }
 
     private static void appendCompatibilityApi(StringBuilder out, Script script, String bridgeToken, String dispatcherName) {
-        String name = jsQuote(script.name);
-        String version = jsQuote(script.version);
-        String namespace = jsQuote(script.namespace);
-        String description = jsQuote(script.description);
-        String author = jsQuote(script.author);
-        String homepage = jsQuote(script.homepage);
-        String metadata = jsQuote(metadataBlock(script.code));
+        String name = JsLiteral.quote(script.name);
+        String version = JsLiteral.quote(script.version);
+        String namespace = JsLiteral.quote(script.namespace);
+        String description = JsLiteral.quote(script.description);
+        String author = JsLiteral.quote(script.author);
+        String homepage = JsLiteral.quote(script.homepage);
+        String metadata = JsLiteral.quote(metadataBlock(script.code));
         if (!hasNativeGrants(script)) {
             out.append("var GM_info={script:{name:").append(name).append(",version:").append(version)
                     .append(",namespace:").append(namespace).append(",description:").append(description)
                     .append(",author:").append(author).append(",homepage:").append(homepage)
-                    .append(",homepageURL:").append(homepage).append(",source:").append(jsQuote(script.sourceUrl))
-                    .append(",downloadURL:").append(jsQuote(script.downloadUrl)).append(",updateURL:").append(jsQuote(script.updateUrl))
-                    .append(",runAt:").append(jsQuote(script.runAt)).append(",uuid:").append(jsQuote(script.id))
+                    .append(",homepageURL:").append(homepage).append(",source:").append(JsLiteral.quote(script.sourceUrl))
+                    .append(",downloadURL:").append(JsLiteral.quote(script.downloadUrl)).append(",updateURL:").append(JsLiteral.quote(script.updateUrl))
+                    .append(",runAt:").append(JsLiteral.quote(script.runAt)).append(",uuid:").append(JsLiteral.quote(script.id))
                     .append(",matches:").append(jsArray(script.matches)).append(",includes:").append(jsArray(script.matches))
                     .append(",excludes:").append(jsArray(script.excludes)).append(",grant:").append(jsArray(script.grants))
                     .append(",connects:").append(jsArray(script.connects)).append(",resources:").append(resourceNames(script))
                     .append("},scriptMetaStr:").append(metadata)
-                    .append(",scriptHandler:'Median',version:").append(jsQuote(BuildConfig.VERSION_NAME)).append(",isIncognito:false,platform:{browserName:'Median',os:'android'}};");
+                    .append(",scriptHandler:'Median',version:").append(JsLiteral.quote(BuildConfig.VERSION_NAME)).append(",isIncognito:false,platform:{browserName:'Median',os:'android'}};");
             return;
         }
         boolean bridgeAvailable = hasBridgeGrants(script) && bridgeToken != null && bridgeToken.length() >= 32;
-        out.append("var __ma=__medianApiFactory({i:").append(jsQuote(script.id))
+        out.append("var __ma=__medianApiFactory({i:").append(JsLiteral.quote(script.id))
                 .append(",n:").append(name).append(",v:").append(version).append(",ns:").append(namespace)
                 .append(",de:").append(description).append(",a:").append(author).append(",h:").append(homepage)
-                .append(",so:").append(jsQuote(script.sourceUrl)).append(",du:").append(jsQuote(script.downloadUrl))
-                .append(",uu:").append(jsQuote(script.updateUrl)).append(",ra:").append(jsQuote(script.runAt))
+                .append(",so:").append(JsLiteral.quote(script.sourceUrl)).append(",du:").append(JsLiteral.quote(script.downloadUrl))
+                .append(",uu:").append(JsLiteral.quote(script.updateUrl)).append(",ra:").append(JsLiteral.quote(script.runAt))
                 .append(",ms:").append(metadata).append(",ma:").append(jsArray(script.matches))
                 .append(",ex:").append(jsArray(script.excludes)).append(",gr:").append(jsArray(script.grants))
                 .append(",co:").append(jsArray(script.connects))
-                .append(",t:").append(jsQuote(bridgeToken == null ? "" : bridgeToken))
+                .append(",t:").append(JsLiteral.quote(bridgeToken == null ? "" : bridgeToken))
                 .append(",b:").append(bridgeAvailable ? "true" : "false")
-                .append(",d:").append(jsQuote(dispatcherName)).append(",r:{");
+                .append(",d:").append(JsLiteral.quote(dispatcherName)).append(",r:{");
         for (int i = 0; i < script.resources.size(); i++) {
             Script.Resource resource = script.resources.get(i);
             if (i > 0) out.append(',');
-            out.append(jsQuote(resource.name)).append(":{b:").append(jsQuote(resource.base64))
-                    .append(",m:").append(jsQuote(resource.mime)).append(",u:").append(jsQuote(resource.url)).append("}");
+            out.append(JsLiteral.quote(resource.name)).append(":{b:").append(JsLiteral.quote(resource.base64))
+                    .append(",m:").append(JsLiteral.quote(resource.mime)).append(",u:").append(JsLiteral.quote(resource.url)).append("}");
         }
         out.append("}}),unsafeWindow=__ma.w,GM_info=__ma.i,GM_log=__ma.l,GM_addStyle=__ma.s,GM_getValue=__ma.gv,GM_setValue=__ma.sv,GM_deleteValue=__ma.dv,GM_listValues=__ma.lv,GM_getValues=__ma.gvs,GM_setValues=__ma.svs,GM_deleteValues=__ma.dvs,GM_getTab=__ma.gt,GM_saveTab=__ma.st,GM_getTabs=__ma.gts,GM_addValueChangeListener=__ma.av,GM_removeValueChangeListener=__ma.rv,GM_addElement=__ma.ae,GM_openInTab=__ma.ot,GM_setClipboard=__ma.sc,GM_notification=__ma.no,GM_registerMenuCommand=__ma.rm,GM_unregisterMenuCommand=__ma.um,GM_getResourceURL=__ma.ru,GM_getResourceUrl=__ma.ru,GM_getResourceText=__ma.rt,GM_download=__ma.dl,GM_cookie=__ma.ck,GM_xmlhttpRequest=__ma.xr,GM=__ma.g;");
     }
@@ -1048,7 +1048,7 @@ final class UserScriptStore {
         StringBuilder out = new StringBuilder("[");
         if (values != null) for (int i = 0; i < values.size(); i++) {
             if (i > 0) out.append(',');
-            out.append(jsQuote(values.get(i)));
+            out.append(JsLiteral.quote(values.get(i)));
         }
         return out.append(']').toString();
     }
@@ -1057,31 +1057,9 @@ final class UserScriptStore {
         StringBuilder out = new StringBuilder("[");
         for (int i = 0; i < script.resources.size(); i++) {
             if (i > 0) out.append(',');
-            out.append(jsQuote(script.resources.get(i).name));
+            out.append(JsLiteral.quote(script.resources.get(i).name));
         }
         return out.append(']').toString();
-    }
-
-    private static String jsQuote(String value) {
-        String input = value == null ? "" : value;
-        StringBuilder out = new StringBuilder(input.length() + 2);
-        out.append('"');
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-            if (c == '"' || c == '\\') out.append('\\').append(c);
-            else if (c == '\b') out.append("\\b");
-            else if (c == '\f') out.append("\\f");
-            else if (c == '\n') out.append("\\n");
-            else if (c == '\r') out.append("\\r");
-            else if (c == '\t') out.append("\\t");
-            else if (c < 0x20 || c == '\u2028' || c == '\u2029') {
-                String hex = Integer.toHexString(c);
-                out.append("\\u");
-                for (int pad = hex.length(); pad < 4; pad++) out.append('0');
-                out.append(hex);
-            } else out.append(c);
-        }
-        return out.append('"').toString();
     }
 
     private static String escapeForSingle(String value) {

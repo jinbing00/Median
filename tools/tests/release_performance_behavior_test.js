@@ -76,7 +76,7 @@ const engineSuites=['AdBlockBucketSelfTest','AdBlockMemorySelfTest','AdBlockRequ
 let successful = false;
 try {
 run('javac',['-encoding','UTF-8','--release','17','-d',out,
- path.join(__dirname,'adblock_stubs/android/net/Uri.java'),path.join(src,'AdBlockEngine.java'),path.join(src,'AdBlockRuleReload.java'),
+ path.join(__dirname,'adblock_stubs/android/net/Uri.java'),path.join(src,'SiteSuffixPolicy.java'),path.join(src,'AdBlockEngine.java'),path.join(src,'AdBlockRuleReload.java'),
  path.join(__dirname,'AdBlockCancellationSelfTest.java'),path.join(out,'WebViewStateCaptureSelfTest.java'),
  ...engineSuites.map(n=>path.join(__dirname,n+'.java')),
  ...before?[path.join(out,'BeforeWebViewStateCaptureSelfTest.java')]:[]]);

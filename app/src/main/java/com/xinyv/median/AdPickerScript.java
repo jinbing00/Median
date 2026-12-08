@@ -11,7 +11,7 @@ final class AdPickerScript {
         return "(function(){'use strict';"
                 + "delete window.__medianAdSelection;"
                 + "if(window.__medianAdPicker){window.__medianAdPicker.cancel();return false;}"
-                + "var T=" + quote(token) + ",last=null,marked=[],selected=null,selectedNodes=[],selectedGroup=null,selectedSelector='',bar=null,shield=null,label=null,confirmButton=null,style=null,touchTarget=null,touchX=0,touchY=0,touchMoved=false,touchActive=false,ignoreClickUntil=0,listeners=[],styleReads=[];"
+                + "var T=" + JsLiteral.quote(token) + ",last=null,marked=[],selected=null,selectedNodes=[],selectedGroup=null,selectedSelector='',bar=null,shield=null,label=null,confirmButton=null,style=null,touchTarget=null,touchX=0,touchY=0,touchMoved=false,touchActive=false,ignoreClickUntil=0,listeners=[],styleReads=[];"
                 + "var esc=function(v){v=String(v);if(window.CSS&&CSS.escape)return CSS.escape(v);return v.replace(/[^a-zA-Z0-9_-]/g,function(c){return'\\\\'+c.charCodeAt(0).toString(16)+' ';});};"
                 + "var removeNode=function(node){if(node&&node.parentNode)node.parentNode.removeChild(node);};"
                 + "var listen=function(type,fn){window.addEventListener(type,fn,{capture:true,passive:false});listeners.push([type,fn]);};"
@@ -77,7 +77,7 @@ final class AdPickerScript {
     }
 
     static String validate(String selector, boolean requireSelection) {
-        return "(function(){'use strict';try{var q=" + quote(selector)
+        return "(function(){'use strict';try{var q=" + JsLiteral.quote(selector)
                 + ",nodes=document.querySelectorAll(q);" + selectionGuard(requireSelection)
                 + "return nodes.length;}catch(_){return -1;}})();";
     }
@@ -87,7 +87,7 @@ final class AdPickerScript {
     }
 
     static String hide(String selector, boolean requireSelection) {
-        return "(function(){'use strict';try{var q=" + quote(selector) + ",d=document," +
+        return "(function(){'use strict';try{var q=" + JsLiteral.quote(selector) + ",d=document," +
                 "nodes=d.querySelectorAll(q);" + selectionGuard(requireSelection) +
                 "var s=d.getElementById('__median_manual_blocks');" +
                 "if(!s){s=d.createElement('style');s.id='__median_manual_blocks';" +
@@ -105,24 +105,5 @@ final class AdPickerScript {
                 + "if(!picked||picked.selector!==q||!Array.isArray(picked.nodes)||picked.nodes.length!==nodes.length)return 0;"
                 + "if(typeof picked.revalidate==='function'){if(!picked.revalidate(q,nodes))return 0;}"
                 + "else for(var i=0;i<nodes.length;i++)if(nodes[i]!==picked.nodes[i])return 0;";
-    }
-
-    private static String quote(String value) {
-        String input = value == null ? "" : value;
-        StringBuilder out = new StringBuilder(input.length() + 2).append('"');
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-            if (c == '"' || c == '\\') out.append('\\').append(c);
-            else if (c == '\n') out.append("\\n");
-            else if (c == '\r') out.append("\\r");
-            else if (c == '\t') out.append("\\t");
-            else if (c < 0x20 || c == '\u2028' || c == '\u2029') {
-                String hex = Integer.toHexString(c);
-                out.append("\\u");
-                for (int pad = hex.length(); pad < 4; pad++) out.append('0');
-                out.append(hex);
-            } else out.append(c);
-        }
-        return out.append('"').toString();
     }
 }

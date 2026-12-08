@@ -71,12 +71,6 @@ final class AdBlockEngine {
     private static final int INDEX_KEY_LENGTH = 6;
     private static final int INDEX_ROLLING_FACTOR = 28629151; // 31^(INDEX_KEY_LENGTH-1)
     private static final int RULE_SCRATCH_LIMIT = 1 << 12;
-    private static final String TWO_LEVEL_SUFFIXES =
-            "|ac.uk|co.uk|gov.uk|org.uk|me.uk|com.cn|net.cn|org.cn|gov.cn|com.tw|net.tw|org.tw|" +
-            "com.au|net.au|org.au|edu.au|co.jp|ne.jp|or.jp|co.kr|or.kr|co.nz|org.nz|co.in|firm.in|" +
-            "com.br|com.mx|com.sg|com.hk|com.my|com.ph|com.tr|com.ar|com.pl|com.ua|co.za|co.il|" +
-            "github.io|appspot.com|blogspot.com|wordpress.com|pages.dev|workers.dev|vercel.app|netlify.app|" +
-            "herokuapp.com|firebaseapp.com|web.app|azurewebsites.net|cloudfront.net|notion.site|duckdns.org|";
     private static final List<String> BUILTIN_SELECTORS = Collections.unmodifiableList(Arrays.asList(
             "iframe[src*='doubleclick']", "iframe[src*='googlesyndication']", "[id^='google_ads_']",
             "[data-ad-slot]", ".adsbygoogle", ".ad-container", ".advertisement", ".sponsored-content",
@@ -1420,18 +1414,7 @@ final class AdBlockEngine {
     }
 
     private static String siteKeyNormalized(String host) {
-        String value = host == null ? "" : host;
-        int lastDot = value.lastIndexOf('.');
-        if (lastDot <= 0 || lastDot == value.length() - 1) return value;
-        int secondDot = value.lastIndexOf('.', lastDot - 1);
-        if (secondDot < 0) return value;
-        // Small public-suffix accommodation for the most common two-level suffixes.
-        String lastTwo = value.substring(secondDot + 1);
-        if (TWO_LEVEL_SUFFIXES.contains("|" + lastTwo + "|")) {
-            int thirdDot = value.lastIndexOf('.', secondDot - 1);
-            return value.substring(thirdDot + 1);
-        }
-        return lastTwo;
+        return SiteSuffixPolicy.siteKey(host);
     }
 
     private static boolean matchesAnyDomain(String host, Set<String> domains) {

@@ -144,7 +144,7 @@ function run(command, argv) {
 }
 run('javac', ['-encoding', 'UTF-8', '--release', '17', '-d', out,
  uriStub,
- ...['AdBlockEngine.java','MediaResourceSniffer.java','MainFrameNavigationContext.java','NavigationGestureGuard.java'].map(n => path.join(src,n)),
+ ...['SiteSuffixPolicy.java','AdBlockEngine.java','MediaResourceSniffer.java','MainFrameNavigationContext.java','NavigationGestureGuard.java'].map(n => path.join(src,n)),
  ...['BeforeRequestHarness.java','AfterRequestHarness.java','RequestInterceptionSelfTest.java'].map(n => path.join(out,n)),
  ...beforeMedia ? [path.join(out, 'BeforeMediaResourceSniffer.java')] : []]);
 run('java', ['-Xmx768m', '-cp', out, 'com.xinyv.median.RequestInterceptionSelfTest', ...args.includes('--urls') ? [option('--urls')] : []]);

@@ -99,7 +99,7 @@ function run(command, arguments_) {
 try {
   run('javac', ['-encoding', 'UTF-8', '--release', '17', '-d', out, harness, ...stubs,
     path.join(__dirname, 'adblock_stubs/android/net/Uri.java'),
-    path.join(src, 'AdBlockEngine.java'), path.join(src, 'AdBlockRuleReload.java'), path.join(src, 'AdBlockRuleLoader.java'),
+    path.join(src, 'SiteSuffixPolicy.java'), path.join(src, 'AdBlockEngine.java'), path.join(src, 'AdBlockRuleReload.java'), path.join(src, 'AdBlockRuleLoader.java'),
     path.join(src, 'StartupReadiness.java'), path.join(src, 'StartupNavigationPolicy.java'),
     path.join(__dirname, 'AdBlockStartupBehaviorSelfTest.java')]);
   run('java', ['-Xmx768m', '-cp', out, 'com.xinyv.median.AdBlockStartupBehaviorSelfTest']);

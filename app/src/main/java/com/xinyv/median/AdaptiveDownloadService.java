@@ -45,6 +45,7 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
@@ -662,12 +663,7 @@ public final class AdaptiveDownloadService extends Service {
             try {
                 try (InputStream input = new BufferedInputStream(new FileInputStream(temp), 256 * 1024);
                      OutputStream output = selectedDirectoryOutput(resolver, uri)) {
-                    byte[] buffer = new byte[256 * 1024];
-                    int read;
-                    while ((read = input.read(buffer)) != -1) {
-                        control.check();
-                        output.write(buffer, 0, read);
-                    }
+                    copyToOutput(input, output, control);
                     output.flush();
                 }
                 control.check();
@@ -720,12 +716,7 @@ public final class AdaptiveDownloadService extends Service {
             OutputStream rawOutput = resolver.openOutputStream(uri, "w");
             if (rawOutput == null) throw new IllegalStateException("无法写入下载目录");
             output = new BufferedOutputStream(rawOutput, 256 * 1024);
-            byte[] buffer = new byte[256 * 1024];
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                control.check();
-                output.write(buffer, 0, read);
-            }
+            copyToOutput(input, output, control);
             output.flush();
             output.close();
             output = null;
@@ -770,12 +761,7 @@ public final class AdaptiveDownloadService extends Service {
             try {
                 input = new BufferedInputStream(new FileInputStream(temp), 256 * 1024);
                 output = new BufferedOutputStream(new FileOutputStream(target, false), 256 * 1024);
-                byte[] buffer = new byte[256 * 1024];
-                int read;
-                while ((read = input.read(buffer)) != -1) {
-                    control.check();
-                    output.write(buffer, 0, read);
-                }
+                copyToOutput(input, output, control);
                 output.flush();
                 output.close();
                 output = null;
@@ -1377,6 +1363,17 @@ public final class AdaptiveDownloadService extends Service {
                     target.put(name, headerValue);
                 }
             } catch (Exception ignored) {}
+        }
+    }
+
+    /** 把临时文件搬进发布目标；每 256 KiB 让控制对象检查一次取消/暂停。 */
+    private static void copyToOutput(InputStream input, OutputStream output, Control control)
+            throws IOException, Cancelled, Paused {
+        byte[] buffer = new byte[256 * 1024];
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            control.check();
+            output.write(buffer, 0, read);
         }
     }
 

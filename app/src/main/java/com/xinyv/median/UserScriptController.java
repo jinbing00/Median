@@ -430,11 +430,7 @@ final class UserScriptController {
         core.scriptDownloadInProgress = true;
         core.toast("正在检查脚本与依赖…");
         final String userAgent = core.webView == null ? "MedianBrowser" : core.webView.getSettings().getUserAgentString();
-        if (core.scriptNetworkExecutor == null || core.scriptNetworkExecutor.isShutdown()) {
-            core.scriptDownloadInProgress = false;
-            core.toast("脚本后台服务不可用");
-            return;
-        }
+        if (!scriptExecutorReady()) return;
         if (!core.executeTask(core.scriptNetworkExecutor, new Runnable() {
             @Override public void run() {
                 try { Process.setThreadPriority(scriptThreadPriority()); } catch (RuntimeException ignored) {}
@@ -472,11 +468,7 @@ final class UserScriptController {
         core.scriptDownloadInProgress = true;
         core.toast("正在读取脚本；网络抖动会自动重试…");
         final String userAgent = core.webView.getSettings().getUserAgentString();
-        if (core.scriptNetworkExecutor == null || core.scriptNetworkExecutor.isShutdown()) {
-            core.scriptDownloadInProgress = false;
-            core.toast("脚本后台服务不可用");
-            return;
-        }
+        if (!scriptExecutorReady()) return;
         if (!core.executeTask(core.scriptNetworkExecutor, new Runnable() {
             @Override public void run() {
                 try { Process.setThreadPriority(scriptThreadPriority()); } catch (RuntimeException ignored) {}
@@ -871,17 +863,21 @@ final class UserScriptController {
         scripts.add(script);
         updateUserScripts(scripts);
     }
+    /** 后台线程池可能已被回收；投递前确认可用，顺带清掉进行中标记。 */
+    private boolean scriptExecutorReady() {
+        if (core.scriptNetworkExecutor != null && !core.scriptNetworkExecutor.isShutdown()) return true;
+        core.scriptDownloadInProgress = false;
+        core.toast("脚本后台服务不可用");
+        return false;
+    }
+
     protected void updateUserScripts(final List<UserScriptStore.Script> scripts) {
         if (core.scriptDownloadInProgress) { core.toast("已有脚本任务正在运行"); return; }
         if (scripts == null || scripts.size() == 0) { core.toast("没有可检查的脚本"); return; }
         core.scriptDownloadInProgress = true;
         core.toast("正在检查脚本更新…");
         final String userAgent = core.webView == null ? "MedianBrowser" : core.webView.getSettings().getUserAgentString();
-        if (core.scriptNetworkExecutor == null || core.scriptNetworkExecutor.isShutdown()) {
-            core.scriptDownloadInProgress = false;
-            core.toast("脚本后台服务不可用");
-            return;
-        }
+        if (!scriptExecutorReady()) return;
         if (!core.executeTask(core.scriptNetworkExecutor, new Runnable() {
             @Override public void run() {
                 try { Process.setThreadPriority(scriptThreadPriority()); } catch (RuntimeException ignored) {}
