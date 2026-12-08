@@ -237,24 +237,20 @@ final class BackupController {
                 .setPositiveButton(exporting ? "加密导出" : "解密恢复", null)
                 .setNegativeButton("取消", null).create();
         core.secureDialog(dialog);
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View ignored) {
-                        String first = password.getText().toString();
-                        if (first.length() < 10 || first.length() > 256) {
-                            password.setError("备份口令需为 10–256 个字符");
-                            return;
-                        }
-                        if (exporting && !first.equals(confirmation.getText().toString())) {
-                            confirmation.setError("两次输入的口令不一致");
-                            return;
-                        }
-                        dialog.dismiss();
-                        if (exporting) createFullBackup(uri, first.toCharArray());
-                        else restoreFullBackup(uri, first.toCharArray());
-                    }
-                });
+        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
+            @Override public void onClick(View ignored) {
+                String first = password.getText().toString();
+                if (first.length() < 10 || first.length() > 256) {
+                    password.setError("备份口令需为 10–256 个字符");
+                    return;
+                }
+                if (exporting && !first.equals(confirmation.getText().toString())) {
+                    confirmation.setError("两次输入的口令不一致");
+                    return;
+                }
+                dialog.dismiss();
+                if (exporting) createFullBackup(uri, first.toCharArray());
+                else restoreFullBackup(uri, first.toCharArray());
             }
         });
         dialog.show();

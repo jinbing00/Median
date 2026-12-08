@@ -210,30 +210,26 @@ final class LibrarySheetController {
         dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
             @Override public void onCancel(DialogInterface ignored) { host.showBookmarkFolder(initialFolder); }
         });
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        String normalized = host.normalizeConfiguredHomeUrl(url.getText().toString());
-                        if (normalized.length() == 0) { url.setError("请输入有效的 HTTP(S) 网址"); return; }
-                        String name = title.getText().toString().trim();
-                        if (name.length() == 0) name = hostOf(normalized);
-                        if (existing == null) {
-                            BrowserDataStore.Bookmark added = host.dataStore().addBookmark(name, normalized);
-                            if (added == null) { url.setError("这个网址已经收藏"); return; }
-                            host.bookmarkFolders().setParentForUrl(added.url, selectedFolder[0]);
-                        } else {
-                            if (!host.dataStore().updateBookmark(existing.url, name, normalized)) {
-                                url.setError("网址无效或已经存在"); return;
-                            }
-                            host.bookmarkFolders().updateUrl(existing.url, normalized);
-                            host.bookmarkFolders().setParentForUrl(normalized, selectedFolder[0]);
-                        }
-                        dialog.dismiss();
-                        host.refreshHomeAfterLibraryChange();
-                        host.showBookmarkFolder(selectedFolder[0]);
+        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String normalized = host.normalizeConfiguredHomeUrl(url.getText().toString());
+                if (normalized.length() == 0) { url.setError("请输入有效的 HTTP(S) 网址"); return; }
+                String name = title.getText().toString().trim();
+                if (name.length() == 0) name = hostOf(normalized);
+                if (existing == null) {
+                    BrowserDataStore.Bookmark added = host.dataStore().addBookmark(name, normalized);
+                    if (added == null) { url.setError("这个网址已经收藏"); return; }
+                    host.bookmarkFolders().setParentForUrl(added.url, selectedFolder[0]);
+                } else {
+                    if (!host.dataStore().updateBookmark(existing.url, name, normalized)) {
+                        url.setError("网址无效或已经存在"); return;
                     }
-                });
+                    host.bookmarkFolders().updateUrl(existing.url, normalized);
+                    host.bookmarkFolders().setParentForUrl(normalized, selectedFolder[0]);
+                }
+                dialog.dismiss();
+                host.refreshHomeAfterLibraryChange();
+                host.showBookmarkFolder(selectedFolder[0]);
             }
         });
         dialog.show();
@@ -279,19 +275,15 @@ final class LibrarySheetController {
         dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
             @Override public void onCancel(DialogInterface ignored) { host.showBookmarkFolder(parentId); }
         });
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        String title = name.getText().toString().trim();
-                        if (title.length() == 0) { name.setError("请输入文件夹名称"); return; }
-                        boolean saved = existing == null
-                                ? host.bookmarkFolders().create(title, parentId, home.isChecked()) != null
-                                : host.bookmarkFolders().update(existing.id, title, existing.parentId, home.isChecked());
-                        if (!saved) { name.setError("无法保存文件夹"); return; }
-                        dialog.dismiss(); host.refreshHomeAfterLibraryChange(); host.showBookmarkFolder(parentId);
-                    }
-                });
+        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String title = name.getText().toString().trim();
+                if (title.length() == 0) { name.setError("请输入文件夹名称"); return; }
+                boolean saved = existing == null
+                        ? host.bookmarkFolders().create(title, parentId, home.isChecked()) != null
+                        : host.bookmarkFolders().update(existing.id, title, existing.parentId, home.isChecked());
+                if (!saved) { name.setError("无法保存文件夹"); return; }
+                dialog.dismiss(); host.refreshHomeAfterLibraryChange(); host.showBookmarkFolder(parentId);
             }
         });
         dialog.show();

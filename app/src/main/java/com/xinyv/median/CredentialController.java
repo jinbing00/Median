@@ -299,43 +299,39 @@ final class CredentialController {
                 .create();
         dialog.setOnCancelListener(cancel);
         core.secureDialog(dialog);
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View ignored) {
-                        final String user = username.getText().toString().trim();
-                        final String pass = password.getText().toString();
-                        if (source != core.webView || !BrowserCore.sameCredentialDocument(expectedUrl, core.currentPageUrl) ||
-                                !expectedHost.equalsIgnoreCase(core.currentHost()) ||
-                                expectedPort != secureCredentialPort(core.currentPageUrl) ||
-                                !requireSecurePage()) {
-                            core.toast("页面来源已经变化，已拒绝保存");
+        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
+            @Override public void onClick(View ignored) {
+                final String user = username.getText().toString().trim();
+                final String pass = password.getText().toString();
+                if (source != core.webView || !BrowserCore.sameCredentialDocument(expectedUrl, core.currentPageUrl) ||
+                        !expectedHost.equalsIgnoreCase(core.currentHost()) ||
+                        expectedPort != secureCredentialPort(core.currentPageUrl) ||
+                        !requireSecurePage()) {
+                    core.toast("页面来源已经变化，已拒绝保存");
+                    dialog.dismiss();
+                    return;
+                }
+                if (user.length() == 0 || pass.length() == 0) {
+                    if (user.length() == 0) username.setError("用户名不能为空");
+                    if (pass.length() == 0) password.setError("密码不能为空");
+                    return;
+                }
+                if (user.length() > 512 || pass.length() > 8192) {
+                    core.toast("账号或密码长度超过安全限制");
+                    return;
+                }
+                final Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                save.setEnabled(false);
+                core.services.passwords().saveCredential(expectedHost, expectedPort, user, pass, new PasswordVault.Callback<Void>() {
+                    @Override public void onComplete(Void value, Exception error) {
+                        if (core.activityDestroyed) return;
+                        if (error == null) {
                             dialog.dismiss();
-                            return;
+                            core.toast("已加密保存");
+                        } else {
+                            save.setEnabled(true);
+                            core.toast("保存失败：" + core.safeMessage(error));
                         }
-                        if (user.length() == 0 || pass.length() == 0) {
-                            if (user.length() == 0) username.setError("用户名不能为空");
-                            if (pass.length() == 0) password.setError("密码不能为空");
-                            return;
-                        }
-                        if (user.length() > 512 || pass.length() > 8192) {
-                            core.toast("账号或密码长度超过安全限制");
-                            return;
-                        }
-                        final Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                        save.setEnabled(false);
-                        core.services.passwords().saveCredential(expectedHost, expectedPort, user, pass, new PasswordVault.Callback<Void>() {
-                            @Override public void onComplete(Void value, Exception error) {
-                                if (core.activityDestroyed) return;
-                                if (error == null) {
-                                    dialog.dismiss();
-                                    core.toast("已加密保存");
-                                } else {
-                                    save.setEnabled(true);
-                                    core.toast("保存失败：" + core.safeMessage(error));
-                                }
-                            }
-                        });
                     }
                 });
             }

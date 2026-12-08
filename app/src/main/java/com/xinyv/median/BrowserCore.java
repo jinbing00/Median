@@ -4579,21 +4579,17 @@ public class BrowserCore extends Activity implements Runnable {
                 .setPositiveButton("检查并继续", null)
                 .setNegativeButton("取消", null)
                 .create();
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View ignored) {
-                        String selector = input.getText().toString().trim();
-                        if (selector.length() == 0 || selector.length() > 512 ||
-                                selector.indexOf('\n') >= 0 || selector.indexOf('\r') >= 0) {
-                            input.setError("请输入 1-512 个字符的一行 CSS 选择器");
-                            return;
-                        }
-                        advancing[0] = true;
-                        dialog.dismiss();
-                        validateAdPickerSelector(source, host, selector, "手动选择器", false, session);
-                    }
-                });
+        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
+            @Override public void onClick(View ignored) {
+                String selector = input.getText().toString().trim();
+                if (selector.length() == 0 || selector.length() > 512 ||
+                        selector.indexOf('\n') >= 0 || selector.indexOf('\r') >= 0) {
+                    input.setError("请输入 1-512 个字符的一行 CSS 选择器");
+                    return;
+                }
+                advancing[0] = true;
+                dialog.dismiss();
+                validateAdPickerSelector(source, host, selector, "手动选择器", false, session);
             }
         });
         dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
@@ -5648,21 +5644,17 @@ public class BrowserCore extends Activity implements Runnable {
                 .setView(input).setPositiveButton("保存并使用", null)
                 .setNegativeButton("取消", back).create();
         dialog.setOnCancelListener(back);
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View view) {
-                        String normalized = normalizeConfiguredHomeUrl(input.getText().toString());
-                        if (normalized.length() == 0) { toast("请输入有效的 HTTP 或 HTTPS 网页地址"); return; }
-                        boolean saved = prefs.edit().putString("home_open_mode", HomeOpenPolicy.OPEN_CUSTOM_URL)
-                                .putString("home_custom_url", normalized).putBoolean("restore_tabs", false).commit();
-                        if (!saved) { toast("主页设置保存失败"); return; }
-                        restoreTabs = false;
-                        dialog.dismiss();
-                        toast("自定义页面已设为主页");
-                        continueHomeOpenSettings(returnToCustomization);
-                    }
-                });
+        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                String normalized = normalizeConfiguredHomeUrl(input.getText().toString());
+                if (normalized.length() == 0) { toast("请输入有效的 HTTP 或 HTTPS 网页地址"); return; }
+                boolean saved = prefs.edit().putString("home_open_mode", HomeOpenPolicy.OPEN_CUSTOM_URL)
+                        .putString("home_custom_url", normalized).putBoolean("restore_tabs", false).commit();
+                if (!saved) { toast("主页设置保存失败"); return; }
+                restoreTabs = false;
+                dialog.dismiss();
+                toast("自定义页面已设为主页");
+                continueHomeOpenSettings(returnToCustomization);
             }
         });
         dialog.show();
@@ -5829,25 +5821,21 @@ public class BrowserCore extends Activity implements Runnable {
         dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
             @Override public void onCancel(DialogInterface ignored) { showCustomSearchList(returnAction); }
         });
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View view) {
-                        String label = name.getText().toString().trim();
-                        String template = address.getText().toString().trim();
-                        if (label.length() == 0) { toast("请输入搜索引擎名称"); return; }
-                        if (!SearchEngineStore.validTemplate(template)) { toast("地址必须以 https:// 开头并包含 %s"); return; }
-                        SearchEngineStore.Engine saved = existing == null
-                                ? searchEngines.add(label, template)
-                                : searchEngines.update(existing.id, label, template);
-                        if (saved == null) { toast("无法保存搜索引擎"); return; }
-                        if (existing == null) setSearchEngine(saved.id);
-                        cachedHomeKey = "";
-                        if (isHomeUrl(currentPageUrl)) showHome();
-                        dialog.dismiss();
-                        showCustomSearchList(returnAction);
-                    }
-                });
+        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                String label = name.getText().toString().trim();
+                String template = address.getText().toString().trim();
+                if (label.length() == 0) { toast("请输入搜索引擎名称"); return; }
+                if (!SearchEngineStore.validTemplate(template)) { toast("地址必须以 https:// 开头并包含 %s"); return; }
+                SearchEngineStore.Engine saved = existing == null
+                        ? searchEngines.add(label, template)
+                        : searchEngines.update(existing.id, label, template);
+                if (saved == null) { toast("无法保存搜索引擎"); return; }
+                if (existing == null) setSearchEngine(saved.id);
+                cachedHomeKey = "";
+                if (isHomeUrl(currentPageUrl)) showHome();
+                dialog.dismiss();
+                showCustomSearchList(returnAction);
             }
         });
         dialog.show();

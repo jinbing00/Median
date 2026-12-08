@@ -759,25 +759,21 @@ final class UserScriptController {
                 .setNegativeButton("取消", back)
                 .create();
         dialog.setOnCancelListener(back);
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        String value = input.getText().toString().trim();
-                        if (UserScriptInstallPolicy.isSourceText(value)) {
-                            dialog.dismiss();
-                            installScriptFromSource(value);
-                            return;
-                        }
-                        try {
-                            NetworkSecurity.parseHttpsUrl(value);
-                            dialog.dismiss();
-                            installScriptFromUrl(value);
-                        } catch (Exception invalid) {
-                            input.setError("请粘贴有效的 HTTPS 链接或完整 UserScript 代码");
-                        }
-                    }
-                });
+        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String value = input.getText().toString().trim();
+                if (UserScriptInstallPolicy.isSourceText(value)) {
+                    dialog.dismiss();
+                    installScriptFromSource(value);
+                    return;
+                }
+                try {
+                    NetworkSecurity.parseHttpsUrl(value);
+                    dialog.dismiss();
+                    installScriptFromUrl(value);
+                } catch (Exception invalid) {
+                    input.setError("请粘贴有效的 HTTPS 链接或完整 UserScript 代码");
+                }
             }
         });
         dialog.show();
