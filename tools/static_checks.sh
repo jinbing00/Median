@@ -154,7 +154,7 @@ gate_start = sidx(text, 'private void maybeCompleteStartup()')
 gate_end = sidx(text, 'private void completeStartup(', gate_start)
 gate = text[gate_start:gate_end]
 assert 'startupReadiness.claimPost()' in gate and 'postAfterUiTransition' in gate and 'startupReadiness.begin()' in gate, 'Cold start must wait for resumed first-frame dispatch'
-transition_start = sidx(text, 'private void postAfterUiTransition(')
+transition_start = sidx(text, 'void postAfterUiTransition(')
 transition_end = sidx(text, 'private void showSearchEngineDialog()', transition_start)
 transition = text[transition_start:transition_end]
 assert 'addOnAttachStateChangeListener' in transition and 'postOnAnimation' in transition, 'Cold start must cross view attachment and a real frame'
