@@ -310,8 +310,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected AdBlockRuleLoader adBlockRuleLoader;
     protected NavigationConnectionHints connectionHints;
     protected UserScriptStore scriptStore;
-    private final MediaResourceSniffer mediaSniffer = new MediaResourceSniffer();
-    private long liveMediaCaptureSequence = -1L;
+    final MediaResourceSniffer mediaSniffer = new MediaResourceSniffer();
     protected BrowserServices services;
     protected BrowserDataStore dataStore;
     protected BookmarkFolderStore bookmarkFolders;
@@ -382,7 +381,7 @@ public class BrowserCore extends Activity implements Runnable {
     private volatile String currentPageHost = "";
     private boolean homeThemeRepairPending;
     private final ConcurrentHashMap<WebView, String> pageHosts = new ConcurrentHashMap<WebView, String>();
-    private final ConcurrentHashMap<WebView, String> startedPageUrls = new ConcurrentHashMap<WebView, String>();
+    final ConcurrentHashMap<WebView, String> startedPageUrls = new ConcurrentHashMap<WebView, String>();
     private final ConcurrentHashMap<WebView, Boolean> adBlockActiveByView = new ConcurrentHashMap<WebView, Boolean>();
     private final ConcurrentHashMap<WebView, String> mobileUserAgents = new ConcurrentHashMap<WebView, String>();
     protected final ConcurrentHashMap<WebView, String> appliedSiteSettings = new ConcurrentHashMap<WebView, String>();
@@ -2312,7 +2311,7 @@ public class BrowserCore extends Activity implements Runnable {
                 pageCommitted = true;
                 // onPageFinished can precede window load. The media scheduler verifies the
                 // actual load end, then an idle/frame boundary, before wrapping fetch/XHR.
-                scheduleLiveMediaCapture(view, settledUrl, navigationSequence);
+                media().scheduleLiveMediaCapture(view, settledUrl, navigationSequence);
                 if (view == webView && isNetworkPage(settledUrl)) scheduleDeferredStartupWork();
                 collectConnectionHints(view, settledUrl, navigationSequence);
                 if (refreshButton != null) refreshButton.animate().rotation(0f).setDuration(120L).start();
@@ -2731,7 +2730,7 @@ public class BrowserCore extends Activity implements Runnable {
                 (uri == null ? adBlock.shouldBlock(requestUrl, pageHost) : adBlock.shouldBlock(uri, pageHost))) {
             return blockedResponse();
         }
-        observeMediaIfLikely(source, uri, "", pageHost);
+        media().observeMediaIfLikely(source, uri, "", pageHost);
         return null;
     }
 
@@ -2742,7 +2741,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (cachedAdBlockActive(source, pageHost) && adBlock.shouldBlock(requestUri, pageHost)) {
             return blockedResponse();
         }
-        observeMediaIfLikely(source, requestUri, "", pageHost);
+        media().observeMediaIfLikely(source, requestUri, "", pageHost);
         return null;
     }
 
@@ -2820,9 +2819,9 @@ public class BrowserCore extends Activity implements Runnable {
         if (source == webView && requestUri != null) {
             if (!mediaUrlClassified) inspectMedia = MediaResourceSniffer.isLikelyMediaRequest(
                     requestUri.getEncodedPath(), requestUri.getEncodedQuery(), "");
-            String mediaHint = mediaRequestHint(requestHeaders, accept);
+            String mediaHint = media().mediaRequestHint(requestHeaders, accept);
             if (inspectMedia || MediaResourceSniffer.isMediaMimeHint(mediaHint))
-                observeMediaCandidate(source, requestUri, mediaHint, pageHost);
+                media().observeMediaCandidate(source, requestUri, mediaHint, pageHost);
         }
         return null;
     }
@@ -2836,7 +2835,7 @@ public class BrowserCore extends Activity implements Runnable {
         return active;
     }
 
-    private static String requestHeader(Map<String, String> headers, String wanted) {
+    static String requestHeader(Map<String, String> headers, String wanted) {
         if (headers == null || headers.size() == 0) return "";
         String exact = headers.get(wanted);
         if (exact != null) return exact;
@@ -2844,17 +2843,6 @@ public class BrowserCore extends Activity implements Runnable {
             if (wanted.equalsIgnoreCase(entry.getKey())) return entry.getValue() == null ? "" : entry.getValue();
         }
         return "";
-    }
-
-    private static String mediaRequestHint(Map<String, String> headers, String accept) {
-        String destination = requestHeader(headers, "Sec-Fetch-Dest");
-        if ("video".equalsIgnoreCase(destination)) return "video/*";
-        if ("audio".equalsIgnoreCase(destination)) return "audio/*";
-        String range = requestHeader(headers, "Range");
-        if (range.regionMatches(true, 0, "bytes=", 0, 6) &&
-                (accept == null || accept.length() == 0 || "*/*".equals(accept.trim())))
-            return "application/x-median-range";
-        return accept == null ? "" : accept;
     }
 
     private static boolean shouldReadAcceptHeader(Uri uri, boolean mainFrame) {
@@ -2886,84 +2874,6 @@ public class BrowserCore extends Activity implements Runnable {
     private static boolean endsWithIgnoreCase(String value, String suffix) {
         int start = value.length() - suffix.length();
         return start >= 0 && value.regionMatches(true, start, suffix, 0, suffix.length());
-    }
-
-    private void observeMediaIfLikely(WebView source, Uri uri, String accept, String pageHost) {
-        if (source != webView || uri == null) return;
-        if (!MediaResourceSniffer.isLikelyMediaRequest(uri.getEncodedPath(), uri.getEncodedQuery(), accept)) return;
-        observeMediaCandidate(source, uri, accept, pageHost);
-    }
-
-    /** Records a candidate after its URL has already passed the cheap path/query filter. */
-    private void observeMediaCandidate(WebView source, Uri uri, String accept, String pageHost) {
-        if (source != webView || uri == null) return;
-        mediaSniffer.observe(uri.toString(), accept, pageHost, "request", 0, 0, 0d);
-    }
-
-    private boolean isCurrentLiveMediaDocument(WebView target, String documentUrl, long sequence) {
-        if (!isCurrentPageCallback(target, sequence) || !isNetworkPage(documentUrl)) return false;
-        String current = target.getUrl();
-        String started = startedPageUrls.get(target);
-        return isNetworkPage(current) && documentUrl.equals(navigationDocumentUrl(current)) &&
-                started != null && documentUrl.equals(navigationDocumentUrl(started));
-    }
-
-    /** Small load-state query; no resource/DOM scans or persistent observers before load. */
-    private static String liveMediaLoadGateScript(String documentUrl, long sequence, boolean install) {
-        String key = JSONObject.quote(sequence + ":" + documentUrl);
-        return "(function(){try{var k=" + key + ",u=" + JSONObject.quote(documentUrl) + ";" +
-                "function current(){return String(location.href).split('#')[0]===u;}" +
-                "function loaded(){if(document.readyState!=='complete')return false;var p=window.performance,n,e;" +
-                "if(!p)return false;try{if(typeof p.getEntriesByType==='function')n=p.getEntriesByType('navigation');}catch(_){}" +
-                // A modern entry with loadEventEnd=0 is still loading; never replace it with
-                // the legacy value. Old providers without navigation entries use Timing 1.
-                "if(n&&n.length)e=n[0].loadEventEnd;else e=p.timing&&p.timing.loadEventEnd;" +
-                "return typeof e==='number'&&isFinite(e)&&e>0;}" +
-                "if(!current()||!loaded())return 0;var g=window.__medianMediaLoadGate;" +
-                "if(!g||g.k!==k||g.d!==document){" + (install ? "return 0;" :
-                "g={k:k,d:document,ready:false};window.__medianMediaLoadGate=g;" +
-                // Deferred JS only signals readiness. Native code rechecks the active view,
-                // navigation and Activity before submitting the synchronous install payload.
-                "var mark=function(){if(window.__medianMediaLoadGate===g&&g.d===document&&current()&&loaded())g.ready=true;};" +
-                "if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(mark,{timeout:1000});" +
-                "else if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(function(){window.requestAnimationFrame(mark);});" +
-                "return 0;") + "}if(!g.ready)return 0;" +
-                (install ? MediaProbeScript.install() : "") + "return 1;}catch(e){return 0;}})();";
-    }
-
-    private void installLiveMediaCapture(WebView target, String documentUrl, long sequence) {
-        if (!isCurrentLiveMediaDocument(target, documentUrl, sequence)) return;
-        try { target.evaluateJavascript(liveMediaLoadGateScript(documentUrl, sequence, true), null); }
-        catch (RuntimeException ignored) {}
-    }
-
-    /** Waits for real load completion and idle/double-rAF, with a finite polling budget. */
-    private void scheduleLiveMediaCapture(final WebView target, final String documentUrl,
-                                          final long expectedSequence) {
-        final String expectedDocument = navigationDocumentUrl(documentUrl);
-        if (!isCurrentLiveMediaDocument(target, expectedDocument, expectedSequence) ||
-                liveMediaCaptureSequence == expectedSequence) return;
-        liveMediaCaptureSequence = expectedSequence;
-        uiHandler.postDelayed(new Runnable() {
-            private int checks;
-            @Override public void run() {
-                if (!isCurrentLiveMediaDocument(target, expectedDocument, expectedSequence)) return;
-                checks++;
-                final Runnable retry = this;
-                try {
-                    target.evaluateJavascript(liveMediaLoadGateScript(expectedDocument, expectedSequence, false),
-                            new ValueCallback<String>() {
-                        @Override public void onReceiveValue(String value) {
-                            if (!isCurrentLiveMediaDocument(target, expectedDocument, expectedSequence)) return;
-                            if ("1".equals(value)) installLiveMediaCapture(target, expectedDocument, expectedSequence);
-                            else if ("0".equals(value) && checks < 24) {
-                                uiHandler.postDelayed(retry, checks < 4 ? 500L : 2000L);
-                            }
-                        }
-                    });
-                } catch (RuntimeException ignored) {}
-            }
-        }, 250L);
     }
 
     /** Copies WebView-owned icon pixels before handing the bounded write to the worker queue. */
@@ -3741,6 +3651,13 @@ public class BrowserCore extends Activity implements Runnable {
     SheetContentController sheetContent() {
         if (sheetContentController == null) sheetContentController = new SheetContentController(this);
         return sheetContentController;
+    }
+
+    private MediaSnifferController mediaController;
+
+    MediaSnifferController media() {
+        if (mediaController == null) mediaController = new MediaSnifferController(this);
+        return mediaController;
     }
 
     private DownloadController downloadController;
@@ -5244,7 +5161,7 @@ public class BrowserCore extends Activity implements Runnable {
                 else if (which == 9) copyCleanPageUrl();
                 else if (which == 10) translatePage();
                 else if (which == 11) printPage();
-                else if (which == 12) probeAndShowMediaCenter();
+                else if (which == 12) media().probeAndShowMediaCenter();
                 else if (which == 13) script().showPageScriptCommands();
                 else if (which == 14) openCurrentPageInSystemBrowser();
                 else {
@@ -5759,202 +5676,6 @@ public class BrowserCore extends Activity implements Runnable {
             if (manager != null) manager.print(safeTitle(webView.getTitle(), webView.getUrl()),
                     webView.createPrintDocumentAdapter("Median page"), new android.print.PrintAttributes.Builder().build());
         } catch (Exception e) { toast("系统打印服务不可用"); }
-    }
-
-    private void probeAndShowMediaCenter() {
-        if (webView == null || !isNetworkPage(webView.getUrl())) { showMediaCenter(); return; }
-        final WebView source = webView;
-        final long sequence = navigationSequence;
-        final String sourceHost = currentHost();
-        String probe = MediaProbeScript.build();
-        try {
-            source.evaluateJavascript(probe, new ValueCallback<String>() {
-                @Override public void onReceiveValue(String value) {
-                    if (!isCurrentPageCallback(source, sequence)) return;
-                    try {
-                        Object decoded = new JSONTokener(value == null ? "[]" : value).nextValue();
-                        String json = decoded instanceof String ? (String) decoded : String.valueOf(decoded);
-                        JSONArray array = new JSONArray(json);
-                        for (int i = 0; i < array.length(); i++) {
-                            JSONObject object = array.optJSONObject(i);
-                            if (object == null) continue;
-                            int opaque = object.optInt("opaque", 0);
-                            if (opaque > 0) {
-                                mediaSniffer.noteOpaqueCount(opaque);
-                                continue;
-                            }
-                            mediaSniffer.observe(object.optString("url", ""), object.optString("mime", ""),
-                                    sourceHost, object.optString("source", "probe"),
-                                    object.optInt("width", 0), object.optInt("height", 0),
-                                    object.optDouble("duration", 0d));
-                        }
-                    } catch (Exception ignored) {}
-                    showMediaCenter();
-                }
-            });
-        } catch (RuntimeException e) { showMediaCenter(); }
-    }
-
-    private void showMediaCenter() {
-        final List<MediaResourceSniffer.Resource> resources = mediaSniffer.getAll();
-        final int opaqueMedia = mediaSniffer.opaqueCount();
-        String[] items = new String[resources.size() + 2];
-        int[] icons = new int[items.length];
-        items[0] = "立即进入画中画";
-        items[1] = "离开应用自动画中画：" + (autoPictureInPicture ? "已开启" : "已关闭");
-        icons[0] = BrowserIconView.SPEED;
-        icons[1] = BrowserIconView.SPEED;
-        for (int i = 0; i < resources.size(); i++) {
-            MediaResourceSniffer.Resource item = resources.get(i);
-            String host = hostOf(item.url);
-            String detail = item.width > 0 && item.height > 0 ? " · " + item.width + "×" + item.height : "";
-            if (item.duration > 0) detail += " · " + Math.max(1, Math.round(item.duration)) + " 秒";
-            items[i + 2] = item.kind + detail + " · " + (host.length() == 0 ? item.url : host);
-            icons[i + 2] = BrowserIconView.STORAGE;
-        }
-        String subtitle = resources.size() == 0 ?
-                (opaqueMedia > 0 ? "页面正在使用 blob/MediaSource；已继续追踪其清单、分片和网络源" :
-                        "暂未发现直链；DRM 与加密流不会被伪装成可下载文件") :
-                "已发现 " + resources.size() + " 个候选资源" +
-                        (opaqueMedia > 0 ? "，另有 " + opaqueMedia + " 个 blob/MediaSource" : "") +
-                        " · 已按清单、直链和分片排序";
-        showActionSheet("媒体中心", subtitle, items, icons, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) enterPagePictureInPicture();
-                else if (which == 1) {
-                    autoPictureInPicture = !autoPictureInPicture;
-                    prefs.edit().putBoolean("auto_picture_in_picture", autoPictureInPicture).apply();
-                    toast(autoPictureInPicture ? "离开应用时将尝试进入画中画" : "自动画中画已关闭");
-                } else {
-                    int index = which - 2;
-                    if (index >= 0 && index < resources.size()) showMediaResourceActions(resources.get(index));
-                }
-            }
-        });
-    }
-
-    private void showMediaResourceActions(final MediaResourceSniffer.Resource resource) {
-        showMediaResourceActions(resource, true);
-    }
-
-    private void showMediaResourceActions(final MediaResourceSniffer.Resource resource, boolean allowManifestInspection) {
-        String lowerUrl = resource.url.toLowerCase(Locale.US);
-        final boolean manifest = allowManifestInspection && ("HLS 流".equals(resource.kind) ||
-                "DASH 流".equals(resource.kind) || "Smooth 流".equals(resource.kind) ||
-                "媒体清单".equals(resource.kind) || resource.mime.contains("mpegurl") ||
-                resource.mime.contains("dash+xml") || resource.mime.contains("vnd.ms-sstr") ||
-                lowerUrl.contains(".m3u") || lowerUrl.contains(".mpd") ||
-                lowerUrl.contains(".ism/manifest") || lowerUrl.contains(".isml/manifest"));
-        String[] actions = manifest ? new String[] { "解析清单、轨道与加密信息", "使用外部播放器打开", "发送到外部下载器", "下载资源", "在新标签页打开", "复制媒体地址", "分享媒体地址" }
-                : new String[] { "使用外部播放器打开", "发送到外部下载器", "下载资源", "在新标签页打开", "复制媒体地址", "分享媒体地址" };
-        int[] icons = manifest ? new int[] { BrowserIconView.SPEED, BrowserIconView.SPEED, BrowserIconView.STORAGE, BrowserIconView.STORAGE, BrowserIconView.PLUS, BrowserIconView.PLUS, BrowserIconView.SHARE }
-                : new int[] { BrowserIconView.SPEED, BrowserIconView.STORAGE, BrowserIconView.STORAGE, BrowserIconView.PLUS, BrowserIconView.PLUS, BrowserIconView.SHARE };
-        showActionSheet(resource.kind, hostOf(resource.url) + " · " + resource.mime, actions, icons, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (manifest && which == 0) { inspectMediaManifest(resource); return; }
-                if (manifest) which--;
-                if (which == 0) openMediaExternally(resource);
-                else if (which == 1) downloads().sendToExternalDownloader(resource.url);
-                else if (which == 2) downloads().enqueueDownload(webView, resource.url,
-                        webView == null ? null : webView.getSettings().getUserAgentString(), null, resource.mime);
-                else if (which == 3) openUrlInNewTab(resource.url, true);
-                else if (which == 4) {
-                    android.content.ClipboardManager manager = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    if (manager != null) manager.setPrimaryClip(android.content.ClipData.newPlainText("媒体地址", resource.url));
-                    toast("媒体地址已复制");
-                } else {
-                    Intent share = new Intent(Intent.ACTION_SEND);
-                    share.setType("text/plain");
-                    share.putExtra(Intent.EXTRA_TEXT, resource.url);
-                    try { startActivity(Intent.createChooser(share, "分享媒体地址")); } catch (Exception e) { toast("没有可用的分享应用"); }
-                }
-            }
-        });
-    }
-
-    private void inspectMediaManifest(final MediaResourceSniffer.Resource resource) {
-        final WebView sourceView = webView;
-        final long sourceSequence = navigationSequence;
-        if (sourceView == null || resource == null) return;
-        final HashMap<String, String> headers = new HashMap<String, String>(downloadToolkit().downloadContextHeaders(sourceView, resource.url));
-        headers.put("User-Agent", sourceView.getSettings().getUserAgentString());
-        headers.put("Accept", "application/vnd.apple.mpegurl, application/x-mpegurl, application/dash+xml, application/vnd.ms-sstr+xml, application/xml, text/xml, text/plain, */*");
-        String cookie = CookieManager.getInstance().getCookie(resource.url);
-        if (cookie != null && cookie.length() > 0) headers.put("Cookie", cookie);
-        toast("正在解析媒体清单…");
-        if (!executeTask(scriptNetworkExecutor, new Runnable() {
-            @Override public void run() {
-                HttpURLConnection connection = null;
-                try {
-                    connection = NetworkSecurity.openPublicGetFollowingRedirects(
-                            NetworkSecurity.parseHttpUrl(resource.url), 5000, 7000, headers);
-                    int status = connection.getResponseCode();
-                    if (status < 200 || status >= 300) throw new IOException("HTTP " + status);
-                    if (connection.getContentLength() > 2097152) throw new IOException("清单超过 2 MB");
-                    byte[] data = NetworkSecurity.readBounded(connection.getInputStream(), 2097152, "清单超过 2 MB");
-                    final String base = connection.getURL().toString();
-                    String responseMime = connection.getContentType();
-                    if (responseMime == null || responseMime.length() == 0) responseMime = resource.mime;
-                    final MediaManifestParser.Playlist parsed = MediaManifestParser.parse(base, responseMime,
-                            new String(data, StandardCharsets.UTF_8));
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() {
-                            if (!activityDestroyed && isCurrentPageCallback(sourceView, sourceSequence))
-                                showManifestVariants(resource, parsed);
-                        }
-                    });
-                } catch (final Exception error) {
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() {
-                            if (!activityDestroyed && isCurrentPageCallback(sourceView, sourceSequence))
-                                toast("清单解析失败：" + safeMessage(error));
-                        }
-                    });
-                } finally {
-                    if (connection != null) connection.disconnect();
-                }
-            }
-        })) toast("媒体解析服务繁忙，请稍后重试");
-    }
-
-    private void showManifestVariants(MediaResourceSniffer.Resource source, final MediaManifestParser.Playlist playlist) {
-        String state = (playlist.live ? "直播" : "点播") + " · " + playlist.segments + " 个已列出分片" +
-                (playlist.encrypted ? " · 检测到加密" : " · 未发现清单加密标签");
-        if (playlist.variants.size() == 0) {
-            Dialogs.prompt(this, playlist.format + " 清单信息", state +
-                    (playlist.encrypted ? "\n\n加密流只交给兼容播放器处理，不会伪装成可直接合并的视频。" : ""));
-            return;
-        }
-        final ArrayList<MediaResourceSniffer.Resource> variants = new ArrayList<MediaResourceSniffer.Resource>();
-        String[] labels = new String[playlist.variants.size()];
-        int[] icons = new int[labels.length];
-        for (int i = 0; i < labels.length; i++) {
-            MediaManifestParser.Variant parsed = playlist.variants.get(i);
-            MediaResourceSniffer.Resource item = new MediaResourceSniffer.Resource();
-            item.url = parsed.url;
-            item.mime = "HLS".equals(playlist.format) ? "application/vnd.apple.mpegurl" :
-                    ("DASH".equals(playlist.format) ? "application/dash+xml" : "application/vnd.ms-sstr+xml");
-            item.kind = playlist.format + " 子流";
-            item.pageHost = source.pageHost;
-            labels[i] = parsed.label;
-            icons[i] = BrowserIconView.SPEED;
-            variants.add(item);
-            mediaSniffer.observe(item.url, item.mime, item.pageHost);
-        }
-        showActionSheet(playlist.format + " 清晰度与轨道", state, labels, icons, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which >= 0 && which < variants.size()) showMediaResourceActions(variants.get(which), false);
-            }
-        });
-    }
-
-    private void openMediaExternally(MediaResourceSniffer.Resource resource) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(Uri.parse(resource.url), resource.mime.length() == 0 ? "video/*" : resource.mime);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        } catch (Exception e) { toast("没有兼容此外部媒体的播放器"); }
     }
 
     protected void enterPagePictureInPicture() {

@@ -57,12 +57,12 @@ public final class JSONObject {
 }
 `);
 const methods = [
-  '    private boolean isCurrentLiveMediaDocument(',
-  '    private static String liveMediaLoadGateScript(',
-  '    private void installLiveMediaCapture(',
-  '    private void scheduleLiveMediaCapture(',
+  '    boolean isCurrentLiveMediaDocument(',
+  '    static String liveMediaLoadGateScript(',
+  '    void installLiveMediaCapture(',
+  '    void scheduleLiveMediaCapture(',
   '    private static String navigationDocumentUrl('
-].map(extract).join('\n');
+].map(sig => extract(sig).replace(/core\./g, '')).join('\n');
 const harness = save('MainMediaRegression.java', String.raw`package com.xinyv.median;
 import java.util.*; import org.json.JSONObject;
 public final class MainMediaRegression {
