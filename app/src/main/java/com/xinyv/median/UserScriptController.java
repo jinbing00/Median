@@ -342,7 +342,7 @@ final class UserScriptController {
                 boolean pageIsLocal = false;
                 try { pageIsLocal = NetworkSecurity.isObviouslyLocalHost(NetworkSecurity.normalizedHost(NetworkSecurity.parseHttpUrl(currentUrl))); }
                 catch (Exception ignored) {}
-                response = core.bridgeOk(allowed && core.enqueueDownloadAdvanced(url, source.getSettings().getUserAgentString(), null,
+                response = core.bridgeOk(allowed && core.downloads().enqueueDownloadAdvanced(url, source.getSettings().getUserAgentString(), null,
                         "application/octet-stream", args.optString("n", ""), headers, !pageIsLocal));
             } else if ("xhr".equals(action)) {
                 response = userScriptNetwork().request(source, token, scriptId, args, currentUrl,

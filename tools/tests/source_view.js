@@ -26,6 +26,7 @@ const javaDir = process.env.MEDIAN_SOURCE_JAVA_DIR ||
 const EXTRACTED = [
   'BackupController.java',
   'BrowserCore.java',
+  'DownloadController.java',
   'DownloadToolkit.java',
   'ExternalNavigationController.java',
   'HomeCustomizationController.java',

@@ -256,7 +256,7 @@ public final class MainActivity extends BrowserCore {
         if (nativeQrScanner != null && nativeQrScanner.handleGalleryResult(requestCode, resultCode, data)) return;
         if (requestCode == DOWNLOAD_DIRECTORY_REQUEST) {
             DownloadDirectory.handlePickerResult(this, resultCode, data, new Runnable() {
-                @Override public void run() { showDownloadSettings(); }
+                @Override public void run() { downloads().showDownloadSettings(); }
             });
         } else if (requestCode == QR_SCANNER_ACTIVITY_REQUEST) {
             if (resultCode != RESULT_OK || data == null) return;

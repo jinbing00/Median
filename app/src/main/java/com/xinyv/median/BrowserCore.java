@@ -2613,7 +2613,7 @@ public class BrowserCore extends Activity implements Runnable {
                     script().installScriptFromUrl(url);
                     return;
                 }
-                enqueueDownload(target, url, userAgent, contentDisposition, mimetype, contentLength);
+                downloads().enqueueDownload(target, url, userAgent, contentDisposition, mimetype, contentLength);
             }
         });
 
@@ -2662,8 +2662,8 @@ public class BrowserCore extends Activity implements Runnable {
                     try { startActivity(Intent.createChooser(share, "分享链接")); } catch (Exception e) { toast("没有可用的分享应用"); }
                 } else if (which == 4) {
                     String ua = source.getSettings().getUserAgentString();
-                    enqueueDownload(source, url, ua, null, image ? "image/*" : "application/octet-stream");
-                } else sendToExternalDownloader(url);
+                    downloads().enqueueDownload(source, url, ua, null, image ? "image/*" : "application/octet-stream");
+                } else downloads().sendToExternalDownloader(url);
             }
         });
         return true;
@@ -2684,114 +2684,6 @@ public class BrowserCore extends Activity implements Runnable {
             requestChromeUpdate();
             toast("已在后台标签页打开");
         }
-    }
-
-    private void enqueueDownload(WebView source, String url, String userAgent,
-                                 String contentDisposition, String mimetype) {
-        enqueueDownload(source, url, userAgent, contentDisposition, mimetype, 0L);
-    }
-
-    private void enqueueDownload(WebView source, String url, String userAgent,
-                                 String contentDisposition, String mimetype, long expectedTotalBytes) {
-        enqueueDownloadAdvanced(url, userAgent, contentDisposition, mimetype, "",
-                downloadContextHeaders(source, url), false, expectedTotalBytes);
-    }
-
-    protected boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
-                                            String mimetype, String preferredName, Map<String, String> extraHeaders) {
-        return enqueueDownloadAdvanced(url, userAgent, contentDisposition, mimetype, preferredName, extraHeaders, false);
-    }
-
-    protected boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
-                                            String mimetype, String preferredName, Map<String, String> extraHeaders,
-                                            boolean publicOnly) {
-        return enqueueDownloadAdvanced(url, userAgent, contentDisposition, mimetype, preferredName,
-                extraHeaders, publicOnly, 0L);
-    }
-
-    protected boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
-                                            String mimetype, String preferredName, Map<String, String> extraHeaders,
-                                            boolean publicOnly, long expectedTotalBytes) {
-        try {
-            url = NetworkSecurity.parseHttpUrl(url).toString();
-        } catch (Exception invalidUrl) {
-            toast("只允许下载有效的 HTTP(S) 资源");
-            return false;
-        }
-        Uri directory = DownloadDirectory.selectedTree(this);
-        if (directory != null && !DownloadDirectory.hasWriteGrant(this, directory)) {
-            toast("下载文件夹授权已失效，请在下载设置中重新选择文件夹");
-            return false;
-        }
-        DownloadStore.Item duplicate = services.downloads().findBlockingDuplicate(url, 15000L);
-        if (duplicate != null) {
-            if (DownloadStore.STATUS_FAILED.equals(duplicate.status))
-                toast("相同地址刚刚失败，请在下载中心重试");
-            else if (DownloadStore.STATUS_PAUSED.equals(duplicate.status))
-                toast("相同任务已暂停，请在下载中心继续");
-            else toast("相同资源已经在下载中");
-            return false;
-        }
-        String filename = uniqueDownloadName(DownloadFileTypes.resolveName(
-                url, contentDisposition, mimetype, "", preferredName));
-        String resolvedMime = DownloadFileTypes.resolveMime(filename, mimetype, "");
-        try {
-            long expected = Math.max(0L, expectedTotalBytes);
-            enqueueAdaptiveFallback(url, userAgent, filename, resolvedMime, extraHeaders, publicOnly, expected);
-            toast("开始下载：" + filename + (expected > 0L ? " · " + humanBytes(expected) : ""));
-            return true;
-        } catch (Exception failure) {
-            toast("下载启动失败：" + safeMessage(failure));
-        }
-        return false;
-    }
-
-    private void enqueueAdaptiveFallback(String url, String userAgent, String filename, String mime,
-                                         Map<String, String> extraHeaders, boolean publicOnly,
-                                         long expectedTotalBytes) throws Exception {
-        if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 409);
-        boolean wifiOnly = prefs.getBoolean("download_wifi_only", false);
-        boolean allowRoaming = prefs.getBoolean("download_allow_roaming", false);
-        boolean chargingOnly = prefs.getBoolean("download_charging_only", false);
-        String persistedHeaders = downloadHeadersJson(extraHeaders);
-        long id = services.downloads().addAdaptive(url, filename, mime,
-                userAgent == null ? "" : userAgent, persistedHeaders,
-                wifiOnly, allowRoaming, chargingOnly, publicOnly, expectedTotalBytes);
-        try {
-            Intent service = new Intent(this, AdaptiveDownloadService.class);
-            service.setAction(AdaptiveDownloadService.ACTION_DOWNLOAD);
-            service.putExtra(AdaptiveDownloadService.EXTRA_ID, id);
-            service.putExtra(AdaptiveDownloadService.EXTRA_URL, url);
-            service.putExtra(AdaptiveDownloadService.EXTRA_NAME, filename);
-            service.putExtra(AdaptiveDownloadService.EXTRA_MIME, mime);
-            service.putExtra(AdaptiveDownloadService.EXTRA_USER_AGENT, userAgent == null ? "" : userAgent);
-            String cookie = CookieManager.getInstance().getCookie(url);
-            service.putExtra(AdaptiveDownloadService.EXTRA_COOKIE, cookie == null ? "" : cookie);
-            service.putExtra(AdaptiveDownloadService.EXTRA_HEADERS, persistedHeaders);
-            service.putExtra(AdaptiveDownloadService.EXTRA_WIFI_ONLY, wifiOnly);
-            service.putExtra(AdaptiveDownloadService.EXTRA_ALLOW_ROAMING, allowRoaming);
-            service.putExtra(AdaptiveDownloadService.EXTRA_CHARGING_ONLY, chargingOnly);
-            service.putExtra(AdaptiveDownloadService.EXTRA_PUBLIC_ONLY, publicOnly);
-            service.putExtra(AdaptiveDownloadService.EXTRA_TOTAL_BYTES, expectedTotalBytes);
-            startForegroundService(service);
-        } catch (Exception error) {
-            services.downloads().remove(id);
-            throw error;
-        }
-    }
-
-    private Map<String, String> downloadContextHeaders(WebView source, String downloadUrl) {
-        return downloadToolkit().downloadContextHeaders(source, downloadUrl);
-    }
-
-    private String uniqueDownloadName(String requested) {
-        return downloadToolkit().uniqueDownloadName(requested);
-    }
-
-    private String downloadHeadersJson(Map<String, String> headers) {
-        return downloadToolkit().downloadHeadersJson(headers);
     }
 
 
@@ -3793,7 +3685,7 @@ public class BrowserCore extends Activity implements Runnable {
                 @Override public void newTab() { BrowserCore.this.newTab(); }
                 @Override public void showTabTools() { BrowserCore.this.showTabTools(); }
                 @Override public void showBrowserLibrary() { librarySheet().showBrowserLibrary(); }
-                @Override public void showDownloadCenter() { BrowserCore.this.showDownloadCenter(); }
+                @Override public void showDownloadCenter() { downloads().showDownloadCenter(); }
                 @Override public void toggleCurrentBookmark() { librarySheet().toggleCurrentBookmark(); }
                 @Override public void showProtectionPanel(Runnable backAction) {
                     protection().showProtectionPanel(backAction);
@@ -3808,7 +3700,7 @@ public class BrowserCore extends Activity implements Runnable {
                 @Override public void showHomeCustomization(Runnable backAction) {
                     homeCustomization().show(backAction);
                 }
-                @Override public void showDownloadSettings() { BrowserCore.this.showDownloadSettings(); }
+                @Override public void showDownloadSettings() { downloads().showDownloadSettings(); }
                 @Override public void showPerformancePanel(Runnable backAction) {
                     BrowserCore.this.showPerformancePanel(backAction);
                 }
@@ -3849,6 +3741,13 @@ public class BrowserCore extends Activity implements Runnable {
     SheetContentController sheetContent() {
         if (sheetContentController == null) sheetContentController = new SheetContentController(this);
         return sheetContentController;
+    }
+
+    private DownloadController downloadController;
+
+    DownloadController downloads() {
+        if (downloadController == null) downloadController = new DownloadController(this);
+        return downloadController;
     }
 
     private CredentialController credentialController;
@@ -4026,7 +3925,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     // Request-header, filename and status formatting live in DownloadToolkit;
     // the three pieces of host state it needs are exposed through a thin Host.
-    private DownloadToolkit downloadToolkit() {
+    DownloadToolkit downloadToolkit() {
         if (downloadToolkit == null) {
             downloadToolkit = new DownloadToolkit(new DownloadToolkit.Host() {
                 @Override public DownloadStore downloads() { return services.downloads(); }
@@ -5831,7 +5730,7 @@ public class BrowserCore extends Activity implements Runnable {
         dialog.show();
     }
 
-    private void copyText(String label, String text, String confirmation) {
+    void copyText(String label, String text, String confirmation) {
         android.content.ClipboardManager manager = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (manager == null) { toast("剪贴板不可用"); return; }
         manager.setPrimaryClip(android.content.ClipData.newPlainText(label == null ? "Median" : label, text == null ? "" : text));
@@ -5860,208 +5759,6 @@ public class BrowserCore extends Activity implements Runnable {
             if (manager != null) manager.print(safeTitle(webView.getTitle(), webView.getUrl()),
                     webView.createPrintDocumentAdapter("Median page"), new android.print.PrintAttributes.Builder().build());
         } catch (Exception e) { toast("系统打印服务不可用"); }
-    }
-
-    private void showDownloadCenter() {
-        try { startActivity(new Intent(this, DownloadCenterActivity.class)); }
-        catch (RuntimeException error) { toast("无法打开下载中心：" + safeMessage(error)); }
-    }
-
-    private String downloadPolicySummary() {
-        return downloadToolkit().downloadPolicySummary();
-    }
-
-    protected void showDownloadSettings() {
-        String[] items = new String[] { "修改下载文件夹\n当前：" + DownloadDirectory.label(this),
-                "下载策略\n" + downloadPolicySummary(), "下载中心" };
-        final Runnable returnHere = new Runnable() { @Override public void run() { showDownloadSettings(); } };
-        showActionSheet("下载设置", "内置下载器与文件保存", items,
-                new int[] { BrowserIconView.STORAGE, BrowserIconView.SETTINGS, BrowserIconView.STORAGE },
-                null, null, this, new SheetHandler() {
-                    @Override public void onItem(int which) {
-                        if (which == 0) DownloadDirectory.showPickerDialog(BrowserCore.this, DOWNLOAD_DIRECTORY_REQUEST, returnHere);
-                        else if (which == 1) showDownloadPolicy(returnHere);
-                        else showDownloadCenter();
-                    }
-                });
-    }
-
-    private void showDownloadPolicy(final Runnable returnAction) {
-        final String[] labels = new String[] { "仅在非计费网络下载", "允许数据漫游下载", "仅在充电时下载" };
-        final boolean[] checked = new boolean[] {
-                prefs.getBoolean("download_wifi_only", false),
-                prefs.getBoolean("download_allow_roaming", false),
-                prefs.getBoolean("download_charging_only", false)
-        };
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("下载策略")
-                .setMultiChoiceItems(labels, checked, new DialogInterface.OnMultiChoiceClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which, boolean isChecked) { checked[which] = isChecked; }
-                })
-                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        prefs.edit().putBoolean("download_wifi_only", checked[0])
-                                .putBoolean("download_allow_roaming", checked[1])
-                                .putBoolean("download_charging_only", checked[2]).apply();
-                        toast("下载策略已更新");
-                        continueSettingsPanel(returnAction);
-                    }
-                }).setNegativeButton("取消", new DialogReturn(BrowserCore.this, returnAction))
-                .setOnCancelListener(new DialogReturn(BrowserCore.this, returnAction)).create();
-        secureDialog(dialog);
-        dialog.show();
-    }
-
-    private String downloadStatusSummary(long id) {
-        return downloadToolkit().downloadStatusSummary(id);
-    }
-
-    private String adaptiveDownloadStatus(DownloadStore.Item item) {
-        return downloadToolkit().adaptiveDownloadStatus(item);
-    }
-
-    private Map<Long, String> downloadStatusSummaries(List<DownloadStore.Item> downloads, int limit) {
-        return downloadToolkit().downloadStatusSummaries(downloads, limit);
-    }
-
-    private String downloadStatusFromCursor(Cursor cursor) {
-        return downloadToolkit().downloadStatusFromCursor(cursor);
-    }
-
-    private void showDownloadActions(final DownloadStore.Item original) {
-        final DownloadStore.Item latest = services.downloads().get(original.id);
-        final DownloadStore.Item item = latest == null ? original : latest;
-        String cancelLabel = item.isAdaptive() ? "取消下载任务" : "移除旧版系统任务";
-        String[] actions = new String[] { "打开文件", "分享文件", "重新下载", "复制下载地址", "计算 SHA-256", "查看详细信息", cancelLabel, "仅忘记 Median 记录" };
-        int[] icons = new int[] { BrowserIconView.PLUS, BrowserIconView.SHARE, BrowserIconView.RELOAD, BrowserIconView.PLUS,
-                BrowserIconView.SHIELD, BrowserIconView.STORAGE, BrowserIconView.CLOSE, BrowserIconView.CLOSE };
-        showActionSheet(item.filename, downloadStatusSummary(item.id), actions, icons, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) openDownloadedFile(item, false);
-                else if (which == 1) openDownloadedFile(item, true);
-                else if (which == 2) enqueueDownloadAdvanced(item.url,
-                        webView == null ? null : webView.getSettings().getUserAgentString(), null,
-                        item.mime, item.filename, downloadContextHeaders(webView, item.url));
-                else if (which == 3) copyText("下载地址", item.url, "下载地址已复制");
-                else if (which == 4) calculateDownloadSha256(item);
-                else if (which == 5) showDownloadDetails(item);
-                else if (which == 6) {
-                    if (item.isAdaptive()) {
-                        Intent cancel = new Intent(BrowserCore.this, AdaptiveDownloadService.class);
-                        cancel.setAction(AdaptiveDownloadService.ACTION_CANCEL);
-                        cancel.putExtra(AdaptiveDownloadService.EXTRA_ID, item.id);
-                        try { startService(cancel); } catch (RuntimeException ignored) {}
-                        toast("已请求取消下载");
-                    } else {
-                        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                        if (manager != null) manager.remove(item.id);
-                        services.downloads().remove(item.id);
-                        toast("下载任务与系统记录已移除");
-                    }
-                } else {
-                    services.downloads().remove(item.id);
-                    toast("Median 下载记录已移除");
-                }
-            }
-        });
-    }
-
-    private void showDownloadDetails(DownloadStore.Item source) {
-        final DownloadStore.Item refreshed = services.downloads().get(source.id);
-        final DownloadStore.Item item = refreshed == null ? source : refreshed;
-        String time = item.createdAt <= 0 ? "未知" : new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new java.util.Date(item.createdAt));
-        String engine = item.isAdaptive() ? "Median 内部下载" : "旧版系统下载记录";
-        String progress = item.isAdaptive() ? (item.totalBytes > 0L ?
-                "\n进度：" + humanBytes(item.downloadedBytes) + " / " + humanBytes(item.totalBytes) :
-                "\n进度：" + humanBytes(item.downloadedBytes) + " / 总大小未知") : "";
-        String message = "状态：" + downloadStatusSummary(item.id) +
-                "\n引擎：" + engine + progress +
-                "\n文件：" + item.filename +
-                "\n类型：" + (item.mime.length() == 0 ? "未知" : item.mime) +
-                "\n创建时间：" + time +
-                "\n任务 ID：" + item.id +
-                "\n地址：" + item.url;
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("下载详细信息").setMessage(message)
-                .setPositiveButton("复制地址", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) { copyText("下载地址", item.url, "下载地址已复制"); }
-                }).setNegativeButton("关闭", null).create();
-        secureDialog(dialog);
-        dialog.show();
-    }
-
-    private void calculateDownloadSha256(final DownloadStore.Item source) {
-        final DownloadStore.Item refreshed = services.downloads().get(source.id);
-        final DownloadStore.Item item = refreshed == null ? source : refreshed;
-        final Uri uri = downloadedUri(item);
-        if (uri == null) { toast("文件尚未下载完成"); return; }
-        if (scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown()) return;
-        toast("正在计算 SHA-256…");
-        executeTask(scriptNetworkExecutor, new Runnable() {
-            @Override public void run() {
-                InputStream input = null;
-                try {
-                    MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                    input = getContentResolver().openInputStream(uri);
-                    if (input == null) throw new IllegalStateException("无法读取文件");
-                    byte[] buffer = new byte[65536];
-                    int read;
-                    while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
-                    byte[] bytes = digest.digest();
-                    final String hex = HexCodec.encode(bytes, bytes.length, false, false);
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() {
-                            if (activityDestroyed) return;
-                            copyText("SHA-256", hex, "SHA-256 已计算并复制");
-                            AlertDialog dialog = Dialogs.promptDialog(BrowserCore.this, "SHA-256", item.filename + "\n\n" + hex, "确定");
-                            secureDialog(dialog); dialog.show();
-                        }
-                    });
-                } catch (final Exception e) {
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() {
-                            if (!activityDestroyed) toast("校验失败：" + safeMessage(e));
-                        }
-                    });
-                } finally { NetworkSecurity.closeQuietly(input); }
-            }
-        });
-    }
-
-    private Uri downloadedUri(DownloadStore.Item item) {
-        return downloadToolkit().downloadedUri(item);
-    }
-
-    private String downloadReason(int reason) {
-        return downloadToolkit().downloadReason(reason);
-    }
-
-    private void openDownloadedFile(DownloadStore.Item source, boolean share) {
-        DownloadStore.Item refreshed = services.downloads().get(source.id);
-        DownloadStore.Item item = refreshed == null ? source : refreshed;
-        try {
-            Uri uri = downloadedUri(item);
-            if (uri == null) { toast("文件尚未下载完成或已被移除"); return; }
-            String mime = DownloadFileTypes.mimeForOpen(getContentResolver(), uri, item.filename, item.mime);
-            if (!share && DownloadFileTypes.isApk(item.filename, mime) && Build.VERSION.SDK_INT >= 26 &&
-                    !getPackageManager().canRequestPackageInstalls()) {
-                toast("请允许 Median 安装下载的 APK，授权后再次点“打开”");
-                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + getPackageName())));
-                return;
-            }
-            Intent intent;
-            if (share) {
-                intent = new Intent(Intent.ACTION_SEND);
-                intent.setType(mime);
-                intent.putExtra(Intent.EXTRA_STREAM, uri);
-            } else {
-                intent = new Intent(Intent.ACTION_VIEW);
-                intent.setDataAndType(uri, mime);
-            }
-            intent.setClipData(ClipData.newRawUri(item.filename, uri));
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            toast(share ? "正在打开分享面板" : "正在打开：" + item.filename);
-            startActivity(share ? Intent.createChooser(intent, "分享下载文件") : intent);
-        } catch (Exception e) { toast("打开失败：没有可用应用，或文件已被移动"); }
     }
 
     private void probeAndShowMediaCenter() {
@@ -6157,8 +5854,8 @@ public class BrowserCore extends Activity implements Runnable {
                 if (manifest && which == 0) { inspectMediaManifest(resource); return; }
                 if (manifest) which--;
                 if (which == 0) openMediaExternally(resource);
-                else if (which == 1) sendToExternalDownloader(resource.url);
-                else if (which == 2) enqueueDownload(webView, resource.url,
+                else if (which == 1) downloads().sendToExternalDownloader(resource.url);
+                else if (which == 2) downloads().enqueueDownload(webView, resource.url,
                         webView == null ? null : webView.getSettings().getUserAgentString(), null, resource.mime);
                 else if (which == 3) openUrlInNewTab(resource.url, true);
                 else if (which == 4) {
@@ -6179,7 +5876,7 @@ public class BrowserCore extends Activity implements Runnable {
         final WebView sourceView = webView;
         final long sourceSequence = navigationSequence;
         if (sourceView == null || resource == null) return;
-        final HashMap<String, String> headers = new HashMap<String, String>(downloadContextHeaders(sourceView, resource.url));
+        final HashMap<String, String> headers = new HashMap<String, String>(downloadToolkit().downloadContextHeaders(sourceView, resource.url));
         headers.put("User-Agent", sourceView.getSettings().getUserAgentString());
         headers.put("Accept", "application/vnd.apple.mpegurl, application/x-mpegurl, application/dash+xml, application/vnd.ms-sstr+xml, application/xml, text/xml, text/plain, */*");
         String cookie = CookieManager.getInstance().getCookie(resource.url);
@@ -6258,28 +5955,6 @@ public class BrowserCore extends Activity implements Runnable {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Exception e) { toast("没有兼容此外部媒体的播放器"); }
-    }
-
-    /**
-     * Gives URL-only download clients (1DM, ADM, etc.) a safe hand-off. Cookies,
-     * Authorization headers and the WebView profile are intentionally not shared.
-     */
-    private void sendToExternalDownloader(String url) {
-        try {
-            final ArrayList<Intent> candidates = ExternalDownloadIntents.candidates(this, url);
-            if (candidates.isEmpty()) { toast("没有可接收下载链接的外部应用"); return; }
-            Dialogs.list(this, "选择外部下载器", ExternalDownloadIntents.labels(this, candidates), new DialogInterface.OnClickListener() {
-                        @Override public void onClick(DialogInterface dialog, int which) {
-                            try { startActivity(candidates.get(which)); }
-                            catch (ActivityNotFoundException error) { toast("此外部应用已不可用，请重新选择下载器"); }
-                            catch (RuntimeException error) { toast("无法发送下载链接：" + safeMessage(error)); }
-                        }
-                    });
-        } catch (ActivityNotFoundException e) {
-            toast("没有可用的外部下载器");
-        } catch (Exception e) {
-            toast("无法发送下载链接：" + safeMessage(e));
-        }
     }
 
     protected void enterPagePictureInPicture() {
