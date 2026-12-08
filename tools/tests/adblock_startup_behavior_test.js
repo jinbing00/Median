@@ -14,8 +14,15 @@ const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const executable = name => jdk ? path.join(jdk, 'bin', name + (process.platform === 'win32' ? '.exe' : '')) : name;
 const src = path.join(repo, 'app/src/main/java/com/xinyv/median');
 const activity = require('./source_view').viewText();
+
+// A method moved into a superclass may be protected rather than private.
+function findSig(haystack, signature) {
+  const i = haystack.indexOf(signature);
+  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
+}
+
 function extract(signature) {
-  const start = activity.indexOf(signature);
+  const start = findSig(activity, signature);
   if (start < 0) throw new Error('Missing production method: ' + signature);
   const brace = activity.indexOf('{', start);
   let depth = 0;
@@ -37,7 +44,7 @@ const methods = [
   '    private boolean executeTask(ExecutorService executor, Runnable task)'
 ].map(extract).join('\n');
 const deferred = extract('    private final Runnable deferredStartup = new Runnable()') + ';';
-const stateStart = activity.indexOf('    private final StartupReadiness startupReadiness =');
+const stateStart = findSig(activity, '    private final StartupReadiness startupReadiness =');
 const stateEnd = activity.indexOf(';', stateStart);
 const readiness = activity.slice(stateStart, stateEnd + 1);
 const onCreate = extract('    protected void onCreate(Bundle state)');

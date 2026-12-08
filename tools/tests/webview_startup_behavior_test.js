@@ -1,5 +1,12 @@
 'use strict';
 
+// A method moved into a superclass may be protected rather than private.
+function findSig(haystack, signature) {
+  const i = haystack.indexOf(signature);
+  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
+}
+
+
 // Compile the MainActivity provider-start methods verbatim and drive their lifecycle callbacks.
 // The harness intentionally leaves the real WebView provider facade to its own protocol test.
 const fs = require('fs');
@@ -15,7 +22,7 @@ const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const executable = name => jdk ? path.join(jdk, 'bin', name + (process.platform === 'win32' ? '.exe' : '')) : name;
 const activity = require('./source_view').viewText();
 const extract = signature => {
-  const begin = activity.indexOf(signature);
+  const begin = findSig(activity, signature);
   if (begin < 0) throw new Error('Production method was not found: ' + signature);
   const brace = activity.indexOf('{', begin);
   let depth = 0;
@@ -44,7 +51,7 @@ if (onDestroy.includes('webViewStartupExecutor') || onDestroy.includes('finishWe
   throw new Error('Activity destruction must leave process-wide provider work for terminal callback cleanup');
 const fields = ['webViewStartupExecutor', 'webViewStartupDiagnostic', 'activityDestroyed', 'startupStatus'];
 const declarations = fields.map(name => {
-  const line = activity.split(/\r?\n/).find(line => new RegExp('^    private (?:final |volatile )?[^;=]+\\b' + name + '(?: =|;)').test(line));
+  const line = activity.split(/\r?\n/).find(line => new RegExp('^    (?:private|protected) (?:final |volatile )?[^;=]+\\b' + name + '(?: =|;)').test(line));
   if (!line) throw new Error('Production field was not found: ' + name);
   return line;
 }).join('\n');

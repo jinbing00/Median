@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 command -v node >/dev/null 2>&1 || { echo 'node is required for userscript syntax checks' >&2; exit 1; }
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP" 2>/dev/null || true' EXIT
 mkdir -p "$TMP/src/android/content" "$TMP/src/android/os" "$TMP/src/android/util" "$TMP/src/org/json" "$TMP/src/com/xinyv/median" "$TMP/classes"
 cat > "$TMP/src/com/xinyv/median/BuildConfig.java" <<'JAVA'
 package com.xinyv.median;

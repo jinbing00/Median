@@ -13,13 +13,19 @@ const out = path.resolve(option('--out', fs.mkdtempSync(path.join(os.tmpdir(), '
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const executable = name => jdk ? path.join(jdk, 'bin', name + (process.platform === 'win32' ? '.exe' : '')) : name;
 const activity = require('./source_view').viewText();
-const begin = activity.indexOf('    private void installPreparedDocumentStartUserScripts(WebView target) {');
-const end = activity.indexOf('    private void refreshUserScriptRegistrations(', begin);
+// Access modifiers may be private or protected depending on whether the method
+// was moved into a superclass that the thin Activity shell extends.
+const findMethod = signature => {
+  const plain = activity.indexOf(signature);
+  return plain >= 0 ? plain : activity.indexOf(signature.replace('    private ', '    protected '));
+};
+const begin = findMethod('    private void installPreparedDocumentStartUserScripts(WebView target) {');
+const end = findMethod('    private void refreshUserScriptRegistrations(');
 if (begin < 0 || end < begin) throw new Error('Production startup registration methods were not found');
 const fields = ['startupScriptToken', 'startupScriptPayloads', 'startupScriptPayloadsApplied',
   'startupDataReady', 'startupReady', 'webView', 'scriptStore'];
 const declarations = fields.map(name => {
-  const line = activity.split(/\r?\n/).find(line => new RegExp('^    private (?:final )?[^;=]+\\b' + name + '(?: =|;)').test(line));
+  const line = activity.split(/\r?\n/).find(line => new RegExp('^    (?:private|protected) (?:final )?[^;=]+\\b' + name + '(?: =|;)').test(line));
   if (!line) throw new Error('Production field was not found: ' + name);
   return line;
 }).join('\n');

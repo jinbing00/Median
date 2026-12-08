@@ -7,7 +7,7 @@ cd "$ROOT"
 # methods. Tests and assertions read this single view so a method move into a controller
 # does not change what is verified. MainActivity stays the byte-identical prefix.
 TMP="$(mktemp -d)"
-trap 'find "$TMP" -depth -delete' EXIT
+trap 'find "$TMP" -depth -delete 2>/dev/null || true' EXIT
 VIEW="$TMP/source_view.java"
 node tools/tests/source_view.js "$VIEW"
 export MEDIAN_SOURCE_VIEW="$VIEW"
@@ -124,55 +124,62 @@ if [ -e app/src/main/java/com/xinyv/median/PageDarkening.java ] ||
   exit 1
 fi
 python3 - <<'PY'
+def sidx(h, needle, *args):
+    i = h.find(needle, *args)
+    if i < 0:
+        i = h.find(needle.replace('private ', 'protected '), *args)
+    if i < 0:
+        raise ValueError('substring not found: ' + needle)
+    return i
 from pathlib import Path
 import os
 text = Path(os.environ['MEDIAN_SOURCE_VIEW']).read_text(encoding='utf-8')
-on_create = text.index('protected void onCreate(Bundle state)')
-on_create_end = text.index('private void initializeInitialWebView()', on_create)
+on_create = sidx(text, 'protected void onCreate(Bundle state)')
+on_create_end = sidx(text, 'private void initializeInitialWebView()', on_create)
 startup = text[on_create:on_create_end]
 assert startup.index('setTheme(') < startup.index('super.onCreate(state)'), 'Dark theme must be selected before Activity creation'
 assert startup.index('beginStartupLoad(state, getIntent())') < startup.index('buildUi()'), 'Disk decoding must overlap UI and WebView construction'
 assert startup.index('postAfterUiTransition(new Runnable()') < startup.index('initializeInitialWebView();'), 'WebView creation must follow the native first-frame post'
 assert startup.index('beginWebViewStartup();') < startup.index('buildUi()'), 'Provider preparation must overlap native UI construction'
 assert 'WebViewStartupCompat.startUpWebView(webViewStartupExecutor' in startup, 'Provider startup must use its dedicated executor'
-initial_start = text.index('private void initializeInitialWebView()')
-initial_end = text.index('private void beginStartupLoad(', initial_start)
+initial_start = sidx(text, 'private void initializeInitialWebView()')
+initial_end = sidx(text, 'private void beginStartupLoad(', initial_start)
 initial = text[initial_start:initial_end]
 assert 'showHome()' not in initial and '.loadUrl(' not in initial and 'loadDataWithBaseURL' not in initial, 'Initial WebView construction must not race a placeholder navigation'
-complete_start = text.index('private void completeStartup(')
-complete_end = text.index('private void scheduleDeferredStartupWork()', complete_start)
+complete_start = sidx(text, 'private void completeStartup(')
+complete_end = sidx(text, 'private void scheduleDeferredStartupWork()', complete_start)
 complete = text[complete_start:complete_end]
 assert complete.count('loadInput(') == 1 and 'webView.loadUrl(' not in complete, 'Startup completion must issue at most one direct navigation'
-gate_start = text.index('private void maybeCompleteStartup()')
-gate_end = text.index('private void completeStartup(', gate_start)
+gate_start = sidx(text, 'private void maybeCompleteStartup()')
+gate_end = sidx(text, 'private void completeStartup(', gate_start)
 gate = text[gate_start:gate_end]
 assert 'startupReadiness.claimPost()' in gate and 'postAfterUiTransition' in gate and 'startupReadiness.begin()' in gate, 'Cold start must wait for resumed first-frame dispatch'
-transition_start = text.index('private void postAfterUiTransition(')
-transition_end = text.index('private void showSearchEngineDialog()', transition_start)
+transition_start = sidx(text, 'private void postAfterUiTransition(')
+transition_end = sidx(text, 'private void showSearchEngineDialog()', transition_start)
 transition = text[transition_start:transition_end]
 assert 'addOnAttachStateChangeListener' in transition and 'postOnAnimation' in transition, 'Cold start must cross view attachment and a real frame'
-prepare_start = text.index('private void prepareNetworkDestination(')
-prepare_end = text.index('private void loadNetworkUrl(', prepare_start)
+prepare_start = sidx(text, 'private void prepareNetworkDestination(')
+prepare_end = sidx(text, 'private void loadNetworkUrl(', prepare_start)
 prepare = text[prepare_start:prepare_end]
 assert prepare.index('applyPageAccessPolicy') < prepare.index('applySiteSettings'), 'Destination network access must be restored before site policy'
-legacy_start = text.index('public boolean shouldOverrideUrlLoading(WebView view, String url)')
-modern_start = text.index('public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request)', legacy_start)
-intercept_start = text.index('public WebResourceResponse shouldInterceptRequest', modern_start)
+legacy_start = sidx(text, 'public boolean shouldOverrideUrlLoading(WebView view, String url)')
+modern_start = sidx(text, 'public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request)', legacy_start)
+intercept_start = sidx(text, 'public WebResourceResponse shouldInterceptRequest', modern_start)
 for callback in (text[legacy_start:modern_start], text[modern_start:intercept_start]):
     assert callback.index('shouldBlockPageNavigation(') < callback.index('if (view != webView)') < callback.index('prepareNetworkDestination('), 'Navigation rules must use the source host and also protect background tabs'
     assert callback.index('rememberMainFrameNavigation(') < callback.index('prepareNetworkDestination('), 'The accepted main-frame request must retain its source before destination settings change'
 modern = text[modern_start:intercept_start]
 assert modern.index('!request.isForMainFrame()') < modern.index('shouldBlockPageNavigation('), 'Subframes must not enter main-frame navigation protection'
-navigation_start = text.index('private boolean shouldBlockPageNavigation(')
-navigation_end = text.index('private boolean handleNavigation(', navigation_start)
+navigation_start = sidx(text, 'private boolean shouldBlockPageNavigation(')
+navigation_end = sidx(text, 'private boolean handleNavigation(', navigation_start)
 navigation = text[navigation_start:navigation_end]
 assert 'adBlock.shouldBlock(target, sourceHost, "text/html", true)' in navigation, 'Navigation rules must use document type and the initiating host'
 assert navigation.index('guard.shouldBlockNavigation(') < navigation.index('adBlock.isExplicitlyAllowed(target, sourceHost, "text/html", true)'), 'The drag heuristic must honor scoped document allow rules without checking them on every normal navigation'
-history_start = text.index('public void doUpdateVisitedHistory(')
-history_end = text.index('public boolean onRenderProcessGone(', history_start)
+history_start = sidx(text, 'public void doUpdateVisitedHistory(')
+history_end = sidx(text, 'public boolean onRenderProcessGone(', history_start)
 assert 'rememberNavigationSourceDocument(view, url)' in text[history_start:history_end], 'SPA URL updates must preserve the gesture on the same document'
-request_start = text.index('private WebResourceResponse interceptRequest(WebView source, WebResourceRequest request)')
-request_end = text.index('private boolean cachedAdBlockActive(', request_start)
+request_start = sidx(text, 'private WebResourceResponse interceptRequest(WebView source, WebResourceRequest request)')
+request_end = sidx(text, 'private boolean cachedAdBlockActive(', request_start)
 request = text[request_start:request_end]
 assert 'boolean mainFrame = request.isForMainFrame();' in request, 'Request policy must use the actual main-frame flag'
 assert 'MainFrameNavigationContext.Snapshot initiating = mainFrame &&' in request and 'navigationContext != null && requestUri != null' in request and '? navigationContext.take(requestUri.toString(), true) : null;' in request, 'Only an exact matching modern main frame may consume initiating policy'
@@ -182,13 +189,13 @@ assert 'source.getUrl(' not in request and 'source.evaluateJavascript(' not in r
 assert 'gestureGuard.shouldBlockNavigation(' in request and 'adBlock.isExplicitlyAllowed(requestUri, ruleHost, "text/html", true)' in request, 'Main-frame requests missing override callbacks must apply touch protection and document exceptions'
 assert text.count('target.reload();') == 1 and text.count('target.goBack();') == 1 and text.count('target.goForward();') == 1, 'Native reload/history must clear pending main-frame source context through their wrappers'
 assert 'watchInitialNetworkNavigation(target, url);' in text and '.acknowledge(url)' in text, 'First network navigation must have progress-qualified recovery'
-page_start = text[text.index('public void onPageStarted(WebView view, String url'):text.index('public void onPageCommitVisible(WebView view, String url')]
+page_start = text[sidx(text, 'public void onPageStarted(WebView view, String url'):sidx(text, 'public void onPageCommitVisible(WebView view, String url')]
 assert page_start.index('gestureGuard.hasRecentDrag(') < page_start.index('gestureGuard.onNavigationAccepted(') < page_start.index('gestureGuard.onPageStarted(') < page_start.index('rememberNavigationSourceDocument(view, url)'), 'A verified drag must survive providers starting POST before the request callback'
 assert 'acknowledgeInitialNavigation' not in page_start, 'onPageStarted may fire at the stuck 10-percent state'
 assert 'newProgress > 10' in text and 'onPageCommitVisible' in text, 'Initial navigation may retire only after real progress or commit'
 assert 'homeToken != null && homeToken.equals(message)' in text, 'Homepage commands must use an already-issued token-authenticated prompt channel'
-prompt_start = text.index('public boolean onJsPrompt(')
-prompt_end = text.index('public void onShowCustomView(', prompt_start)
+prompt_start = sidx(text, 'public boolean onJsPrompt(')
+prompt_end = sidx(text, 'public void onShowCustomView(', prompt_start)
 prompt = text[prompt_start:prompt_end]
 assert 'isHomeUrl(view.getUrl())' in prompt and 'view.post(new Runnable()' in prompt, 'Homepage command must be validated and deferred until the prompt callback returns'
 assert prompt.index('result.confirm("")') < prompt.index('view.post(new Runnable()'), 'Prompt must be resolved before command dispatch'
@@ -196,25 +203,25 @@ refresh_start = text.index('refreshButton.setOnClickListener(')
 refresh_end = text.index('refreshButton.setOnLongClickListener(', refresh_start)
 refresh = text[refresh_start:refresh_end]
 assert refresh.index('renderedHomeKeys.remove(webView)') < refresh.index('showHome()'), 'Homepage refresh must bypass the rendered-page cache'
-offline_start = text.index('private void prepareOfflineDestination(')
-offline_end = text.index('private void prepareNetworkDestination(', offline_start)
+offline_start = sidx(text, 'private void prepareOfflineDestination(')
+offline_end = sidx(text, 'private void prepareNetworkDestination(', offline_start)
 offline = text[offline_start:offline_end]
 assert 'appliedSiteSettings.remove(target)' in offline and 'setJavaScriptEnabled(false)' in offline, 'Offline state must invalidate the cached online site policy'
-home_start = text.index('private void prepareHomeDestination(')
+home_start = sidx(text, 'private void prepareHomeDestination(')
 home_end = offline_start
 home = text[home_start:home_end]
 assert 'setJavaScriptEnabled(true)' in home and 'setBlockNetworkImage(false)' in home, 'Homepage state must recover from restrictive page settings'
 assert 'setAlgorithmicDarkeningAllowed(settings, false)' in home, 'Internal pages must explicitly clear native page darkening'
-performance_start = text.index('private void applyPerformanceMode(WebView target)')
-performance_end = text.index('private void applyDesktopMode()', performance_start)
+performance_start = sidx(text, 'private void applyPerformanceMode(WebView target)')
+performance_end = sidx(text, 'private void applyDesktopMode()', performance_start)
 assert 'setBlockNetworkLoads' not in text[performance_start:performance_end], 'Performance tuning must not mutate page access policy'
-native_start = text.index('private void applyDarkMode(WebView target)')
-native_end = text.index('private boolean darkModeEnabled(WebView target)', native_start)
+native_start = sidx(text, 'private void applyDarkMode(WebView target)')
+native_end = sidx(text, 'private boolean darkModeEnabled(WebView target)', native_start)
 native = text[native_start:native_end]
 assert 'WebSettingsCompat.setAlgorithmicDarkeningAllowed' in native, 'Native WebView darkening missing'
 assert 'evaluateJavascript' not in native and 'loadUrl(' not in native, 'Dark toggles must not inject or reload page scripts'
 policy_start = native_end
-policy_end = text.index('private boolean isMediaCompatibilityHost', policy_start)
+policy_end = sidx(text, 'private boolean isMediaCompatibilityHost', policy_start)
 assert 'isMediaCompatibilityHost' not in text[policy_start:policy_end], 'Dark mode must not exempt YouTube or media hosts'
 PY
 rg -q 'DOCUMENT_START_SCRIPT:1' app/src/main/java/androidx/webkit/WebViewFeature.java
@@ -281,7 +288,7 @@ if rg -n 'int riskScore|String riskSummary|analyzeRisk|boolean quarantined|Strin
   exit 1
 fi
 rg -Fq 'private void navigateOverlayBack()' "$VIEW"
-rg -Fq 'private void dismissOverlayForNavigation()' "$VIEW"
+rg -q '(private|protected) void dismissOverlayForNavigation\(\)' "$VIEW"
 rg -Fq 'SHEET_ROW_TOGGLE_ON' "$VIEW"
 rg -Fq 'new ArrayBlockingQueue<Runnable>' app/src/main/java/com/xinyv/median/BackgroundExecutor.java
 if rg -n 'CallerRunsPolicy|new LinkedBlockingQueue<Runnable>()' "$VIEW"; then
@@ -289,8 +296,8 @@ if rg -n 'CallerRunsPolicy|new LinkedBlockingQueue<Runnable>()' "$VIEW"; then
   exit 1
 fi
 rg -Fq 'new ThreadPoolExecutor.DiscardOldestPolicy()' app/src/main/java/com/xinyv/median/BackgroundExecutor.java
-rg -Fq 'private boolean executeTask(ExecutorService executor, Runnable task)' "$VIEW"
-rg -Fq 'private void beginStartupLoad' "$VIEW"
+rg -q '(private|protected) boolean executeTask\(ExecutorService executor, Runnable task\)' "$VIEW"
+rg -q '(private|protected) void beginStartupLoad' "$VIEW"
 rg -Fq 'startupExecutor = BackgroundExecutor.create(2, 8, "median-startup", false)' "$VIEW"
 rg -Fq 'private int remaining = 2;' app/src/main/java/com/xinyv/median/StartupDataLoader.java
 rg -Fq 'startupDataLoader = new StartupDataLoader(' "$VIEW"
@@ -326,7 +333,7 @@ fi
 rg -Fq 'ASYNC_WEBVIEW_STARTUP_V2' app/src/main/java/androidx/webkit/WebViewStartupCompat.java
 rg -Fq 'renderedHomeKeys.put(webView, renderKey)' "$VIEW"
 rg -Fq 'registerPredictiveBack()' "$VIEW"
-rg -Fq 'private boolean isCurrentPageCallback(WebView source, long sequence)' "$VIEW"
+rg -q '(private|protected) boolean isCurrentPageCallback\(WebView source, long sequence\)' "$VIEW"
 rg -Fq 'requestGeneration != speechGeneration' app/src/main/java/com/xinyv/median/PageAssistant.java
 rg -Fq 'handler.postDelayed(writer, WRITE_DELAY_MS)' app/src/main/java/com/xinyv/median/UserScriptStore.java
 test "$(rg -l 'LocalDataIo.acquire\(\)' app/src/main/java/com/xinyv/median/{BrowserDataStore,SiteSettingsStore,UserScriptStore}.java | wc -l)" -eq 3
@@ -404,17 +411,24 @@ rg -Fq 'if (rule.thirdParty || rule.firstParty)' app/src/main/java/com/xinyv/med
 rg -Fq 'RULE_MATCH_SCRATCH' app/src/main/java/com/xinyv/median/AdBlockEngine.java
 rg -Fq 'Set<String> includeDomains;' app/src/main/java/com/xinyv/median/AdBlockEngine.java
 rg -Fq 'rule.includeDomains != null' app/src/main/java/com/xinyv/median/AdBlockEngine.java
-rg -Fq 'private final ScriptTabStateStore scriptTabValues' "$VIEW"
+rg -q '(private|protected) final ScriptTabStateStore scriptTabValues' "$VIEW"
 rg -Fq 'scriptTabIds.put(view, scriptTabId(tab));' "$VIEW"
 rg -Fq 'scriptTabValues.removeTab(tab.scriptTabId);' "$VIEW"
 rg -Fq 'singleRendererSwap' "$VIEW"
 rg -Fq 'private void makeRoomForRenderer()' "$VIEW"
 python3 - <<'PY'
+def sidx(h, needle, *args):
+    i = h.find(needle, *args)
+    if i < 0:
+        i = h.find(needle.replace('private ', 'protected '), *args)
+    if i < 0:
+        raise ValueError('substring not found: ' + needle)
+    return i
 from pathlib import Path
 import os
 text = Path(os.environ['MEDIAN_SOURCE_VIEW']).read_text(encoding='utf-8')
-start = text.index('private void activateTab(int index)')
-end = text.index('private void closeCurrentTab()', start)
+start = sidx(text, 'private void activateTab(int index)')
+end = sidx(text, 'private void closeCurrentTab()', start)
 switch = text[start:end]
 assert switch.index('makeRoomForRenderer();') < switch.index('acquireWebView()'), 'Cold tab allocation must release an older renderer before creating a new one'
 PY
@@ -525,6 +539,13 @@ rg -Fq 'if (webView.isAttachedToWindow()) launch.run();' "$VIEW"
 rg -Fq 'prepareNetworkDestination(target, url, host);' "$VIEW"
 rg -Fq 'currentPageHost = startedHost;' "$VIEW"
 python3 - <<'PY'
+def sidx(h, needle, *args):
+    i = h.find(needle, *args)
+    if i < 0:
+        i = h.find(needle.replace('private ', 'protected '), *args)
+    if i < 0:
+        raise ValueError('substring not found: ' + needle)
+    return i
 from pathlib import Path
 
 root = Path('app/src/main/java/com/xinyv/median')
@@ -537,8 +558,8 @@ for name in ('BrowserDataStore', 'SiteSettingsStore', 'UserScriptStore'):
 
 import os
 main = Path(os.environ['MEDIAN_SOURCE_VIEW']).read_text(encoding='utf-8')
-start = main.index('private void watchInitialNetworkNavigation(')
-end = main.index('private void scheduleInitialNavigationRetry(', start)
+start = sidx(main, 'private void watchInitialNetworkNavigation(')
+end = sidx(main, 'private void scheduleInitialNavigationRetry(', start)
 assert 'NetworkSecurity.parseHttpUrl' not in main[start:end], 'first navigation URL is parsed twice'
 PY
 if rg -n 'acknowledgeProgress' app/src/main/java/com/xinyv/median tools/tests; then

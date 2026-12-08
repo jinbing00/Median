@@ -1,5 +1,12 @@
 'use strict';
 
+// A method moved into a superclass may be protected rather than private.
+function findSig(haystack, signature) {
+  const i = haystack.indexOf(signature);
+  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
+}
+
+
 // Executes the current production methods, not a reimplementation of their decisions.
 // The Java fixture models only asynchronous frame/alpha animation and translated-child input.
 const fs = require('fs');
@@ -29,7 +36,7 @@ const java = jdk ? path.join(jdk, 'bin', process.platform === 'win32' ? 'java.ex
 
 // Braces in comments/string/char literals must not truncate an anonymous listener or Runnable.
 function extractMethod(source, signature) {
-  const start = source.indexOf(signature);
+  const start = findSig(source, signature);
   if (start < 0 || source.indexOf(signature, start + signature.length) >= 0)
     throw new Error(`Expected exactly one production method: ${signature}`);
   const open = source.indexOf('{', start);

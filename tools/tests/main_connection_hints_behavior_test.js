@@ -7,8 +7,15 @@ const out = path.resolve(option('--out', path.join(require('os').tmpdir(), 'medi
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 fs.mkdirSync(out, { recursive: true });
 const source = require('./source_view').viewText();
+
+// A method moved into a superclass may be protected rather than private.
+function findSig(haystack, signature) {
+  const i = haystack.indexOf(signature);
+  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
+}
+
 function extract(signature) {
-  const begin = source.indexOf(signature); if (begin < 0) throw new Error(signature);
+  const begin = findSig(source, signature); if (begin < 0) throw new Error(signature);
   let depth = 0;
   for (let i = source.indexOf('{', begin); i < source.length; i++) {
     if (source[i] === '{') depth++;

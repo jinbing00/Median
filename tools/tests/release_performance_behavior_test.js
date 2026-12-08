@@ -1,4 +1,11 @@
 'use strict';
+
+// A method moved into a superclass may be protected rather than private.
+function findSig(haystack, signature) {
+  const i = haystack.indexOf(signature);
+  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
+}
+
 // Production method extraction only supplies Android stubs; the behavior under test stays Java.
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
 const args = process.argv.slice(2), option = (n, d) => args.includes(n) ? args[args.indexOf(n) + 1] : d;
@@ -9,7 +16,7 @@ const executable = name => jdk ? path.join(jdk,'bin',name+(process.platform==='w
 fs.mkdirSync(out, {recursive:true});
 const activity = require('./source_view').viewText();
 function captureMethod(text, signature = '    private static Bundle captureWebViewState(WebView view)') {
-const start = text.indexOf(signature);
+const start = findSig(text, signature);
 if (start < 0) throw new Error('Missing production state capture');
 let depth = 0, end = -1;
 for (let at = text.indexOf('{', start); at < text.length; at++) {

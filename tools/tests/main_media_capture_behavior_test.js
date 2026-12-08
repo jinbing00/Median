@@ -13,8 +13,15 @@ const out = path.resolve(option('--out', path.join(require('node:os').tmpdir(), 
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 fs.mkdirSync(out, { recursive: true });
 const source = require('./source_view').viewText();
+
+// A method moved into a superclass may be protected rather than private.
+function findSig(haystack, signature) {
+  const i = haystack.indexOf(signature);
+  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
+}
+
 function extract(signature) {
-  const begin = source.indexOf(signature);
+  const begin = findSig(source, signature);
   assert.ok(begin >= 0, 'missing production method ' + signature);
   let depth = 0, mode = '', escaped = false;
   for (let i = source.indexOf('{', begin); i < source.length; i++) {

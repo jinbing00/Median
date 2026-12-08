@@ -7,8 +7,15 @@ const repo = path.resolve(__dirname, '../..'), src = path.join(repo, 'app/src/ma
 const out = path.resolve(option('--out', path.join(repo, '_eval_tmp/request-interception')));
 const jdk = option('--jdk', process.env.JAVA_HOME || 'D:/MedianToolchain/jdk17');
 fs.mkdirSync(out, { recursive: true });
+
+// A method moved into a superclass may be protected rather than private.
+function findSig(haystack, signature) {
+  const i = haystack.indexOf(signature);
+  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
+}
+
 function extract(source, signature) {
-  const begin = source.indexOf(signature); if (begin < 0) throw new Error('Missing ' + signature);
+  const begin = findSig(source, signature); if (begin < 0) throw new Error('Missing ' + signature);
   let depth = 0;
   for (let i = source.indexOf('{', begin); i < source.length; i++) {
     if (source[i] === '{') depth++;

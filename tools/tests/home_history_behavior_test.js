@@ -15,12 +15,20 @@ const sourceView = require('./source_view');
 const sourceOverride = option('--source', null);
 const sourcePath = path.resolve(sourceOverride || path.join(repo, 'app/src/main/java/com/xinyv/median/MainActivity.java'));
 const source = sourceView.reviewSource(sourceOverride);
+
+// Production methods may live in a superclass and use protected visibility;
+// fall back to that spelling when the private signature is not found.
+function findSig(haystack, signature) {
+  const i = haystack.indexOf(signature);
+  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
+}
+
 const persistentOut = args.includes('--out');
 const out = path.resolve(persistentOut ? option('--out') : fs.mkdtempSync(path.join(os.tmpdir(), 'median-home-history-')));
 const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const executable = name => jdk ? path.join(jdk, 'bin', name + (process.platform === 'win32' ? '.exe' : '')) : name;
 function extract(signature) {
-  const begin = source.indexOf(signature);
+  const begin = findSig(source, signature);
   assert.ok(begin >= 0, 'Missing production method ' + signature);
   const tokens = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}]/g;
   tokens.lastIndex = source.indexOf('{', begin);

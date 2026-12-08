@@ -24,9 +24,16 @@ const javaDir = process.env.MEDIAN_SOURCE_JAVA_DIR ||
 
 // Order: MainActivity first, then extracted classes in a stable (alphabetical) order.
 const EXTRACTED = [
+  'BrowserCore.java',
   'DownloadToolkit.java',
+  'ExternalNavigationController.java',
   'HomeCustomizationController.java',
   'HomeSearchOverlayController.java',
+  'LibrarySheetController.java',
+  'InputCoordinator.java',
+  'MenuSheetController.java',
+  'NavigationCoordinator.java',
+  'ProtectionController.java',
 ];
 
 function viewText() {
