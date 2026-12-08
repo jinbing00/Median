@@ -24,6 +24,7 @@ const javaDir = process.env.MEDIAN_SOURCE_JAVA_DIR ||
 
 // Order: MainActivity first, then extracted classes in a stable (alphabetical) order.
 const EXTRACTED = [
+  'BackupController.java',
   'BrowserCore.java',
   'DownloadToolkit.java',
   'ExternalNavigationController.java',
