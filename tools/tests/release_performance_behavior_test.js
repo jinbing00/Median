@@ -1,10 +1,7 @@
 'use strict';
 
 // A method moved into a superclass may be protected rather than private.
-function findSig(haystack, signature) {
-  const i = haystack.indexOf(signature);
-  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
-}
+const findSig = require('./source_view').findSignature;
 
 // Production method extraction only supplies Android stubs; the behavior under test stays Java.
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
@@ -24,7 +21,7 @@ for (let at = text.indexOf('{', start); at < text.length; at++) {
   else if (text[at] === '}' && --depth === 0) { end = at + 1; break; }
 }
 if (end < 0) throw new Error('Unterminated production state capture');
-return text.slice(start,end);
+return text.slice(start,end).replace(/BrowserCore\./g, '');
 }
 const productionMethod = captureMethod(activity);
 const productionRestore = captureMethod(activity, '    private static boolean restoreWebViewState(WebView view, Bundle state)');

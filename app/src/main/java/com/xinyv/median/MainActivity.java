@@ -202,7 +202,7 @@ public final class MainActivity extends BrowserCore {
         rebuildAdBlockRulesAsync(false);
 
         BrowserTab first = new BrowserTab();
-        tabs.add(first);
+        tabs().list.add(first);
         // Start both disk decoders before constructing the view hierarchy and WebView. Previously
         // the synchronous Chromium startup completed first, so the advertised parallel path was
         // actually serialized on every cold launch.
@@ -236,15 +236,15 @@ public final class MainActivity extends BrowserCore {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        saveCurrentTab();
+        tabs().saveCurrentTab();
         Bundle webViewState = captureWebViewState(webView);
-        Bundle tabMetadata = captureTabMetadata();
+        Bundle tabMetadata = tabs().captureTabMetadata();
         Bundle browserState = new Bundle();
         if (webViewState != null) browserState.putBundle(STATE_WEBVIEW, webViewState);
         if (tabMetadata != null) browserState.putBundle(STATE_TABS, tabMetadata);
         // Keep the combined browser contribution within the original history-only budget.
         // Tab identity/selection and a reloadable URL take precedence over optional history.
-        if (!isBoundedTabState(browserState)) webViewState = null;
+        if (!tabs().isBoundedTabState(browserState)) webViewState = null;
         if (webViewState != null) outState.putBundle(STATE_WEBVIEW, webViewState);
         if (tabMetadata != null) outState.putBundle(STATE_TABS, tabMetadata);
         persistSession();
@@ -421,17 +421,17 @@ public final class MainActivity extends BrowserCore {
                     level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE;
         }
         if (releaseTabs) {
-            releaseInactiveTabStates();
+            tabs().releaseInactiveTabStates();
             if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE) clearColdTabBundles();
+                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE) tabs().clearColdTabBundles();
         }
     }
 
     @Override
     public void onLowMemory() {
         trimRuntimeCaches(true);
-        releaseInactiveTabStates();
-        clearColdTabBundles();
+        tabs().releaseInactiveTabStates();
+        tabs().clearColdTabBundles();
         super.onLowMemory();
     }
 
@@ -472,9 +472,9 @@ public final class MainActivity extends BrowserCore {
         if (scriptStore != null) scriptStore.close();
         if (customView != null) exitFullscreen();
         ArrayList<WebView> views = new ArrayList<WebView>();
-        for (BrowserTab tab : tabs) if (tab.liveView != null && !views.contains(tab.liveView)) views.add(tab.liveView);
+        for (BrowserTab tab : tabs().list) if (tab.liveView != null && !views.contains(tab.liveView)) views.add(tab.liveView);
         for (WebView view : views) destroyWebView(view);
-        for (BrowserTab tab : tabs) tab.liveView = null;
+        for (BrowserTab tab : tabs().list) tab.liveView = null;
         webView = null;
         super.onDestroy();
     }

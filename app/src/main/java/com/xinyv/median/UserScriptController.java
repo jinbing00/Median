@@ -320,7 +320,7 @@ final class UserScriptController {
             } else if ("openTab".equals(action)) {
                 String url = args.optString("u", "");
                 boolean allowed = core.isHttpUrl(url);
-                if (allowed) core.openUrlInNewTab(url, args.optBoolean("active", true));
+                if (allowed) core.tabs().openUrlInNewTab(url, args.optBoolean("active", true));
                 response = core.bridgeOk(allowed);
             } else if ("clipboard".equals(action)) {
                 android.content.ClipboardManager manager = (android.content.ClipboardManager) core.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -546,7 +546,7 @@ final class UserScriptController {
     }
     protected void refreshUserScriptRegistrations(boolean reloadActive) {
         final ArrayList<WebView> live = new ArrayList<WebView>();
-        for (BrowserCore.BrowserTab tab : core.tabs) if (tab.liveView != null && !live.contains(tab.liveView)) live.add(tab.liveView);
+        for (BrowserCore.BrowserTab tab : core.tabs().list) if (tab.liveView != null && !live.contains(tab.liveView)) live.add(tab.liveView);
         final boolean reload = reloadActive;
         final long generation = ++scriptRegistrationGeneration;
         final UserScriptStore store = core.scriptStore;

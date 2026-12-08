@@ -38,6 +38,7 @@ const EXTRACTED = [
   'NavigationCoordinator.java',
   'ProtectionController.java',
   'SheetContentController.java',
+  'TabController.java',
   'UserScriptController.java',
 ];
 
@@ -54,7 +55,18 @@ function reviewSource(overridePath) {
   return viewText();
 }
 
-module.exports = { repo, javaDir, EXTRACTED, viewText, reviewSource };
+// Every harness extracts production methods by exact signature. A method that moved into a
+// superclass or a controller may be protected or package-private, so try all three forms.
+function findSignature(haystack, signature) {
+  for (const form of [signature, signature.replace('    private ', '    protected '),
+                      signature.replace('    private ', '    ')]) {
+    const i = haystack.indexOf(form);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+module.exports = { repo, javaDir, EXTRACTED, viewText, reviewSource, findSignature };
 
 // CLI: write the logical view to a file (used by static_checks.sh) or stdout.
 if (require.main === module) {

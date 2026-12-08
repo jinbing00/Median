@@ -442,7 +442,7 @@ final class SheetContentController {
 
     protected void showTabs() {
         if (!core.requireStartupReady()) return;
-        core.saveCurrentTab();
+        core.tabs().saveCurrentTab();
         core.dismissOverlayForNavigation();
         final int pageBackground = core.nightMode ? core.DARK_BACKGROUND : core.WHITE;
         final int cardBackground = core.nightMode ? core.DARK_CARD : core.WHITE;
@@ -462,7 +462,7 @@ final class SheetContentController {
         overlay.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         SheetHeader header = new SheetHeader.Builder(core)
-                .title("标签页  " + core.tabs.size(), 22f, pageText)
+                .title("标签页  " + core.tabs().list.size(), 22f, pageText)
                 .action(BrowserIconView.PLUS, "新建标签页")
                 .close(true, "返回网页")
                 .iconSize(48, pageText)
@@ -470,7 +470,7 @@ final class SheetContentController {
                 .build(
                         null,
                         new View.OnClickListener() {
-                            @Override public void onClick(View v) { core.dismissOverlay(); core.newTab(); }
+                            @Override public void onClick(View v) { core.dismissOverlay(); core.tabs().newTab(); }
                         },
                         new View.OnClickListener() {
                             @Override public void onClick(View v) { core.dismissOverlay(); }
@@ -521,24 +521,24 @@ final class SheetContentController {
             }
 
             void bind(final int position) {
-                final BrowserCore.BrowserTab boundTab = core.tabs.get(position);
+                final BrowserCore.BrowserTab boundTab = core.tabs().list.get(position);
                 title.setText((boundTab.pinned ? "固定 · " : "") + core.safeTitle(boundTab.title, boundTab.url));
                 String host = core.hostOf(boundTab.url);
                 url.setText(host.length() == 0 ? "主页" : host);
-                root.setBackground(core.roundRect(position == core.currentTabIndex ? activeCard : cardBackground, 18));
+                root.setBackground(core.roundRect(position == core.tabs().activeIndex ? activeCard : cardBackground, 18));
                 root.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
-                        int currentPosition = core.tabs.indexOf(boundTab);
+                        int currentPosition = core.tabs().list.indexOf(boundTab);
                         if (currentPosition < 0) return;
                         core.dismissOverlay();
-                        core.switchTab(currentPosition);
+                        core.tabs().switchTab(currentPosition);
                     }
                 });
                 root.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override public boolean onLongClick(View view) {
-                        int currentPosition = core.tabs.indexOf(boundTab);
+                        int currentPosition = core.tabs().list.indexOf(boundTab);
                         if (currentPosition < 0) return false;
-                        BrowserCore.BrowserTab tab = core.tabs.get(currentPosition);
+                        BrowserCore.BrowserTab tab = core.tabs().list.get(currentPosition);
                         tab.pinned = !tab.pinned;
                         core.persistSession();
                         if (tabAdapterHolder[0] != null) tabAdapterHolder[0].notifyDataSetChanged();
@@ -548,16 +548,16 @@ final class SheetContentController {
                 });
                 close.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
-                        int currentPosition = core.tabs.indexOf(boundTab);
-                        if (currentPosition >= 0) core.closeTabAt(currentPosition);
+                        int currentPosition = core.tabs().list.indexOf(boundTab);
+                        if (currentPosition >= 0) core.tabs().closeTabAt(currentPosition);
                     }
                 });
             }
         }
 
         final BaseAdapter tabAdapter = new BaseAdapter() {
-            @Override public int getCount() { return core.tabs.size(); }
-            @Override public BrowserCore.BrowserTab getItem(int position) { return core.tabs.get(position); }
+            @Override public int getCount() { return core.tabs().list.size(); }
+            @Override public BrowserCore.BrowserTab getItem(int position) { return core.tabs().list.get(position); }
             @Override public long getItemId(int position) { return position; }
             @Override public View getView(int position, View convertView, ViewGroup parent) {
                 TabRow row;

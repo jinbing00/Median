@@ -15,11 +15,7 @@ const executable = name => jdk ? path.join(jdk, 'bin', name + (process.platform 
 const src = path.join(repo, 'app/src/main/java/com/xinyv/median');
 const activity = require('./source_view').viewText();
 
-// A method moved into a superclass may be protected rather than private.
-function findSig(haystack, signature) {
-  const i = haystack.indexOf(signature);
-  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
-}
+const findSig = require('./source_view').findSignature;
 
 function extract(signature) {
   const start = findSig(activity, signature);

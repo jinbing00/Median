@@ -94,10 +94,6 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
 import java.io.OutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -138,18 +134,15 @@ public class BrowserCore extends Activity implements Runnable {
     protected static final int QR_SCANNER_ACTIVITY_REQUEST = 413;
     protected static final int DOWNLOAD_DIRECTORY_REQUEST = 412;
     protected static final String PREFS = "median_browser_v2";
-    private static final String HOME_URL = "https://median.invalid/";
+    static final String HOME_URL = "https://median.invalid/";
     private static final String QR_URL = "https://median.invalid/scan";
     protected static final String STATE_WEBVIEW = "median.webview.state";
     protected static final String STATE_TABS = "median.tabs.state";
     private static final String PREF_STARTUP_DIAGNOSTIC = "startup_diagnostic_v1";
-    private static final int MAX_TABS = 64;
+    static final int MAX_TABS = 64;
     // Via retains the current page plus three before and two after it, and drops a retained
     // page once it has been idle for five minutes. Apply the same rule to the tab list so a
     // recently visited neighbour never pays a destroy/restore cycle when switching back.
-    private static final int HOT_WINDOW_BEFORE = 3;
-    private static final int HOT_WINDOW_AFTER = 2;
-    private static final long HOT_WINDOW_IDLE_MS = 300_000L;
     // Automatic subscription refresh is useful after startup, but its network traffic should not
     // compete with the first page's remaining resources.
     private static final long FILTER_SUBSCRIPTION_IDLE_DELAY_MS = 3200L;
@@ -157,10 +150,10 @@ public class BrowserCore extends Activity implements Runnable {
     // Retrying at 450 ms often opens a second socket before the original request is accepted;
     // wait long enough for the normal acknowledgement path and keep the retry one-shot.
     private static final long INITIAL_NAVIGATION_ACK_MS = 1400L;
-    private static final int MAX_WEBVIEW_STATE_BYTES = 262144;
-    private static final int MAX_TAB_METADATA_BYTES = 262144;
-    private static final int MAX_SAVED_TAB_URL_CHARS = 16384;
-    private static final int MAX_SAVED_TAB_TITLE_CHARS = 256;
+    static final int MAX_WEBVIEW_STATE_BYTES = 262144;
+    static final int MAX_TAB_METADATA_BYTES = 262144;
+    static final int MAX_SAVED_TAB_URL_CHARS = 16384;
+    static final int MAX_SAVED_TAB_TITLE_CHARS = 256;
     // The bridge is transported through window.prompt. Reject oversized messages before
     // JSONObject allocates a tree on the UI thread.
     private static final byte[] EMPTY_RESPONSE = new byte[0];
@@ -211,7 +204,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected LinearLayout bottomBar;
     private View statusBarBackground;
     private View navigationBarBackground;
-    private FrameLayout webContainer;
+    FrameLayout webContainer;
     protected WebView webView;
     EditText addressBar;
     private HomeSearchOverlayController homeSearchController;
@@ -378,9 +371,9 @@ public class BrowserCore extends Activity implements Runnable {
     private boolean rendererRecoveryPending;
     // WebView request callbacks run off the UI thread. Never call WebView methods there.
     protected volatile String currentPageUrl = HOME_URL;
-    private volatile String currentPageHost = "";
+    volatile String currentPageHost = "";
     private boolean homeThemeRepairPending;
-    private final ConcurrentHashMap<WebView, String> pageHosts = new ConcurrentHashMap<WebView, String>();
+    final ConcurrentHashMap<WebView, String> pageHosts = new ConcurrentHashMap<WebView, String>();
     final ConcurrentHashMap<WebView, String> startedPageUrls = new ConcurrentHashMap<WebView, String>();
     private final ConcurrentHashMap<WebView, Boolean> adBlockActiveByView = new ConcurrentHashMap<WebView, Boolean>();
     private final ConcurrentHashMap<WebView, String> mobileUserAgents = new ConcurrentHashMap<WebView, String>();
@@ -406,25 +399,24 @@ public class BrowserCore extends Activity implements Runnable {
     private final Set<WebView> qrScannerViews = ConcurrentHashMap.newKeySet();
     protected NativeQrScanner nativeQrScanner;
     protected final Set<String> faviconFetchQueued = ConcurrentHashMap.newKeySet();
-    private final ConcurrentHashMap<WebView, String> renderedHomeKeys = new ConcurrentHashMap<WebView, String>();
+    final ConcurrentHashMap<WebView, String> renderedHomeKeys = new ConcurrentHashMap<WebView, String>();
     String cachedHomeKey = "";
     private String cachedHomeHtml = "";
 
     protected volatile long navigationSequence;
-    private boolean pageCommitted;
+    boolean pageCommitted;
     protected boolean pageFinished;
-    private PreparedInjection preparedInjection;
-    private long injectedStartSequence = -1;
-    private long injectedEndSequence = -1;
+    PreparedInjection preparedInjection;
+    long injectedStartSequence = -1;
+    long injectedEndSequence = -1;
     private boolean chromeUpdatePending;
     private boolean progressUpdatePending;
-    private boolean hotTrimPending;
     private int pendingProgress = 100;
     private int renderedProgress = -1;
     private String renderedAddress;
     private Boolean renderedBackEnabled;
     private Boolean renderedForwardEnabled;
-    private Integer renderedTabCount;
+    Integer renderedTabCount;
     private Boolean renderedShieldActive;
     private PermissionRequest pendingPermissionRequest;
     private String[] pendingWebPermissionResources;
@@ -473,11 +465,6 @@ public class BrowserCore extends Activity implements Runnable {
         long lastActiveAt;
         boolean pinned;
     }
-
-    protected final ArrayList<BrowserTab> tabs = new ArrayList<BrowserTab>();
-    protected final ArrayList<BrowserTab> closedTabs = new ArrayList<BrowserTab>();
-    protected int currentTabIndex = 0;
-
 
     /**
      * Uses the provider's supported async protocol when available. The callback is always posted
@@ -546,7 +533,7 @@ public class BrowserCore extends Activity implements Runnable {
         // cannot yet know that this is the visible tab. Promote it immediately after binding;
         // otherwise the first homepage/network navigation may run at background priority.
         applyPerformanceMode(webView);
-        BrowserTab first = tabs.get(0);
+        BrowserTab first = tabs().list.get(0);
         bindWebViewToTab(first, webView);
         first.lastActiveAt = SystemClock.uptimeMillis();
         if (activityResumed) webView.onResume();
@@ -652,8 +639,8 @@ public class BrowserCore extends Activity implements Runnable {
         startupReady = true;
         startupReadyAt = SystemClock.elapsedRealtime();
         if (startupDataReady) script().installPreparedDocumentStartUserScripts(webView);
-        boolean restoredTabs = restoreTabMetadata(savedState);
-        BrowserTab active = tabs.get(currentTabIndex);
+        boolean restoredTabs = tabs().restoreTabMetadata(savedState);
+        BrowserTab active = tabs().list.get(tabs().activeIndex);
         Bundle webViewState = savedState == null ? null :
                 (savedState.containsKey(STATE_WEBVIEW) ? savedState.getBundle(STATE_WEBVIEW) :
                         savedState.containsKey(STATE_TABS) ? null : savedState);
@@ -714,16 +701,16 @@ public class BrowserCore extends Activity implements Runnable {
         if (!restoreTabs || dataStore == null || webView == null) return false;
         List<BrowserDataStore.SessionTab> saved = dataStore.restoreSession();
         if (saved.isEmpty()) return false;
-        tabs.clear();
+        tabs().list.clear();
         for (BrowserDataStore.SessionTab item : saved) {
             BrowserTab restored = new BrowserTab();
             restored.title = item.title;
             restored.url = item.url;
             restored.pinned = item.pinned;
-            tabs.add(restored);
+            tabs().list.add(restored);
         }
-        currentTabIndex = Math.min(dataStore.restoredSessionIndex(), tabs.size() - 1);
-        BrowserTab active = tabs.get(currentTabIndex);
+        tabs().activeIndex = Math.min(dataStore.restoredSessionIndex(), tabs().list.size() - 1);
+        BrowserTab active = tabs().list.get(tabs().activeIndex);
         bindWebViewToTab(active, webView);
         active.lastActiveAt = SystemClock.uptimeMillis();
         if (isHomeUrl(active.url)) showHome();
@@ -1019,20 +1006,19 @@ public class BrowserCore extends Activity implements Runnable {
             @Override public void onClick(View v) { openConfiguredHome(); }
         });
         home.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View v) { newTab(); return true; }
+            @Override public boolean onLongClick(View v) { tabs().newTab(); return true; }
         });
         tabButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { sheetContent().showTabs(); }
         });
         tabButton.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View v) { newTab(); return true; }
+            @Override public boolean onLongClick(View v) { tabs().newTab(); return true; }
         });
         menu.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { menuSheet().showMainMenu(); }
         });
         applyChromeTheme();
     }
-
 
     private void installSystemBarInsets(final View target) {
         if (target == null) return;
@@ -1271,7 +1257,7 @@ public class BrowserCore extends Activity implements Runnable {
         return button;
     }
 
-    private WebView createConfiguredWebView() {
+    WebView createConfiguredWebView() {
         WebView view = new WebView(this);
         // The window already uses hardware acceleration. A permanent View layer adds
         // a full-viewport texture on top of Chromium's own compositor, including hot tabs.
@@ -1502,7 +1488,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** WebView owns its input surface. Never animate or leave transforms on that surface. */
-    private void resetWebViewTransform(WebView view) {
+    void resetWebViewTransform(WebView view) {
         if (view == null) return;
         cancelViewAnimationIfRunning(view);
         view.setAlpha(1f);
@@ -1512,19 +1498,13 @@ public class BrowserCore extends Activity implements Runnable {
         view.setScaleY(1f);
     }
 
-    private WebView acquireWebView() {
+    WebView acquireWebView() {
         return createConfiguredWebView();
-    }
-
-    private int liveWebViewCount() {
-        int count = 0;
-        for (BrowserTab tab : tabs) if (tab.liveView != null) count++;
-        return count;
     }
 
     protected BrowserTab tabForView(WebView view) {
         if (view == null) return null;
-        for (BrowserTab tab : tabs) if (tab.liveView == view) return tab;
+        for (BrowserTab tab : tabs().list) if (tab.liveView == view) return tab;
         return null;
     }
 
@@ -1534,13 +1514,12 @@ public class BrowserCore extends Activity implements Runnable {
         return value == null ? "" : value;
     }
 
-    private void updateTabForView(WebView view, String url, String title) {
+    void updateTabForView(WebView view, String url, String title) {
         BrowserTab tab = tabForView(view);
         if (tab == null) return;
         if (url != null) tab.url = url;
         if (title != null && title.length() > 0) tab.title = title;
     }
-
 
     interface SheetHandler {
         void onItem(int index);
@@ -1984,13 +1963,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     /** Installs the cold-start payload already assembled on the background startup thread. */
 
-
     /** UI-only registration; expensive payload assembly is performed before this call. */
-
-
-
-
-
 
     protected void configureWebView(final WebView target) {
         initialNavigationGuards.put(target, new InitialNavigationGuard());
@@ -2319,7 +2292,7 @@ public class BrowserCore extends Activity implements Runnable {
                 injectPreparedEnd(navigationSequence);
                 if (dataStore != null && !isInternalBrowserUrl(settledUrl))
                     dataStore.recordVisit(view.getTitle(), settledUrl);
-                updateCurrentTab(settledUrl, view.getTitle());
+                tabs().updateCurrentTab(settledUrl, view.getTitle());
                 persistSession();
                 requestChromeUpdate();
             }
@@ -2355,7 +2328,7 @@ public class BrowserCore extends Activity implements Runnable {
                     });
                     return;
                 }
-                updateCurrentTab(url, view.getTitle());
+                tabs().updateCurrentTab(url, view.getTitle());
                 requestChromeUpdate();
             }
 
@@ -2541,7 +2514,7 @@ public class BrowserCore extends Activity implements Runnable {
                 if (popups != SiteSettingsStore.ALLOW && isUserGesture &&
                         navigationProtectionActive(navigationSourceHost(view, sourceDocument)) &&
                         gestureGuard != null && gestureGuard.hasRecentDrag(sourceDocument, SystemClock.uptimeMillis())) return false;
-                if (tabs.size() >= MAX_TABS) {
+                if (tabs().list.size() >= MAX_TABS) {
                     if (isUserGesture) toast("标签页已达到 " + MAX_TABS + " 个上限");
                     return false;
                 }
@@ -2550,11 +2523,11 @@ public class BrowserCore extends Activity implements Runnable {
                 if (sourceDocument.length() > 0) popupSourceDocuments.put(popup, sourceDocument);
                 bindWebViewToTab(tab, popup);
                 tab.lastActiveAt = SystemClock.uptimeMillis();
-                tabs.add(tab);
+                tabs().list.add(tab);
                 WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
                 transport.setWebView(popup);
                 resultMsg.sendToTarget();
-                activateTab(tabs.size() - 1);
+                tabs().activateTab(tabs().list.size() - 1);
                 return true;
             }
 
@@ -2562,13 +2535,13 @@ public class BrowserCore extends Activity implements Runnable {
             public void onCloseWindow(WebView window) {
                 BrowserTab tab = tabForView(window);
                 if (tab == null) return;
-                int index = tabs.indexOf(tab);
-                if (index == currentTabIndex) {
-                    closeCurrentTab();
+                int index = tabs().list.indexOf(tab);
+                if (index == tabs().activeIndex) {
+                    tabs().closeCurrentTab();
                 } else if (index >= 0) {
-                    tabs.remove(index);
-                    destroyTabView(tab, false);
-                    if (index < currentTabIndex) currentTabIndex--;
+                    tabs().list.remove(index);
+                    tabs().destroyTabView(tab, false);
+                    if (index < tabs().activeIndex) tabs().activeIndex--;
                     renderedTabCount = null;
                     persistSession();
                     requestChromeUpdate();
@@ -2637,7 +2610,7 @@ public class BrowserCore extends Activity implements Runnable {
                                 ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                                 if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("UserScript", url));
                                 toast("脚本地址已复制");
-                            } else openUrlInNewTab(url, true);
+                            } else tabs().openUrlInNewTab(url, true);
                         }
                     });
             return true;
@@ -2648,8 +2621,8 @@ public class BrowserCore extends Activity implements Runnable {
                 BrowserIconView.SHARE, BrowserIconView.STORAGE, BrowserIconView.STORAGE };
         showActionSheet(image ? "图片与链接" : "链接操作", hostOf(url), items, icons, new SheetHandler() {
             @Override public void onItem(int which) {
-                if (which == 0) openUrlInNewTab(url, true);
-                else if (which == 1) openUrlInNewTab(url, false);
+                if (which == 0) tabs().openUrlInNewTab(url, true);
+                else if (which == 1) tabs().openUrlInNewTab(url, false);
                 else if (which == 2) {
                     android.content.ClipboardManager manager = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     if (manager != null) manager.setPrimaryClip(android.content.ClipData.newPlainText("链接", url));
@@ -2667,24 +2640,6 @@ public class BrowserCore extends Activity implements Runnable {
         });
         return true;
     }
-
-    protected void openUrlInNewTab(String url, boolean foreground) {
-        if (!isNetworkPage(url)) return;
-        if (tabs.size() >= MAX_TABS) { toast("最多允许 " + MAX_TABS + " 个标签页"); return; }
-        BrowserTab tab = new BrowserTab();
-        tab.url = url;
-        String host = hostOf(url);
-        tab.title = host.length() == 0 ? "新标签页" : host;
-        tabs.add(tab);
-        if (foreground) activateTab(tabs.size() - 1);
-        else {
-            renderedTabCount = null;
-            persistSession();
-            requestChromeUpdate();
-            toast("已在后台标签页打开");
-        }
-    }
-
 
     /** Allocate privileged networking only when a userscript actually uses it. */
 
@@ -2983,7 +2938,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void refreshCosmeticFilters() {
         if (activityDestroyed) return;
-        for (BrowserTab tab : tabs) {
+        for (BrowserTab tab : tabs().list) {
             WebView source = tab.liveView;
             if (source == null || !isNetworkPage(source.getUrl())) continue;
             String host = hostOf(source.getUrl());
@@ -3171,7 +3126,7 @@ public class BrowserCore extends Activity implements Runnable {
         return true;
     }
 
-    private boolean isOfflineUrl(String url) { return navigationCoordinator().isOfflineUrl(url); }
+    boolean isOfflineUrl(String url) { return navigationCoordinator().isOfflineUrl(url); }
 
     protected String homeOpenMode() {
         return HomeOpenPolicy.normalize(prefs.getString("home_open_mode", ""),
@@ -3193,7 +3148,7 @@ public class BrowserCore extends Activity implements Runnable {
         catch (Exception invalid) { return ""; }
     }
 
-    private String configuredHomeUrl() {
+    String configuredHomeUrl() {
         String custom = normalizeConfiguredHomeUrl(prefs.getString("home_custom_url", ""));
         return HomeOpenPolicy.usesCustomUrl(homeOpenMode(), false, custom) ? custom : HOME_URL;
     }
@@ -3212,13 +3167,13 @@ public class BrowserCore extends Activity implements Runnable {
         String target = configuredHomeUrl();
         if (isHomeUrl(target)) showHome();
         else {
-            updateCurrentTab(target, "主页");
+            tabs().updateCurrentTab(target, "主页");
             loadInput(target);
         }
     }
 
     /** Applies page-type access independently from performance tuning or the previously visible URL. */
-    private void applyPageAccessPolicy(WebView target, String url) {
+    void applyPageAccessPolicy(WebView target, String url) {
         if (target == null) return;
         boolean offline = isOfflineUrl(url);
         WebSettings settings = target.getSettings();
@@ -3251,7 +3206,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** MHTML can read only its own provider content and cannot execute archived JavaScript. */
-    private void prepareOfflineDestination(WebView target, String url) {
+    void prepareOfflineDestination(WebView target, String url) {
         if (target == null || !isOfflineUrl(url)) return;
         removeConnectionHintScript(target);
         clearMainFrameNavigation(target);
@@ -3266,12 +3221,12 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Clears any offline-page state before WebView accepts an HTTP(S) main-frame request. */
-    private void prepareNetworkDestination(WebView target, String url) {
+    void prepareNetworkDestination(WebView target, String url) {
         if (target == null || !isNetworkPage(url)) return;
         prepareNetworkDestination(target, url, hostOf(url));
     }
 
-    private void prepareNetworkDestination(WebView target, String url, String host) {
+    void prepareNetworkDestination(WebView target, String url, String host) {
         trustedHomeViews.remove(target);
         customHomeViews.remove(target);
         applyPageAccessPolicy(target, url);
@@ -3342,7 +3297,7 @@ public class BrowserCore extends Activity implements Runnable {
         target.loadUrl(url);
     }
 
-    private void watchInitialNetworkNavigation(final WebView target, String url) {
+    void watchInitialNetworkNavigation(final WebView target, String url) {
         if (target == null || target != webView || !startupReady) return;
         // Every caller has already accepted an HTTP(S) main-frame destination. Re-parsing it into
         // java.net.URL here only allocates on the first-navigation path and cannot make loadUrl safer.
@@ -3476,7 +3431,7 @@ public class BrowserCore extends Activity implements Runnable {
                 }
                 @Override public void loadInput(String url) { BrowserCore.this.loadInput(url); }
                 @Override public void openUrlInNewTab(String url, boolean foreground) {
-                    BrowserCore.this.openUrlInNewTab(url, foreground);
+                    tabs().openUrlInNewTab(url, foreground);
                 }
                 @Override public void showBookmarkFolder(String id) { BrowserCore.this.showBookmarkFolder(id); }
                 @Override public void refreshHomeAfterLibraryChange() { BrowserCore.this.refreshHomeAfterLibraryChange(); }
@@ -3592,8 +3547,8 @@ public class BrowserCore extends Activity implements Runnable {
                                 @Override public void onItem(int index) { handler.onItem(index); }
                             });
                 }
-                @Override public void newTab() { BrowserCore.this.newTab(); }
-                @Override public void showTabTools() { BrowserCore.this.showTabTools(); }
+                @Override public void newTab() { tabs().newTab(); }
+                @Override public void showTabTools() { tabs().showTabTools(); }
                 @Override public void showBrowserLibrary() { librarySheet().showBrowserLibrary(); }
                 @Override public void showDownloadCenter() { downloads().showDownloadCenter(); }
                 @Override public void toggleCurrentBookmark() { librarySheet().toggleCurrentBookmark(); }
@@ -3651,6 +3606,13 @@ public class BrowserCore extends Activity implements Runnable {
     SheetContentController sheetContent() {
         if (sheetContentController == null) sheetContentController = new SheetContentController(this);
         return sheetContentController;
+    }
+
+    private TabController tabController;
+
+    TabController tabs() {
+        if (tabController == null) tabController = new TabController(this);
+        return tabController;
     }
 
     private SearchController searchController;
@@ -3963,7 +3925,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Renders the local home page, optionally resetting stale themed history. */
-    private void showHome(boolean resetHistory) {
+    void showHome(boolean resetHistory) {
         if (webView == null) return;
         prepareHomeDestination(webView);
         currentPageUrl = HOME_URL;
@@ -4006,7 +3968,7 @@ public class BrowserCore extends Activity implements Runnable {
         currentPageHost = "";
         if (webView != null) pageHosts.put(webView, "");
         homeThemeRepairPending = false;
-        updateCurrentTab(HOME_URL, "主页");
+        tabs().updateCurrentTab(HOME_URL, "主页");
         requestChromeUpdate();
     }
 
@@ -4226,7 +4188,7 @@ public class BrowserCore extends Activity implements Runnable {
         });
     }
 
-    private long advanceNavigationSequence() {
+    long advanceNavigationSequence() {
         long next = ++navigationSequence;
         if (navigationExecutor != null) navigationExecutor.getQueue().clear();
         return next;
@@ -4253,7 +4215,6 @@ public class BrowserCore extends Activity implements Runnable {
         };
         if (MODE_POWER_SAVE.equals(performanceMode)) uiHandler.postDelayed(inject, 160L); else inject.run();
     }
-
 
     private boolean isAdBlockActive(String url) {
         return isAdBlockActiveForHost(hostOf(url));
@@ -4435,7 +4396,6 @@ public class BrowserCore extends Activity implements Runnable {
             toast("当前页面无法检查这个选择器");
         }
     }
-
 
     private boolean validAdPickerHost(String host) {
         if (host == null || host.length() == 0 || host.length() > 253 ||
@@ -4810,7 +4770,6 @@ public class BrowserCore extends Activity implements Runnable {
         postAfterUiTransition(returnAction);
     }
 
-
     private void toggleCompatibilityMode(String host, SiteSettingsStore.SiteSettings settings) {
         if (host == null || host.length() == 0 || settings == null) return;
         if (settings.compatibilityMode()) {
@@ -4972,7 +4931,7 @@ public class BrowserCore extends Activity implements Runnable {
         // stays intact; the native Camera2 + ZXing overlay does the actual scanning.
         source.loadDataWithBaseURL(QR_URL, "<!doctype html><html><body></body></html>",
                 "text/html", "UTF-8", QR_URL);
-        updateCurrentTab(QR_URL, "扫描二维码");
+        tabs().updateCurrentTab(QR_URL, "扫描二维码");
         requestChromeUpdate();
         showNativeScannerOverlay();
     }
@@ -5095,7 +5054,7 @@ public class BrowserCore extends Activity implements Runnable {
         showActionSheet("二维码内容", preview, items, icons, null, null, rescan, rescan, new SheetHandler() {
             @Override public void onItem(int which) {
                 if (link && which == 0) loadInput(value);
-                else if (link && which == 1) openUrlInNewTab(value, true);
+                else if (link && which == 1) tabs().openUrlInNewTab(value, true);
                 else if ((link && which == 2) || (!link && which == 1)) {
                     ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("二维码内容", value));
@@ -5467,7 +5426,6 @@ public class BrowserCore extends Activity implements Runnable {
         else continueSettingsPanel(this);
     }
 
-
     protected void continueSettingsPanel(final Runnable action) {
         if (action == null) return;
         postAfterUiTransition(new Runnable() {
@@ -5539,7 +5497,6 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception e) { toast("画中画不可用：" + safeMessage(e)); }
     }
 
-
     private String triStateLabel(int value, String inherit) {
         return value == SiteSettingsStore.ALLOW ? "允许" : (value == SiteSettingsStore.BLOCK ? "阻止" : inherit);
     }
@@ -5574,7 +5531,7 @@ public class BrowserCore extends Activity implements Runnable {
                     return;
                 }
                 if (which == 4) {
-                    releaseInactiveTabStates();
+                    tabs().releaseInactiveTabStates();
                     if (services != null) services.trimMemory();
                     toast("已释放后台网页内存，标签页仍会保留");
                     return;
@@ -5613,13 +5570,9 @@ public class BrowserCore extends Activity implements Runnable {
         return MODE_POWER_SAVE.equals(performanceMode);
     }
 
-
     private int progressStep() {
         return MODE_POWER_SAVE.equals(performanceMode) ? 12 : 8;
     }
-
-
-
 
     protected String clipboardText() {
         ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -5628,13 +5581,6 @@ public class BrowserCore extends Activity implements Runnable {
         CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(this);
         return text == null ? "" : text.toString().trim();
     }
-
-
-
-
-
-
-
 
     protected String resolveHttpsUrl(String baseUrl, String candidate, String label) throws Exception {
         String resolved = baseUrl == null || baseUrl.length() == 0
@@ -5656,9 +5602,6 @@ public class BrowserCore extends Activity implements Runnable {
         if (lower.matches(".*\\.(txt|md|html?)(?:[?#].*)?$")) return "text/plain;charset=utf-8";
         return "application/octet-stream";
     }
-
-
-
 
     protected String preferredUpdateUrl(UserScriptStore.Script script) {
         if (script == null) return "";
@@ -5723,284 +5666,7 @@ public class BrowserCore extends Activity implements Runnable {
         return value.toString();
     }
 
-
-
-
-
-
-
-
-    protected void closeTabAt(int index) {
-        if (index < 0 || index >= tabs.size()) return;
-        if (tabs.size() <= 1) {
-            dismissOverlay();
-            resetOnlyTabToHome(true);
-            return;
-        }
-        if (index == currentTabIndex) {
-            dismissOverlay();
-            closeCurrentTab();
-            return;
-        }
-        BrowserTab removed = tabs.remove(index);
-        rememberClosedTab(removed);
-        destroyTabView(removed, false);
-        if (index < currentTabIndex) currentTabIndex--;
-        renderedTabCount = null;
-        persistSession();
-        sheetContent().showTabs();
-    }
-
-    protected void newTab() {
-        if (!requireStartupReady()) return;
-        if (tabs.size() >= MAX_TABS) { toast("最多允许 " + MAX_TABS + " 个标签页"); return; }
-        BrowserTab tab = new BrowserTab();
-        tab.url = configuredHomeUrl();
-        tabs.add(tab);
-        activateTab(tabs.size() - 1);
-        if (webView != null) webView.clearHistory();
-    }
-
-    protected void switchTab(int index) {
-        if (index < 0 || index >= tabs.size() || index == currentTabIndex) return;
-        activateTab(index);
-    }
-
-    private void activateTab(int index) {
-        if (index < 0 || index >= tabs.size()) return;
-        BrowserTab previous = currentTabIndex >= 0 && currentTabIndex < tabs.size() ? tabs.get(currentTabIndex) : null;
-        BrowserTab targetTab = tabs.get(index);
-        WebView previousView = webView;
-        boolean singleRendererSwap = targetTab.liveView == null && previous != null && previousView != null &&
-                deviceProfile != null && deviceProfile.hotWebViewLimit(performanceMode) <= 1;
-        if (previous != null && previousView != null) {
-            updateTabForView(previousView, previousView.getUrl(), previousView.getTitle());
-            previous.lastActiveAt = SystemClock.uptimeMillis();
-            previousView.onPause();
-            if (previousView.getParent() == webContainer) webContainer.removeView(previousView);
-        }
-
-        currentTabIndex = index;
-        // In the one-renderer policy, capture and destroy the old surface before allocating the
-        // target. The former create-first/trim-next-frame order briefly doubled Chromium memory
-        // and produced exactly the tab-switch peaks users could feel as jank.
-        if (singleRendererSwap) {
-            previous.state = captureWebViewState(previousView);
-            previous.liveView = null;
-            webView = null;
-            destroyWebView(previousView);
-            trimColdTabStates();
-        }
-        boolean created = targetTab.liveView == null;
-        if (created) {
-            makeRoomForRenderer();
-            bindWebViewToTab(targetTab, acquireWebView());
-        }
-        webView = targetTab.liveView;
-        if (!singleRendererSwap && previousView != null && previousView != webView) applyPerformanceMode(previousView);
-        applyPerformanceMode(webView);
-        targetTab.lastActiveAt = SystemClock.uptimeMillis();
-        if (webView.getParent() instanceof ViewGroup) ((ViewGroup) webView.getParent()).removeView(webView);
-        webContainer.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        webView.onResume();
-        resetWebViewTransform(webView);
-        webView.requestFocus(View.FOCUS_DOWN);
-
-        advanceNavigationSequence();
-        preparedInjection = null;
-        pageCommitted = true;
-        pageFinished = webView.getProgress() >= 100;
-        injectedStartSequence = -1;
-        injectedEndSequence = -1;
-
-        if (created) {
-            boolean restored = restoreWebViewState(webView, targetTab.state);
-            targetTab.state = null;
-            if (!restored) {
-                if (isHomeUrl(targetTab.url)) showHome();
-                else if (isQrScannerUrl(targetTab.url)) showQrScannerPage();
-                else loadNetworkUrl(webView, targetTab.url);
-            } else {
-                currentPageUrl = webView.getUrl() == null ? targetTab.url : webView.getUrl();
-                currentPageHost = hostOf(currentPageUrl);
-                if (isHomeUrl(currentPageUrl)) {
-                    renderedHomeKeys.remove(webView);
-                    showHome();
-                } else if (isQrScannerUrl(currentPageUrl)) {
-                    showQrScannerPage();
-                } else if (isNetworkPage(currentPageUrl)) {
-                    prepareNetworkDestination(webView, currentPageUrl, currentPageHost);
-                    watchInitialNetworkNavigation(webView, currentPageUrl);
-                } else if (isOfflineUrl(currentPageUrl)) {
-                    prepareOfflineDestination(webView, currentPageUrl);
-                } else {
-                    applyPageAccessPolicy(webView, currentPageUrl);
-                    appliedSiteSettings.remove(webView);
-                }
-            }
-        } else {
-            currentPageUrl = webView.getUrl() == null ? targetTab.url : webView.getUrl();
-            currentPageHost = hostOf(currentPageUrl);
-        }
-
-        pageHosts.put(webView, currentPageHost == null ? "" : currentPageHost);
-        if (addressBar != null && addressBar.hasFocus()) {
-            addressBar.clearFocus();
-            hideKeyboard();
-        }
-        updateAddressBar(true);
-        resumeQrScannerIfNeeded();
-        scheduleHotWebViewTrim();
-        requestChromeUpdate();
-        persistSession();
-    }
-
-    private void closeCurrentTab() {
-        if (tabs.size() <= 1) {
-            resetOnlyTabToHome(true);
-            return;
-        }
-        int closingIndex = currentTabIndex;
-        BrowserTab closing = tabs.get(closingIndex);
-        rememberClosedTab(closing);
-        if (webView != null && webView.getParent() == webContainer) webContainer.removeView(webView);
-        destroyTabView(closing, false);
-        tabs.remove(closingIndex);
-        int target = Math.min(closingIndex, tabs.size() - 1);
-        currentTabIndex = -1;
-        webView = null;
-        activateTab(target);
-    }
-
-    private void resetOnlyTabToHome(boolean remember) {
-        if (tabs.size() == 0) tabs.add(new BrowserTab());
-        BrowserTab tab = tabs.get(0);
-        if (remember) rememberClosedTab(tab);
-        tab.title = "新标签页";
-        final String target = configuredHomeUrl();
-        tab.url = target;
-        tab.state = null;
-        tab.pinned = false;
-        if (webView != null) {
-            try { webView.stopLoading(); webView.clearHistory(); } catch (RuntimeException ignored) {}
-        }
-        currentTabIndex = 0;
-        openConfiguredHome();
-        uiHandler.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (webView != null && (isHomeUrl(target) ? isHomeUrl(webView.getUrl()) : target.equals(webView.getUrl())))
-                    webView.clearHistory();
-            }
-        }, 250L);
-        persistSession();
-    }
-
-    protected void rememberClosedTab(BrowserTab tab) {
-        if (tab == null || tab.url == null || isInternalBrowserUrl(tab.url)) return;
-        BrowserTab copy = new BrowserTab();
-        copy.title = tab.title;
-        copy.url = tab.url;
-        copy.pinned = tab.pinned;
-        closedTabs.add(0, copy);
-        while (closedTabs.size() > 12) closedTabs.remove(closedTabs.size() - 1);
-    }
-
-    private void showTabTools() {
-        String[] items = new String[] {
-                "搜索标签页",
-                "重新打开最近关闭的标签" + (closedTabs.size() == 0 ? " · 无记录" : " · " + closedTabs.size()),
-                "复制当前标签",
-                "关闭其他未固定标签",
-                "冻结未固定的后台标签",
-                "关闭全部并返回主页"
-        };
-        int[] icons = new int[] { BrowserIconView.SEARCH, BrowserIconView.RELOAD, BrowserIconView.PLUS,
-                BrowserIconView.CLOSE, BrowserIconView.SPEED, BrowserIconView.HOME };
-        showActionSheet("标签页工具", tabs.size() + " 个标签", items, icons, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) showTabSearch();
-                else if (which == 1) reopenClosedTab();
-                else if (which == 2) duplicateCurrentTab();
-                else if (which == 3) closeOtherTabs();
-                else if (which == 4) {
-                    int frozen = 0;
-                    for (int i = 0; i < tabs.size(); i++) {
-                        BrowserTab tab = tabs.get(i);
-                        if (i != currentTabIndex && !tab.pinned && tab.liveView != null) {
-                            freezeTab(tab);
-                            frozen++;
-                        }
-                    }
-                    if (frozen == 0) {
-                        toast("没有可冻结的未固定后台标签");
-                        showTabTools();
-                    } else toast("已冻结 " + frozen + " 个后台标签");
-                } else closeAllTabs();
-            }
-        });
-    }
-
-    private void reopenClosedTab() {
-        if (closedTabs.size() == 0) { toast("没有最近关闭的标签"); showTabTools(); return; }
-        if (tabs.size() >= MAX_TABS) { toast("标签页已达到上限"); showTabTools(); return; }
-        BrowserTab closed = closedTabs.remove(0);
-        BrowserTab tab = new BrowserTab();
-        tab.title = closed.title;
-        tab.url = closed.url;
-        tab.pinned = closed.pinned;
-        tabs.add(tab);
-        activateTab(tabs.size() - 1);
-    }
-
-    private void duplicateCurrentTab() {
-        if (currentTabIndex < 0 || currentTabIndex >= tabs.size()) return;
-        if (tabs.size() >= MAX_TABS) { toast("标签页已达到上限"); showTabTools(); return; }
-        saveCurrentTab();
-        BrowserTab current = tabs.get(currentTabIndex);
-        BrowserTab duplicate = new BrowserTab();
-        duplicate.title = current.title;
-        duplicate.url = current.url;
-        tabs.add(duplicate);
-        activateTab(tabs.size() - 1);
-    }
-
-    private void closeOtherTabs() {
-        if (tabs.size() <= 1) { toast("没有其他标签"); showTabTools(); return; }
-        BrowserTab current = tabs.get(currentTabIndex);
-        int closed = 0;
-        for (int i = tabs.size() - 1; i >= 0; i--) {
-            BrowserTab tab = tabs.get(i);
-            if (tab == current || tab.pinned) continue;
-            rememberClosedTab(tab);
-            destroyTabView(tab, false);
-            tabs.remove(i);
-            closed++;
-        }
-        currentTabIndex = tabs.indexOf(current);
-        renderedTabCount = null;
-        persistSession();
-        requestChromeUpdate();
-        if (closed == 0) {
-            toast("其他标签均已固定");
-            showTabTools();
-        } else toast("已关闭 " + closed + " 个标签");
-    }
-
-    private void closeAllTabs() {
-        BrowserTab active = currentTabIndex >= 0 && currentTabIndex < tabs.size() ? tabs.get(currentTabIndex) : null;
-        for (BrowserTab tab : new ArrayList<BrowserTab>(tabs)) {
-            rememberClosedTab(tab);
-            if (tab != active) destroyTabView(tab, false);
-        }
-        tabs.clear();
-        if (active == null) active = new BrowserTab();
-        else scriptTabValues.removeTab(active.scriptTabId);
-        tabs.add(active);
-        currentTabIndex = 0;
-        resetOnlyTabToHome(false);
-    }
-
-    private static void centerDialogTitle(final AlertDialog dialog, final String titleText) {
+    static void centerDialogTitle(final AlertDialog dialog, final String titleText) {
         if (dialog == null || dialog.getWindow() == null) return;
         final View decor = dialog.getWindow().getDecorView();
         applyCenteredTitle(decor, titleText);
@@ -6045,138 +5711,6 @@ public class BrowserCore extends Activity implements Runnable {
         return null;
     }
 
-    private void showTabSearch() {
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint("标题或网址");
-        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("搜索标签页").setView(input)
-                .setPositiveButton("搜索", null)
-                .setNegativeButton("取消", null).create();
-        dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
-            @Override public void onCancel(DialogInterface ignored) { showTabTools(); }
-        });
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                centerDialogTitle(dialog, "搜索标签页");
-                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View ignored) { dialog.dismiss(); showTabTools(); }
-                });
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View ignored) {
-                        String query = input.getText().toString().trim().toLowerCase(Locale.US);
-                        final ArrayList<Integer> matches = new ArrayList<Integer>();
-                        for (int i = 0; i < tabs.size(); i++) {
-                            BrowserTab tab = tabs.get(i);
-                            if (query.length() == 0 || tab.title.toLowerCase(Locale.US).contains(query) || tab.url.toLowerCase(Locale.US).contains(query)) matches.add(Integer.valueOf(i));
-                        }
-                        if (matches.size() == 0) { input.setError("没有匹配的标签"); return; }
-                        String[] labels = new String[matches.size()];
-                        for (int i = 0; i < labels.length; i++) {
-                            BrowserTab tab = tabs.get(matches.get(i).intValue());
-                            labels[i] = safeTitle(tab.title, tab.url) + "\n" + tab.url;
-                        }
-                        dialog.dismiss();
-                        new AlertDialog.Builder(BrowserCore.this).setTitle("匹配标签").setItems(labels, new DialogInterface.OnClickListener() {
-                            @Override public void onClick(DialogInterface dialog, int which) { activateTab(matches.get(which).intValue()); }
-                        }).setNegativeButton("返回", new DialogInterface.OnClickListener() {
-                            @Override public void onClick(DialogInterface dialog, int which) { showTabSearch(); }
-                        }).setOnCancelListener(new DialogInterface.OnCancelListener() {
-                            @Override public void onCancel(DialogInterface dialog) { showTabSearch(); }
-                        }).show();
-                    }
-                });
-            }
-        });
-        dialog.show();
-    }
-
-    protected void saveCurrentTab() {
-        if (tabs.size() == 0 || currentTabIndex < 0 || currentTabIndex >= tabs.size() || webView == null) return;
-        BrowserTab tab = tabs.get(currentTabIndex);
-        updateTabForView(webView, webView.getUrl(), webView.getTitle());
-        tab.lastActiveAt = SystemClock.uptimeMillis();
-    }
-
-    private void updateCurrentTab(String url, String title) {
-        if (tabs.size() == 0 || currentTabIndex < 0 || currentTabIndex >= tabs.size()) return;
-        BrowserTab tab = tabs.get(currentTabIndex);
-        if (url != null) tab.url = url;
-        if (title != null && title.length() > 0) tab.title = title;
-    }
-
-    private void scheduleHotWebViewTrim() {
-        if (hotTrimPending || webContainer == null) return;
-        hotTrimPending = true;
-        webContainer.postOnAnimation(new Runnable() {
-            @Override public void run() {
-                hotTrimPending = false;
-                enforceHotWebViewLimit();
-            }
-        });
-    }
-
-    /**
-     * Via-style victim: prefer tabs outside the +/- window, then tabs idle past five minutes,
-     * and only then the least recently active tab. The current tab and the live view are never
-     * candidates. Returns null when nothing can be frozen.
-     */
-    protected BrowserTab hotFreezeCandidate() {
-        long now = SystemClock.uptimeMillis();
-        BrowserTab outside = null;
-        BrowserTab stale = null;
-        BrowserTab oldest = null;
-        for (int i = 0; i < tabs.size(); i++) {
-            BrowserTab candidate = tabs.get(i);
-            if (i == currentTabIndex || candidate.liveView == null || candidate.liveView == webView) continue;
-            boolean insideWindow = i >= currentTabIndex - HOT_WINDOW_BEFORE && i <= currentTabIndex + HOT_WINDOW_AFTER;
-            if (!insideWindow && (outside == null || candidate.lastActiveAt < outside.lastActiveAt)) outside = candidate;
-            if (insideWindow && now - candidate.lastActiveAt > HOT_WINDOW_IDLE_MS &&
-                    (stale == null || candidate.lastActiveAt < stale.lastActiveAt)) stale = candidate;
-            if (oldest == null || candidate.lastActiveAt < oldest.lastActiveAt) oldest = candidate;
-        }
-        if (outside != null) return outside;
-        if (stale != null) return stale;
-        return oldest;
-    }
-
-    /** Releases an older background renderer before allocation, never after the memory peak. */
-    private void makeRoomForRenderer() {
-        if (deviceProfile == null) return;
-        int limit = deviceProfile.hotWebViewLimit(performanceMode);
-        while (liveWebViewCount() >= limit) {
-            BrowserTab victim = hotFreezeCandidate();
-            if (victim == null) return;
-            freezeTab(victim);
-        }
-    }
-
-    private void enforceHotWebViewLimit() {
-        if (deviceProfile == null) return;
-        int limit = deviceProfile.hotWebViewLimit(performanceMode);
-        while (liveWebViewCount() > limit) {
-            BrowserTab victim = hotFreezeCandidate();
-            if (victim == null) break;
-            freezeTab(victim);
-        }
-        // Via also reclaims a retained page once it goes stale, even below the hard ceiling.
-        long now = SystemClock.uptimeMillis();
-        for (int i = 0; i < tabs.size(); i++) {
-            BrowserTab candidate = tabs.get(i);
-            if (i == currentTabIndex || candidate.liveView == null || candidate.liveView == webView) continue;
-            boolean insideWindow = i >= currentTabIndex - HOT_WINDOW_BEFORE && i <= currentTabIndex + HOT_WINDOW_AFTER;
-            if (insideWindow && now - candidate.lastActiveAt > HOT_WINDOW_IDLE_MS) freezeTab(candidate);
-        }
-    }
-
-    protected void freezeTab(BrowserTab tab) {
-        if (tab == null || tab.liveView == null || tab.liveView == webView) return;
-        WebView view = tab.liveView;
-        updateTabForView(view, view.getUrl(), view.getTitle());
-        tab.state = captureWebViewState(view);
-        destroyTabView(tab, true);
-        trimColdTabStates();
-    }
-
     /** Prevents oversized WebView history bundles from exhausting RAM or Binder saved state. */
     protected static Bundle captureWebViewState(WebView view) {
         if (view == null) return null;
@@ -6194,162 +5728,10 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private static boolean restoreWebViewState(WebView view, Bundle state) {
+    static boolean restoreWebViewState(WebView view, Bundle state) {
         if (view == null || state == null) return false;
         try { return view.restoreState(state) != null; }
         catch (RuntimeException ignored) { return false; }
-    }
-
-    protected static boolean isBoundedTabState(Bundle state) {
-        Parcel parcel = null;
-        try {
-            parcel = Parcel.obtain();
-            state.writeToParcel(parcel, 0);
-            return parcel.dataSize() <= MAX_WEBVIEW_STATE_BYTES;
-        } catch (RuntimeException ignored) { return false; }
-        finally { if (parcel != null) parcel.recycle(); }
-    }
-
-    private boolean isRestorableTabUrl(String url) {
-        if (url == null || url.length() == 0 || url.length() > MAX_SAVED_TAB_URL_CHARS) return false;
-        if (isHomeUrl(url) || isQrScannerUrl(url) || isOfflineUrl(url)) return true;
-        if (!isNetworkPage(url)) return false;
-        try { NetworkSecurity.parseHttpUrl(url); return true; }
-        catch (Exception ignored) { return false; }
-    }
-
-    /** Only lightweight metadata belongs in the Activity parcel; background histories stay out. */
-    protected Bundle captureTabMetadata() {
-        int count = Math.min(tabs.size(), MAX_TABS);
-        if (count == 0) return null;
-        int selected = Math.max(0, Math.min(currentTabIndex, count - 1));
-        byte[][] urls = new byte[count][];
-        byte[][] titles = new byte[count][];
-        boolean[] replaced = new boolean[count];
-        byte[] home = HOME_URL.getBytes(StandardCharsets.UTF_8);
-        int bytes = 16 + count * 9;
-        for (int i = 0; i < count; i++) {
-            BrowserTab tab = tabs.get(i);
-            replaced[i] = !isRestorableTabUrl(tab.url);
-            urls[i] = replaced[i] ? home : tab.url.getBytes(StandardCharsets.UTF_8);
-            String title = tab.title == null ? "" : tab.title;
-            if (title.length() > MAX_SAVED_TAB_TITLE_CHARS) title = title.substring(0, MAX_SAVED_TAB_TITLE_CHARS);
-            titles[i] = title.getBytes(StandardCharsets.UTF_8);
-            bytes += urls[i].length + titles[i].length;
-        }
-        // Reserve ample room for Bundle/key/byte-array parcel headers. UTF-8 retains ordinary
-        // ASCII URLs efficiently. If pathological URLs exceed the total budget, retain every
-        // tab slot and prefer preserving the selected URL, rather than truncating valid URLs.
-        while (bytes > MAX_TAB_METADATA_BYTES - 1024) {
-            int largest = -1;
-            for (int i = 0; i < count; i++) {
-                if (i != selected && urls[i].length > home.length &&
-                        (largest < 0 || urls[i].length > urls[largest].length)) largest = i;
-            }
-            if (largest < 0 && urls[selected].length > home.length) largest = selected;
-            if (largest < 0) return null;
-            bytes -= urls[largest].length - home.length;
-            urls[largest] = home;
-            replaced[largest] = true;
-        }
-        Parcel parcel = null;
-        try {
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream(bytes);
-            DataOutputStream output = new DataOutputStream(buffer);
-            output.writeInt(1);
-            output.writeInt(count);
-            output.writeInt(selected);
-            int replacements = 0;
-            for (boolean value : replaced) if (value) replacements++;
-            output.writeInt(replacements);
-            for (int i = 0; i < count; i++) {
-                output.writeInt(urls[i].length);
-                output.write(urls[i]);
-                output.writeInt(titles[i].length);
-                output.write(titles[i]);
-                output.writeBoolean(tabs.get(i).pinned);
-            }
-            Bundle metadata = new Bundle();
-            metadata.putByteArray("data", buffer.toByteArray());
-            parcel = Parcel.obtain();
-            metadata.writeToParcel(parcel, 0);
-            return parcel.dataSize() <= MAX_TAB_METADATA_BYTES ? metadata : null;
-        } catch (IOException | RuntimeException ignored) { return null; }
-        finally { if (parcel != null) parcel.recycle(); }
-    }
-
-    private static String readTabMetadataString(DataInputStream input, int maxChars) throws IOException {
-        int length = input.readInt();
-        if (length < 0 || length > maxChars * 4 || length > input.available()) throw new IOException("Invalid tab string");
-        byte[] bytes = new byte[length];
-        input.readFully(bytes);
-        String value = new String(bytes, StandardCharsets.UTF_8);
-        if (value.length() > maxChars) throw new IOException("Tab string too long");
-        return value;
-    }
-
-    private boolean restoreTabMetadata(Bundle savedState) {
-        if (savedState == null) return false;
-        try {
-            Bundle metadata = savedState.getBundle(STATE_TABS);
-            byte[] bytes = metadata == null ? null : metadata.getByteArray("data");
-            if (bytes == null || bytes.length > MAX_TAB_METADATA_BYTES - 1024) return false;
-            DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes));
-            if (input.readInt() != 1) return false;
-            int count = input.readInt();
-            int selected = input.readInt();
-            int replacements = input.readInt();
-            if (count < 1 || count > MAX_TABS || selected < 0 || selected >= count ||
-                    replacements < 0 || replacements > count) return false;
-            ArrayList<BrowserTab> restored = new ArrayList<BrowserTab>(count);
-            for (int i = 0; i < count; i++) {
-                BrowserTab tab = new BrowserTab();
-                tab.url = readTabMetadataString(input, MAX_SAVED_TAB_URL_CHARS);
-                tab.title = readTabMetadataString(input, MAX_SAVED_TAB_TITLE_CHARS);
-                tab.pinned = input.readBoolean();
-                if (!isRestorableTabUrl(tab.url)) return false;
-                restored.add(tab);
-            }
-            if (input.available() != 0) return false;
-            tabs.clear();
-            tabs.addAll(restored);
-            currentTabIndex = selected;
-            BrowserTab active = tabs.get(selected);
-            bindWebViewToTab(active, webView);
-            active.lastActiveAt = SystemClock.uptimeMillis();
-            if (replacements > 0) toast("部分超长标签地址已恢复为主页，请从历史记录重新打开");
-            return true;
-        } catch (IOException | RuntimeException ignored) { return false; }
-    }
-
-    private void trimColdTabStates() {
-        int limit = deviceProfile == null ? 2 : deviceProfile.coldTabStateLimit(performanceMode);
-        int count = 0;
-        for (int i = 0; i < tabs.size(); i++) if (i != currentTabIndex && tabs.get(i).state != null) count++;
-        while (count > limit) {
-            BrowserTab oldest = null;
-            for (int i = 0; i < tabs.size(); i++) {
-                BrowserTab candidate = tabs.get(i);
-                if (i == currentTabIndex || candidate.state == null) continue;
-                if (oldest == null || candidate.lastActiveAt < oldest.lastActiveAt) oldest = candidate;
-            }
-            if (oldest == null) return;
-            oldest.state = null;
-            count--;
-        }
-    }
-
-    protected void destroyTabView(BrowserTab tab, boolean keepState) {
-        if (tab == null) return;
-        if (!keepState) {
-            tab.state = null;
-            scriptTabValues.removeTab(tab.scriptTabId);
-        }
-        if (tab.liveView == null) return;
-        WebView view = tab.liveView;
-        tab.liveView = null;
-        if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
-        destroyWebView(view);
     }
 
     private void recoverFromRendererLoss() {
@@ -6365,7 +5747,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (reloadUrl == null || reloadUrl.length() == 0) reloadUrl = HOME_URL;
         if (customView != null) exitFullscreen();
         ArrayList<WebView> affected = new ArrayList<WebView>();
-        for (BrowserTab tab : tabs) {
+        for (BrowserTab tab : tabs().list) {
             if (tab.liveView != null && !affected.contains(tab.liveView)) {
                 updateTabForView(tab.liveView, tab.liveView.getUrl(), tab.liveView.getTitle());
                 affected.add(tab.liveView);
@@ -6375,7 +5757,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
         for (WebView view : affected) destroyWebView(view);
 
-        BrowserTab active = currentTabIndex >= 0 && currentTabIndex < tabs.size() ? tabs.get(currentTabIndex) : null;
+        BrowserTab active = tabs().activeIndex >= 0 && tabs().activeIndex < tabs().list.size() ? tabs().list.get(tabs().activeIndex) : null;
         webView = createConfiguredWebView();
         applyPerformanceMode(webView);
         if (active != null) {
@@ -6659,7 +6041,7 @@ public class BrowserCore extends Activity implements Runnable {
                         CookieManager.getInstance().removeAllCookies(new ValueCallback<Boolean>() {
                             @Override public void onReceiveValue(Boolean value) { CookieManager.getInstance().flush(); }
                         });
-                        for (BrowserTab tab : tabs) if (tab.liveView != null) {
+                        for (BrowserTab tab : tabs().list) if (tab.liveView != null) {
                             tab.liveView.clearCache(true);
                             tab.liveView.clearFormData();
                             tab.liveView.clearHistory();
@@ -6669,7 +6051,7 @@ public class BrowserCore extends Activity implements Runnable {
                         services.downloads().clear();
                         if (siteSettingsStore != null) siteSettingsStore.clearAll();
                         appliedSiteSettings.clear();
-                        for (BrowserTab tab : tabs) if (tab.liveView != null) applySiteSettings(tab.liveView, pageHostFor(tab.liveView));
+                        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applySiteSettings(tab.liveView, pageHostFor(tab.liveView));
                         android.webkit.WebStorage.getInstance().deleteAllData();
                         android.webkit.GeolocationPermissions.getInstance().clearAll();
                         android.webkit.WebViewDatabase database = android.webkit.WebViewDatabase.getInstance(BrowserCore.this);
@@ -6693,7 +6075,7 @@ public class BrowserCore extends Activity implements Runnable {
             CookieManager.getInstance().flush();
         } catch (RuntimeException ignored) {}
         try { WebStorage.getInstance().deleteAllData(); } catch (RuntimeException ignored) {}
-        for (BrowserTab tab : tabs) if (tab.liveView != null) {
+        for (BrowserTab tab : tabs().list) if (tab.liveView != null) {
             try { tab.liveView.clearCache(true); } catch (RuntimeException ignored) {}
             try { tab.liveView.clearFormData(); } catch (RuntimeException ignored) {}
             try { tab.liveView.clearHistory(); } catch (RuntimeException ignored) {}
@@ -6874,8 +6256,8 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     protected void applyPerformanceMode() {
-        for (BrowserTab tab : tabs) if (tab.liveView != null) applyPerformanceMode(tab.liveView);
-        enforceHotWebViewLimit();
+        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applyPerformanceMode(tab.liveView);
+        tabs().enforceHotWebViewLimit();
     }
 
     protected void applyPerformanceMode(WebView target) {
@@ -6888,13 +6270,13 @@ public class BrowserCore extends Activity implements Runnable {
 
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        // Chromium rasterizes visible content on demand. Hidden hot tabs do not need
+        // Chromium rasterizes visible content on demand. Hidden hot tabs().list do not need
         // pre-rasterized tiles competing with the active page for memory and GPU work.
         settings.setOffscreenPreRaster(false);
         settings.setLoadsImagesAutomatically(true);
 
         try {
-            // Only the visible renderer stays IMPORTANT. Hot background tabs remain
+            // Only the visible renderer stays IMPORTANT. Hot background tabs().list remain
             // restorable but cannot compete at the same OOM/CPU scheduling class.
             boolean active = target == webView;
             target.setRendererPriorityPolicy(active ? WebView.RENDERER_PRIORITY_IMPORTANT : WebView.RENDERER_PRIORITY_BOUND, !active);
@@ -6903,7 +6285,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     private void applyDesktopMode() {
-        for (BrowserTab tab : tabs) if (tab.liveView != null) applyDesktopMode(tab.liveView);
+        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applyDesktopMode(tab.liveView);
     }
 
     private void applyDesktopMode(WebView target) {
@@ -6989,7 +6371,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     private void applyCookiePolicyToAll() {
-        for (BrowserTab tab : tabs) {
+        for (BrowserTab tab : tabs().list) {
             if (tab.liveView == null) continue;
             appliedSiteSettings.remove(tab.liveView);
             applySiteSettings(tab.liveView, pageHostFor(tab.liveView));
@@ -7010,7 +6392,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
 
         // Update all tab backgrounds
-        for (BrowserTab tab : tabs) {
+        for (BrowserTab tab : tabs().list) {
             if (tab.liveView != null) {
                 tab.liveView.setBackgroundColor(nightMode ? DARK_WEB : WHITE);
             }
@@ -7044,7 +6426,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     protected void applyDarkMode() {
         applyThemeSignal();
-        for (BrowserTab tab : tabs) if (tab.liveView != null) applyDarkMode(tab.liveView);
+        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applyDarkMode(tab.liveView);
         applyChromeTheme();
         refreshActiveSheetTheme();
     }
@@ -7455,7 +6837,7 @@ public class BrowserCore extends Activity implements Runnable {
             forwardButton.setEnabled(canForward);
             forwardButton.setAlpha(canForward ? 1f : .32f);
         }
-        int tabCount = tabs.size();
+        int tabCount = tabs().list.size();
         if (renderedTabCount == null || renderedTabCount.intValue() != tabCount) {
             renderedTabCount = Integer.valueOf(tabCount);
             tabButton.setCount(tabCount);
@@ -7472,7 +6854,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Tab switches must reset the visible host even if the address field still holds focus. */
-    private void updateAddressBar(boolean force) {
+    void updateAddressBar(boolean force) {
         if (addressBar == null || (!force && addressBar.hasFocus())) return;
         String url = currentPageUrl;
         String display = "";
@@ -7617,67 +6999,17 @@ public class BrowserCore extends Activity implements Runnable {
         return ErrorText.message(e, 180);
     }
 
-
-
-
-
-
-
-
-
     protected void updateFilterSubscriptions(boolean automatic) {
         protection().updateFilterSubscriptions(automatic);
     }
 
-
-    protected void applyRestoredTabs() {
-        webContainer.removeAllViews();
-        ArrayList<WebView> oldViews = new ArrayList<WebView>();
-        for (BrowserTab tab : tabs) if (tab.liveView != null && !oldViews.contains(tab.liveView)) oldViews.add(tab.liveView);
-        for (WebView old : oldViews) destroyWebView(old);
-        scriptTabValues.clear();
-        tabs.clear();
-        closedTabs.clear();
-        if (restoreTabs) {
-            List<BrowserDataStore.SessionTab> restored = dataStore.restoreSession();
-            for (BrowserDataStore.SessionTab item : restored) {
-                BrowserTab tab = new BrowserTab();
-                tab.title = item.title;
-                tab.url = item.url;
-                tab.pinned = item.pinned;
-                tabs.add(tab);
-            }
-        }
-        if (tabs.size() == 0) {
-            BrowserTab home = new BrowserTab();
-            home.url = configuredHomeUrl();
-            tabs.add(home);
-        }
-        currentTabIndex = restoreTabs ? Math.min(dataStore.restoredSessionIndex(), tabs.size() - 1) : 0;
-        BrowserTab active = tabs.get(currentTabIndex);
-        webView = createConfiguredWebView();
-        bindWebViewToTab(active, webView);
-        applyPerformanceMode(webView);
-        active.lastActiveAt = SystemClock.uptimeMillis();
-        webContainer.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        currentPageUrl = active.url;
-        currentPageHost = hostOf(active.url);
-        pageHosts.put(webView, currentPageHost);
-        if (isHomeUrl(active.url)) showHome();
-        else if (isQrScannerUrl(active.url)) showQrScannerPage();
-        else loadNetworkUrl(webView, active.url);
-        renderedTabCount = null;
-        requestChromeUpdate();
-    }
-
     protected void persistSession() {
         if (dataStore == null) return;
-        saveCurrentTab();
+        tabs().saveCurrentTab();
         ArrayList<BrowserDataStore.SessionTab> snapshot = new ArrayList<BrowserDataStore.SessionTab>();
-        for (BrowserTab tab : tabs) snapshot.add(new BrowserDataStore.SessionTab(tab.title, tab.url, tab.pinned));
-        dataStore.saveSession(snapshot, currentTabIndex);
+        for (BrowserTab tab : tabs().list) snapshot.add(new BrowserDataStore.SessionTab(tab.title, tab.url, tab.pinned));
+        dataStore.saveSession(snapshot, tabs().activeIndex);
     }
-
 
     protected static boolean isExternalHttpIntent(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return false;
@@ -7686,9 +7018,6 @@ public class BrowserCore extends Activity implements Runnable {
             return true;
         } catch (Exception ignored) { return false; }
     }
-
-
-
 
     protected void handleBrowserBack() {
         if (nativeQrScanner != null) {
@@ -7705,8 +7034,8 @@ public class BrowserCore extends Activity implements Runnable {
         } else if (webView != null && webView.canGoBack()) {
             goBackWebView(webView);
             scheduleRestoredHomeRepair(webView);
-        } else if (tabs.size() > 1) {
-            closeCurrentTab();
+        } else if (tabs().list.size() > 1) {
+            tabs().closeCurrentTab();
         } else {
             if (clearDataOnExit) clearDataForExit();
             finishAfterTransition();
@@ -7722,23 +7051,6 @@ public class BrowserCore extends Activity implements Runnable {
         cachedHomeKey = "";
         cachedHomeHtml = "";
         if (severe) scriptTabValues.trimMemory();
-    }
-
-
-
-
-
-
-
-
-    protected void releaseInactiveTabStates() {
-        ArrayList<BrowserTab> inactive = new ArrayList<BrowserTab>();
-        for (int i = 0; i < tabs.size(); i++) if (i != currentTabIndex && tabs.get(i).liveView != null) inactive.add(tabs.get(i));
-        for (BrowserTab tab : inactive) freezeTab(tab);
-    }
-
-    protected void clearColdTabBundles() {
-        for (int i = 0; i < tabs.size(); i++) if (i != currentTabIndex) tabs.get(i).state = null;
     }
 
 }

@@ -25,10 +25,17 @@ final class AdBlockStartupBehaviorHarness {
     Bundle startupSavedState;
     Object dataStore;
     final List<BrowserTab> tabs = new ArrayList<BrowserTab>();
+    private final TabView tabView = new TabView();
+    /** Adapter so the extracted Core bodies can keep using the tabs() accessor. */
+    final class TabView {
+        final List<BrowserTab> list = tabs;
+        int activeIndex;
+        boolean restoreTabMetadata(Bundle state) { return false; }
+    }
+    TabView tabs() { return tabView; }
     final Map<WebView, String> renderedHomeKeys = new HashMap<WebView, String>();
     String configuredHome = HOME_URL, restoredSessionUrl = "", navigated = "", route = "";
     int navigations, cosmeticRefreshes, notifications, reloads, updates, publishedCallbacks, failureCallbacks;
-    int currentTabIndex;
     @@READINESS@@
     @@DEFERRED@@
 

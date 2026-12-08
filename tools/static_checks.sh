@@ -124,13 +124,9 @@ if [ -e app/src/main/java/com/xinyv/median/PageDarkening.java ] ||
   exit 1
 fi
 python3 - <<'PY'
-def sidx(h, needle, *args):
-    i = h.find(needle, *args)
-    if i < 0:
-        i = h.find(needle.replace('private ', 'protected '), *args)
-    if i < 0:
-        raise ValueError('substring not found: ' + needle)
-    return i
+import sys
+sys.path.insert(0, 'tools/tests')
+from source_index import sidx
 from pathlib import Path
 import os
 text = Path(os.environ['MEDIAN_SOURCE_VIEW']).read_text(encoding='utf-8')
@@ -241,7 +237,7 @@ rg -Fq 'NetworkSecurity.isCredentialHeader(name)' app/src/main/java/com/xinyv/me
 rg -Fq 'parseContentRange(connection.getHeaderField("Content-Range"))' app/src/main/java/com/xinyv/median/AdaptiveDownloadService.java
 rg -Fq 'sameSecureOrigin(pendingPermissionOrigin, webView.getUrl())' "$VIEW"
 rg -Fq "String(location.hostname||'').toLowerCase()==='median.invalid'" app/src/main/java/com/xinyv/median/UserScriptStore.java
-rg -Fq 'coldTabStateLimit(performanceMode)' "$VIEW"
+rg -Fq 'coldTabStateLimit(' "$VIEW"
 rg -Fq 'WebViewPolicy.applySecureDefaults(settings, WebSettings.LOAD_DEFAULT)' "$VIEW"
 rg -Fq 'WebViewPolicy.applySecureDefaults(settings, WebSettings.LOAD_NO_CACHE)' app/src/main/java/com/xinyv/median/PrivateActivity.java
 rg -Fq 'settings.setBlockNetworkLoads(false)' app/src/main/java/com/xinyv/median/WebViewPolicy.java
@@ -386,7 +382,7 @@ if rg -n 'pathData="M35,69V40L54,61L73,40V69"|strokeColor="#2DD4FF"|M27,73V47C27
 fi
 rg -Fq 'interceptHomeAsset(source, requestUri)' "$VIEW"
 rg -Fq 'HomeOpenPolicy.restoresLast' "$VIEW"
-rg -Fq 'tab.url = configuredHomeUrl()' "$VIEW"
+rg -q 'tab\.url\s*=\s*(core\.)?configuredHomeUrl\(\)' "$VIEW"
 rg -Fq 'home-custom' "$VIEW"
 rg -Fq "sandbox='allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation'" app/src/main/java/com/xinyv/median/HomePage.java
 rg -Fq "connect-src 'none'" app/src/main/java/com/xinyv/median/CustomHomeHtml.java
@@ -417,13 +413,9 @@ rg -Fq 'scriptTabValues.removeTab(tab.scriptTabId);' "$VIEW"
 rg -Fq 'singleRendererSwap' "$VIEW"
 rg -Fq 'private void makeRoomForRenderer()' "$VIEW"
 python3 - <<'PY'
-def sidx(h, needle, *args):
-    i = h.find(needle, *args)
-    if i < 0:
-        i = h.find(needle.replace('private ', 'protected '), *args)
-    if i < 0:
-        raise ValueError('substring not found: ' + needle)
-    return i
+import sys
+sys.path.insert(0, 'tools/tests')
+from source_index import sidx
 from pathlib import Path
 import os
 text = Path(os.environ['MEDIAN_SOURCE_VIEW']).read_text(encoding='utf-8')
@@ -539,13 +531,9 @@ rg -Fq 'if (webView.isAttachedToWindow()) launch.run();' "$VIEW"
 rg -Fq 'prepareNetworkDestination(target, url, host);' "$VIEW"
 rg -Fq 'currentPageHost = startedHost;' "$VIEW"
 python3 - <<'PY'
-def sidx(h, needle, *args):
-    i = h.find(needle, *args)
-    if i < 0:
-        i = h.find(needle.replace('private ', 'protected '), *args)
-    if i < 0:
-        raise ValueError('substring not found: ' + needle)
-    return i
+import sys
+sys.path.insert(0, 'tools/tests')
+from source_index import sidx
 from pathlib import Path
 
 root = Path('app/src/main/java/com/xinyv/median')

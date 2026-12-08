@@ -1,10 +1,7 @@
 'use strict';
 
 // A method moved into a superclass may be protected rather than private.
-function findSig(haystack, signature) {
-  const i = haystack.indexOf(signature);
-  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
-}
+const findSig = require('./source_view').findSignature;
 
 
 // Executes the current production methods, not a reimplementation of their decisions.

@@ -9,10 +9,7 @@ const jdk = option('--jdk', process.env.JAVA_HOME || 'D:/MedianToolchain/jdk17')
 fs.mkdirSync(out, { recursive: true });
 
 // A method moved into a superclass may be protected rather than private.
-function findSig(haystack, signature) {
-  const i = haystack.indexOf(signature);
-  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
-}
+const findSig = require('./source_view').findSignature;
 
 function extract(source, signature) {
   const begin = findSig(source, signature); if (begin < 0) throw new Error('Missing ' + signature);

@@ -536,7 +536,7 @@ final class BackupController {
         core.rebuildAdBlockRulesAsync(false);
         core.applyDarkMode();
         core.applyPerformanceMode();
-        core.applyRestoredTabs();
+        core.tabs().applyRestoredTabs();
         core.updateFilterSubscriptions(false);
         core.toast("完整备份已恢复：" + bookmarks + " 个书签、" + passwords + " 个密码条目");
     }}

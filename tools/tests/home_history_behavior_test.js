@@ -18,10 +18,7 @@ const source = sourceView.reviewSource(sourceOverride);
 
 // Production methods may live in a superclass and use protected visibility;
 // fall back to that spelling when the private signature is not found.
-function findSig(haystack, signature) {
-  const i = haystack.indexOf(signature);
-  return i >= 0 ? i : haystack.indexOf(signature.replace('    private ', '    protected '));
-}
+const findSig = require('./source_view').findSignature;
 
 const persistentOut = args.includes('--out');
 const out = path.resolve(persistentOut ? option('--out') : fs.mkdtempSync(path.join(os.tmpdir(), 'median-home-history-')));
@@ -86,7 +83,12 @@ public final class HomeHistoryRegression extends CallbackBase {
     boolean isHomeRenderCurrent(WebView view){return "render-current".equals(renderedHomeKeys.get(view));}
     void prepareHomeDestination(WebView view){}
     void scheduleHomeFaviconPrefetch(WebView view,List<HomePage.Shortcut> shortcuts,String key){}
-    void updateCurrentTab(String url,String title){}
+    TabView tabs(){return tabView;}
+    final TabView tabView=new TabView();
+    final class TabView{
+        void updateCurrentTab(String url,String title){}
+        void saveCurrentTab(){}
+    }
     void updateTabForView(WebView view,String url,String title){}
     void requestChromeUpdate(){}
     void retireMainFrameNavigation(WebView view,String url){}

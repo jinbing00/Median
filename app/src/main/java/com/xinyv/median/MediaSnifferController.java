@@ -319,7 +319,7 @@ final class MediaSnifferController {
                 else if (which == 1) core.downloads().sendToExternalDownloader(resource.url);
                 else if (which == 2) core.downloads().enqueueDownload(core.webView, resource.url,
                         core.webView == null ? null : core.webView.getSettings().getUserAgentString(), null, resource.mime);
-                else if (which == 3) core.openUrlInNewTab(resource.url, true);
+                else if (which == 3) core.tabs().openUrlInNewTab(resource.url, true);
                 else if (which == 4) {
                     android.content.ClipboardManager manager = (android.content.ClipboardManager) core.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                     if (manager != null) manager.setPrimaryClip(android.content.ClipData.newPlainText("媒体地址", resource.url));
