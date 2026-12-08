@@ -213,7 +213,7 @@ public class BrowserCore extends Activity implements Runnable {
     private View navigationBarBackground;
     private FrameLayout webContainer;
     protected WebView webView;
-    private EditText addressBar;
+    EditText addressBar;
     private HomeSearchOverlayController homeSearchController;
     private DownloadToolkit downloadToolkit;
     private ExternalNavigationController externalNavigation;
@@ -407,7 +407,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected NativeQrScanner nativeQrScanner;
     protected final Set<String> faviconFetchQueued = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<WebView, String> renderedHomeKeys = new ConcurrentHashMap<WebView, String>();
-    private String cachedHomeKey = "";
+    String cachedHomeKey = "";
     private String cachedHomeHtml = "";
 
     protected volatile long navigationSequence;
@@ -3121,11 +3121,11 @@ public class BrowserCore extends Activity implements Runnable {
             Uri uri = Uri.parse(url);
             String host = uri.getHost();
             if ("engine".equals(host)) {
-                setSearchEngine(uri.getQueryParameter("name"));
+                search().setSearchEngine(uri.getQueryParameter("name"));
             } else if ("search".equals(host)) {
                 final String engine = uri.getQueryParameter("engine");
                 final String query = uri.getQueryParameter("q");
-                setSearchEngine(engine);
+                search().setSearchEngine(engine);
                 prepareSubmittedNavigation(new Runnable() {
                     @Override public void run() { loadInput(query); }
                 });
@@ -3529,7 +3529,7 @@ public class BrowserCore extends Activity implements Runnable {
                 @Override public String externalAppMode() { return BrowserCore.this.externalAppMode(); }
                 @Override public int customSearchEngineCount() { return searchEngines.customEngines().size(); }
                 @Override public String homeOpenBehaviorLabel() { return BrowserCore.this.homeOpenBehaviorLabel(); }
-                @Override public String searchEngineLabel() { return BrowserCore.this.searchEngineLabel(); }
+                @Override public String searchEngineLabel() { return search().searchEngineLabel(); }
                 @Override public void toggleDesktopMode() {
                     desktopMode = !desktopMode;
                     prefs.edit().putBoolean("desktop", desktopMode).apply();
@@ -3634,10 +3634,10 @@ public class BrowserCore extends Activity implements Runnable {
                     BrowserCore.this.showHomeOpenBehaviorChoice(returnToCustomization);
                 }
                 @Override public void showSearchEngineDialog(Runnable returnAction) {
-                    BrowserCore.this.showSearchEngineDialog(returnAction);
+                    search().showSearchEngineDialog(returnAction);
                 }
                 @Override public void showCustomSearchList(Runnable returnAction) {
-                    BrowserCore.this.showCustomSearchList(returnAction);
+                    search().showCustomSearchList(returnAction);
                 }
             });
         }
@@ -3651,6 +3651,13 @@ public class BrowserCore extends Activity implements Runnable {
     SheetContentController sheetContent() {
         if (sheetContentController == null) sheetContentController = new SheetContentController(this);
         return sheetContentController;
+    }
+
+    private SearchController searchController;
+
+    SearchController search() {
+        if (searchController == null) searchController = new SearchController(this);
+        return searchController;
     }
 
     private MediaSnifferController mediaController;
@@ -3904,7 +3911,7 @@ public class BrowserCore extends Activity implements Runnable {
      * between loadUrl and the first frame, which otherwise leaves a blank page.
      * Shared by the native address bar and the home page's in-Web search field.
      */
-    private void prepareSubmittedNavigation(Runnable load) { inputCoordinator().prepareSubmittedNavigation(load); }
+    void prepareSubmittedNavigation(Runnable load) { inputCoordinator().prepareSubmittedNavigation(load); }
 
     /** Issues a held submit after the keyboard viewport has actually settled. */
     private void runPendingSubmittedNavigation() { inputCoordinator().runPendingSubmittedNavigation(); }
@@ -3947,22 +3954,11 @@ public class BrowserCore extends Activity implements Runnable {
             catch (Exception invalidUrl) { toast("网页地址无效"); return; }
             loadNetworkUrl(webView, candidate);
         } else {
-            loadSearch(text, searchEngine);
+            search().loadSearch(text, searchEngine);
         }
     }
 
-    private void loadSearch(String query, String engine) {
-        if (query == null || query.trim().length() == 0) return;
-        try {
-            String q = URLEncoder.encode(query.trim(), "UTF-8");
-            String url = searchEngines.template(engine).replace("%s", q);
-            loadNetworkUrl(webView, url);
-        } catch (Exception e) {
-            toast("无法创建搜索地址");
-        }
-    }
-
-    private void showHome() {
+    void showHome() {
         showHome(false);
     }
 
@@ -5389,9 +5385,9 @@ public class BrowserCore extends Activity implements Runnable {
                                         @Override public void onItem(int which) { handler.onItem(which); }
                                     });
                         }
-                        @Override public String searchEngineLabel() { return BrowserCore.this.searchEngineLabel(); }
+                        @Override public String searchEngineLabel() { return search().searchEngineLabel(); }
                         @Override public void showSearchEngineDialog(Runnable action) {
-                            BrowserCore.this.showSearchEngineDialog(action);
+                            search().showSearchEngineDialog(action);
                         }
                         @Override public void openBookmarkManager(Runnable action) {
                             librarySheet().openBookmarkManager(action);
@@ -5504,149 +5500,6 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private void showSearchEngineDialog() {
-        showSearchEngineDialog(this);
-    }
-
-    private void showSearchEngineDialog(final Runnable returnAction) {
-        DialogReturn back = new DialogReturn(BrowserCore.this, returnAction);
-        final List<SearchEngineStore.Engine> custom = searchEngines.customEngines();
-        final String[] values = new String[custom.size() + 5];
-        final String[] labels = new String[values.length];
-        values[0] = "google"; labels[0] = "Google";
-        values[1] = "baidu"; labels[1] = "百度";
-        values[2] = "bing"; labels[2] = "Bing";
-        values[3] = "metaso"; labels[3] = "秘塔AI";
-        for (int i = 0; i < custom.size(); i++) {
-            values[i + 4] = custom.get(i).id;
-            labels[i + 4] = custom.get(i).name;
-        }
-        values[values.length - 1] = "";
-        labels[labels.length - 1] = "＋ 添加自定义搜索引擎";
-        int checked = -1;
-        for (int i = 0; i < values.length - 1; i++) if (values[i].equals(searchEngine)) checked = i;
-        new AlertDialog.Builder(this).setTitle("默认搜索引擎").setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) {
-                if (which == values.length - 1) {
-                    dialog.dismiss();
-                    showCustomSearchEditor(null, returnAction);
-                    return;
-                }
-                setSearchEngine(values[which]);
-                dialog.dismiss();
-                if (isHomeUrl(currentPageUrl)) showHome();
-                continueSettingsPanel(returnAction);
-            }
-        }).setNegativeButton("取消", back).setOnCancelListener(back).show();
-    }
-
-    private void showCustomSearchList(final Runnable returnAction) {
-        final List<SearchEngineStore.Engine> engines = searchEngines.customEngines();
-        String[] labels = new String[engines.size() + 1];
-        for (int i = 0; i < engines.size(); i++) {
-            SearchEngineStore.Engine item = engines.get(i);
-            labels[i] = item.name + (item.id.equals(searchEngine) ? " · 默认" : "") + "\n" + item.template;
-        }
-        labels[labels.length - 1] = "＋ 添加搜索引擎";
-        new AlertDialog.Builder(this).setTitle("自定义搜索引擎").setItems(labels, new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) {
-                if (which == engines.size()) showCustomSearchEditor(null, returnAction);
-                else showCustomSearchActions(engines.get(which), returnAction);
-            }
-        }).setNegativeButton("返回", new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) { continueSettingsPanel(returnAction); }
-        }).setOnCancelListener(new DialogInterface.OnCancelListener() {
-            @Override public void onCancel(DialogInterface dialog) { continueSettingsPanel(returnAction); }
-        }).show();
-    }
-
-    private void showCustomSearchActions(final SearchEngineStore.Engine engine, final Runnable returnAction) {
-        String[] actions = new String[] { "设为默认", "重命名或修改地址", "删除" };
-        new AlertDialog.Builder(this).setTitle(engine.name).setItems(actions, new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) {
-                if (which == 0) {
-                    setSearchEngine(engine.id);
-                    if (isHomeUrl(currentPageUrl)) showHome();
-                    showCustomSearchList(returnAction);
-                } else if (which == 1) {
-                    showCustomSearchEditor(engine, returnAction);
-                } else {
-                    confirmDeleteSearchEngine(engine, returnAction);
-                }
-            }
-        }).setNegativeButton("返回", new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) { showCustomSearchList(returnAction); }
-        }).setOnCancelListener(new DialogInterface.OnCancelListener() {
-            @Override public void onCancel(DialogInterface dialog) { showCustomSearchList(returnAction); }
-        }).show();
-    }
-
-    private void confirmDeleteSearchEngine(final SearchEngineStore.Engine engine, final Runnable returnAction) {
-        new AlertDialog.Builder(this).setTitle("删除搜索引擎？").setMessage(engine.name)
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        searchEngines.delete(engine.id);
-                        if (engine.id.equals(searchEngine)) setSearchEngine("google");
-                        cachedHomeKey = "";
-                        if (isHomeUrl(currentPageUrl)) showHome();
-                        showCustomSearchList(returnAction);
-                    }
-                }).setNegativeButton("取消", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        showCustomSearchActions(engine, returnAction);
-                    }
-                }).setOnCancelListener(new DialogInterface.OnCancelListener() {
-                    @Override public void onCancel(DialogInterface dialog) {
-                        showCustomSearchActions(engine, returnAction);
-                    }
-                }).show();
-    }
-
-    private void showCustomSearchEditor(final SearchEngineStore.Engine existing, final Runnable returnAction) {
-        final EditText name = new EditText(this);
-        name.setHint("名称，例如 DuckDuckGo");
-        name.setSingleLine(true);
-        name.setText(existing == null ? "" : existing.name);
-        final EditText address = new EditText(this);
-        address.setHint("https://example.com/search?q=%s");
-        address.setText(existing == null ? "" : existing.template);
-        address.setSingleLine(true);
-        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        LinearLayout fields = new LinearLayout(this);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(18), 0, dp(18), 0);
-        fields.addView(name);
-        fields.addView(address);
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(existing == null ? "添加搜索引擎" : "编辑搜索引擎")
-                .setMessage("使用 %s 代表经过编码的搜索词，只允许 HTTPS 地址。")
-                .setView(fields).setPositiveButton(existing == null ? "保存并使用" : "保存", null)
-                .setNegativeButton("取消", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface ignored, int which) { showCustomSearchList(returnAction); }
-                }).create();
-        dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
-            @Override public void onCancel(DialogInterface ignored) { showCustomSearchList(returnAction); }
-        });
-        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
-            @Override public void onClick(View view) {
-                String label = name.getText().toString().trim();
-                String template = address.getText().toString().trim();
-                if (label.length() == 0) { toast("请输入搜索引擎名称"); return; }
-                if (!SearchEngineStore.validTemplate(template)) { toast("地址必须以 https:// 开头并包含 %s"); return; }
-                SearchEngineStore.Engine saved = existing == null
-                        ? searchEngines.add(label, template)
-                        : searchEngines.update(existing.id, label, template);
-                if (saved == null) { toast("无法保存搜索引擎"); return; }
-                if (existing == null) setSearchEngine(saved.id);
-                cachedHomeKey = "";
-                if (isHomeUrl(currentPageUrl)) showHome();
-                dialog.dismiss();
-                showCustomSearchList(returnAction);
-            }
-        });
-        dialog.show();
-    }
-
     void copyText(String label, String text, String confirmation) {
         android.content.ClipboardManager manager = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (manager == null) { toast("剪贴板不可用"); return; }
@@ -5695,10 +5548,6 @@ public class BrowserCore extends Activity implements Runnable {
         if (value == SiteSettingsStore.INHERIT) return SiteSettingsStore.ALLOW;
         if (value == SiteSettingsStore.ALLOW) return SiteSettingsStore.BLOCK;
         return SiteSettingsStore.INHERIT;
-    }
-
-    private String searchEngineLabel() {
-        return searchEngines == null ? "Google" : searchEngines.label(searchEngine);
     }
 
     private void showPerformancePanel() {
@@ -7024,13 +6873,6 @@ public class BrowserCore extends Activity implements Runnable {
         Dialogs.prompt(this, "隐私与数据处理", "书签、历史、标签、设置、脚本与过滤规则保存在本机；Median 不含广告、分析、遥测或同步服务。\n\n网站、搜索、翻译和订阅服务会收到正常网络请求。摄像头、麦克风与位置仅在 HTTPS 页面请求且你授权后提供。\n\n密码库使用 Keystore 与 AES-GCM。用户脚本是第三方代码，请只安装可信脚本。导出文件请自行保管。", "知道了");
     }
 
-    private void setSearchEngine(String engine) {
-        if (searchEngines == null || !searchEngines.contains(engine)) engine = "google";
-        searchEngine = engine;
-        prefs.edit().putString("search_engine", searchEngine).apply();
-        cachedHomeKey = "";
-    }
-
     protected void applyPerformanceMode() {
         for (BrowserTab tab : tabs) if (tab.liveView != null) applyPerformanceMode(tab.liveView);
         enforceHotWebViewLimit();
@@ -7376,10 +7218,6 @@ public class BrowserCore extends Activity implements Runnable {
                         url.regionMatches(true, 0, "http://", 0, 7));
     }
 
-    protected boolean validSearchTemplate(String value) {
-        return SearchEngineStore.validTemplate(value);
-    }
-
     private static boolean sameSecureOrigin(String origin, String pageUrl) {
         try {
             URL expected = NetworkSecurity.parseHttpsUrl(origin);
@@ -7629,7 +7467,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private void updateAddressBar() {
+    void updateAddressBar() {
         updateAddressBar(false);
     }
 
@@ -7757,7 +7595,7 @@ public class BrowserCore extends Activity implements Runnable {
                 roundRect(nightMode ? 0x505f6368 : 0x365f6368, 2), 0, dp(14), 0, dp(14));
     }
 
-    private void hideKeyboard() { inputCoordinator().hideKeyboard(); }
+    void hideKeyboard() { inputCoordinator().hideKeyboard(); }
 
     protected void finishFileChooser(Uri[] result) {
         ValueCallback<Uri[]> callback = fileChooserCallback;

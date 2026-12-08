@@ -422,7 +422,7 @@ final class BackupController {
         if (!core.MODE_PERFORMANCE.equals(restoredMode) && !core.MODE_POWER_SAVE.equals(restoredMode)) restoredMode = core.MODE_STANDARD;
         String restoredSearch = value.optString("searchEngine", "google");
         String restoredCustomSearch = value.optString("customSearch", "").trim();
-        if (!core.validSearchTemplate(restoredCustomSearch)) restoredCustomSearch = "";
+        if (!core.search().validSearchTemplate(restoredCustomSearch)) restoredCustomSearch = "";
         JSONArray restoredCustomEngines = value.optJSONArray("customSearchEngines");
         boolean legacyRestoreTabs = value.optBoolean("restoreTabs", false);
         String restoredOpenMode = HomeOpenPolicy.normalize(value.optString("homeOpenMode", ""), legacyRestoreTabs);
