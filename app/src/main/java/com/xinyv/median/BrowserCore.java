@@ -172,15 +172,15 @@ public class BrowserCore extends Activity implements Runnable {
     private boolean userHasNavigated = false;
     static final int SHEET_ROW_NAVIGATE = 0;
     static final int SHEET_ROW_ACTION = 1;
-    private static final int SHEET_ROW_TOGGLE_OFF = 2;
-    private static final int SHEET_ROW_TOGGLE_ON = 3;
-    private static final int SHEET_TAG_SURFACE = 1;
-    private static final int SHEET_TAG_HANDLE = 2;
+    protected static final int SHEET_ROW_TOGGLE_OFF = 2;
+    protected static final int SHEET_ROW_TOGGLE_ON = 3;
+    protected static final int SHEET_TAG_SURFACE = 1;
+    protected static final int SHEET_TAG_HANDLE = 2;
     static final int SHEET_TAG_PRIMARY = 3;
     static final int SHEET_TAG_MUTED = 4;
     static final int SHEET_TAG_ACCENT = 5;
     private static final int SHEET_TAG_ROW = 6;
-    private static final int SHEET_TAG_PLAIN_SURFACE = 7;
+    protected static final int SHEET_TAG_PLAIN_SURFACE = 7;
     private static final String PREF_COMMUNITY_NOTICE_SHOWN = "community_notice_shown_v1";
     private static final String GITHUB_URL = "https://github.com/bi-box/Median";
     private static final String TELEGRAM_URL = "https://telegram.me/MedianBeta";
@@ -189,21 +189,21 @@ public class BrowserCore extends Activity implements Runnable {
             "\n\n官方测试频道与公告：\n" + TELEGRAM_URL;
 
     // Modern color palette with refined tonal progression
-    private static final int WHITE = 0xFFFCFCFD;
-    private static final int TEXT = 0xFF0A0D12;
-    private static final int MUTED = 0xFF6B7280;
-    private static final int SURFACE = 0xFFF4F6F8;
-    private static final int BLUE = 0xFF3B82F6;
+    protected static final int WHITE = 0xFFFCFCFD;
+    protected static final int TEXT = 0xFF0A0D12;
+    protected static final int MUTED = 0xFF6B7280;
+    protected static final int SURFACE = 0xFFF4F6F8;
+    protected static final int BLUE = 0xFF3B82F6;
     private static final int DARK_WEB = 0xFF05070C;
-    private static final int DARK_SHEET = 0xFF0F131C;
+    static final int DARK_SHEET = 0xFF0F131C;
     private static final int DARK_OVERLAY = 0xCC000000;
     private static final int LIGHT_OVERLAY = 0x4D000000;
-    private static final int DARK_BACKGROUND = 0xFF0A0D12;
-    private static final int DARK_CARD = 0xFF161D2B;
+    static final int DARK_BACKGROUND = 0xFF0A0D12;
+    static final int DARK_CARD = 0xFF161D2B;
     private static final int DARK_SURFACE = 0xFF1E2636;
-    private static final int DARK_TEXT = 0xFFF0F1F3;
-    private static final int DARK_MUTED = 0xFF9CA3AF;
-    private static final int DARK_ACCENT = 0xFF60A5FA;
+    static final int DARK_TEXT = 0xFFF0F1F3;
+    static final int DARK_MUTED = 0xFF9CA3AF;
+    static final int DARK_ACCENT = 0xFF60A5FA;
 
     protected FrameLayout rootFrame;
     private FrameLayout browserChrome;
@@ -284,14 +284,14 @@ public class BrowserCore extends Activity implements Runnable {
     };
     protected View customView;
     private View activeOverlay;
-    private View activeOverlayPanel;
-    private boolean activeOverlaySheet;
+    protected View activeOverlayPanel ;
+    protected boolean activeOverlaySheet ;
     private boolean overlayDismissInProgress;
     private boolean overlayReplacementPending;
-    private boolean overlayScrimReused;
+    protected boolean overlayScrimReused ;
     private View dismissingOverlay;
-    private Runnable activeOverlayBackAction;
-    private Runnable activeOverlayDismissAction;
+    protected Runnable activeOverlayBackAction ;
+    protected Runnable activeOverlayDismissAction ;
     private final Runnable pendingOverlayFallbackDismiss = new Runnable() {
         @Override public void run() {
             if (!overlayReplacementPending) return;
@@ -367,9 +367,9 @@ public class BrowserCore extends Activity implements Runnable {
     private Runnable pendingSubmittedLoad;
     private boolean systemKeyboardVisible;
     private int systemInsetLeft;
-    private int systemInsetTop;
+    protected int systemInsetTop ;
     private int systemInsetRight;
-    private int systemInsetBottom;
+    protected int systemInsetBottom ;
     protected boolean cleanTrackingParameters;
     protected boolean passwordAutofillEnabled;
     protected boolean passwordSavePromptsEnabled;
@@ -478,7 +478,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     protected final ArrayList<BrowserTab> tabs = new ArrayList<BrowserTab>();
     protected final ArrayList<BrowserTab> closedTabs = new ArrayList<BrowserTab>();
-    private int currentTabIndex = 0;
+    protected int currentTabIndex = 0;
 
 
     /**
@@ -783,7 +783,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private boolean requireStartupReady() {
+    protected boolean requireStartupReady() {
         if (startupReady) return true;
         long now = SystemClock.uptimeMillis();
         if (now - lastExecutorBusyToastAt > 1200L) {
@@ -1024,7 +1024,7 @@ public class BrowserCore extends Activity implements Runnable {
             @Override public boolean onLongClick(View v) { newTab(); return true; }
         });
         tabButton.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showTabs(); }
+            @Override public void onClick(View v) { sheetContent().showTabs(); }
         });
         tabButton.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View v) { newTab(); return true; }
@@ -1263,7 +1263,7 @@ public class BrowserCore extends Activity implements Runnable {
         decor.setSystemUiVisibility(flags);
     }
 
-    private BrowserIconView iconButton(int icon, String description) {
+    protected BrowserIconView iconButton(int icon, String description) {
         BrowserIconView button = new BrowserIconView(this, icon);
         button.setContentDescription(description);
         // Platform selectable drawables retain the Activity's original theme. Drawing the
@@ -1563,7 +1563,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Gives the handle and title strip a forgiving drag path without stealing list-row gestures. */
-    private void installSheetDrag(final View target, final View panel) {
+    protected void installSheetDrag(final View target, final View panel) {
         if (target == null || panel == null) return;
         final float touchSlop = Math.max(dp(8), ViewConfiguration.get(target.getContext()).getScaledTouchSlop());
         target.setOnTouchListener(new View.OnTouchListener() {
@@ -1912,7 +1912,7 @@ public class BrowserCore extends Activity implements Runnable {
      * Reuses the scrim left by {@link #dismissOverlayForNavigation()} when available.
      * Reused scrims stay fully opaque so the page behind never flashes bright between panels.
      */
-    private FrameLayout obtainOverlay(int backgroundColor) {
+    protected FrameLayout obtainOverlay(int backgroundColor) {
         // A close animation may still own the previous scrim. Detach it now so a quick
         // reopen cannot stack two scrims and briefly double-dim the page.
         if (overlayDismissInProgress && dismissingOverlay != null) {
@@ -1950,7 +1950,7 @@ public class BrowserCore extends Activity implements Runnable {
         return overlay;
     }
 
-    private void navigateOverlayBack() {
+    protected void navigateOverlayBack() {
         if (activeOverlay == null) return;
         Runnable action = activeOverlayBackAction;
         if (action == null) {
@@ -3784,7 +3784,7 @@ public class BrowserCore extends Activity implements Runnable {
                                                          String[] sectionTitles, Runnable backAction,
                                                          Runnable footerAction, String footerText, int footerIcon,
                                                          final MenuSheetController.SheetHandler handler) {
-                    BrowserCore.this.showDashboardSheet(title, subtitle, items, icons, rowKinds, columns,
+                    sheetContent().showDashboardSheet(title, subtitle, items, icons, rowKinds, columns,
                             sectionStarts, sectionTitles, backAction, footerAction, footerText, footerIcon,
                             new SheetHandler() {
                                 @Override public void onItem(int index) { handler.onItem(index); }
@@ -3852,6 +3852,13 @@ public class BrowserCore extends Activity implements Runnable {
 
     // Rule-panel UI lives in ProtectionController. Rule compilation and startup methods stay
     // here because JS harnesses extract their production bodies verbatim.
+    private SheetContentController sheetContentController;
+
+    SheetContentController sheetContent() {
+        if (sheetContentController == null) sheetContentController = new SheetContentController(this);
+        return sheetContentController;
+    }
+
     private BackupController backupController;
 
     BackupController backup() {
@@ -4721,304 +4728,6 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** A compact icon dashboard for the browser menu and settings root. */
-    private void showDashboardSheet(String title, String subtitle, String[] items, int[] icons,
-                                   int[] rowKinds, int columns, int[] sectionStarts,
-                                   String[] sectionTitles, final Runnable backAction,
-                                   final Runnable footerAction, String footerText, int footerIcon,
-                                   final SheetHandler handler) {
-        dismissOverlayForNavigation();
-        final int sheetSurface = nightMode ? DARK_SHEET : WHITE;
-        final int sheetText = nightMode ? DARK_TEXT : TEXT;
-        final int sheetMuted = nightMode ? DARK_MUTED : MUTED;
-        final int tileSurface = nightMode ? DARK_CARD : SURFACE;
-        final FrameLayout overlay = obtainOverlay(Color.argb(104, 0, 0, 0));
-        overlay.setClickable(true);
-        overlay.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) { dismissOverlay(); }
-        });
-
-        LinearLayout panel = new LinearLayout(this);
-        panel.setTag(SHEET_TAG_SURFACE);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(roundRect(sheetSurface, 20));
-        panel.setPadding(dp(10), dp(7), dp(10), dp(10));
-        panel.setClickable(true);
-        panel.setElevation(dp(12));
-
-        View handle = new View(this);
-        handle.setTag(SHEET_TAG_HANDLE);
-        handle.setBackground(sheetHandleDrawable());
-        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(48), dp(30));
-        handleParams.gravity = Gravity.CENTER_HORIZONTAL;
-        panel.addView(handle, handleParams);
-        handle.setContentDescription("下拉关闭");
-        installSheetDrag(handle, panel);
-
-        SheetHeader header = new SheetHeader.Builder(this)
-                .title(title, 18f, sheetText)
-                .subtitle(subtitle, 12f, sheetMuted)
-                .back(backAction != null, "返回上一级")
-                .close(true, "关闭")
-                .iconSize(44, sheetText)
-                .build(
-                        new View.OnClickListener() {
-                            @Override public void onClick(View view) { navigateOverlayBack(); }
-                        },
-                        null,
-                        new View.OnClickListener() {
-                            @Override public void onClick(View view) { dismissOverlay(); }
-                        });
-        panel.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        installSheetDrag(header.view(), panel);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setTag(SHEET_TAG_PLAIN_SURFACE);
-        scroll.setFillViewport(false);
-        scroll.setVerticalScrollBarEnabled(true);
-        scroll.setScrollbarFadingEnabled(false);
-        scroll.setBackgroundColor(sheetSurface);
-        LinearLayout content = new LinearLayout(this);
-        content.setTag(SHEET_TAG_PLAIN_SURFACE);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(1), dp(5), dp(1), dp(2));
-        content.setBackgroundColor(sheetSurface);
-        scroll.addView(content);
-
-        final float extraFontScale = Math.max(0f, getResources().getConfiguration().fontScale - 1f);
-        final int tileHeightDp = Math.round((columns == 2 ? 82 : 98) + extraFontScale * 44);
-        final int sectionHeightDp = Math.round(27 + extraFontScale * 16);
-        int contentHeightDp = 0;
-        LinearLayout row = null;
-        int itemsInRow = 0;
-        int sectionIndex = 0;
-        for (int i = 0; i < items.length; i++) {
-            boolean startsSection = sectionStarts != null && sectionIndex < sectionStarts.length &&
-                    i == sectionStarts[sectionIndex];
-            if (startsSection) {
-                if (row != null && itemsInRow > 0) {
-                    while (itemsInRow < columns) {
-                        row.addView(new View(this), new LinearLayout.LayoutParams(0, dp(tileHeightDp), 1f));
-                        itemsInRow++;
-                    }
-                    content.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                            dp(tileHeightDp)));
-                    contentHeightDp += tileHeightDp;
-                    row = null;
-                    itemsInRow = 0;
-                }
-                String section = sectionTitles != null && sectionIndex < sectionTitles.length
-                        ? sectionTitles[sectionIndex] : "";
-                sectionIndex++;
-                TextView label = new TextView(this);
-                label.setTag(SHEET_TAG_ACCENT);
-                label.setText(section);
-                label.setTextColor(nightMode ? DARK_ACCENT : BLUE);
-                label.setTextSize(12f);
-                label.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                label.setGravity(Gravity.CENTER_VERTICAL);
-                label.setPadding(dp(5), dp(5), dp(5), dp(2));
-                content.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(sectionHeightDp)));
-                contentHeightDp += sectionHeightDp;
-            }
-
-            if (row == null) {
-                row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-            }
-            final int index = i;
-            String item = items[i] == null ? "" : items[i];
-            int detailBreak = item.indexOf('\n');
-            String primary = detailBreak < 0 ? item : item.substring(0, detailBreak);
-            String detail = detailBreak < 0 ? "" : item.substring(detailBreak + 1).trim();
-            int kind = rowKinds != null && i < rowKinds.length ? rowKinds[i] : SHEET_ROW_NAVIGATE;
-            boolean toggle = kind == SHEET_ROW_TOGGLE_ON || kind == SHEET_ROW_TOGGLE_OFF;
-            boolean checked = kind == SHEET_ROW_TOGGLE_ON;
-
-            LinearLayout tile = new LinearLayout(this);
-            tile.setOrientation(columns == 2 ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-            tile.setGravity(columns == 2 ? Gravity.CENTER_VERTICAL : Gravity.CENTER);
-            tile.setPadding(columns == 2 ? dp(10) : dp(5), dp(7), columns == 2 ? dp(8) : dp(5), dp(7));
-            int tileColor = toggle && checked ? (nightMode ? 0xff203654 : 0xffe8f0fe) : tileSurface;
-            tile.setBackground(roundRect(tileColor, 15));
-            tile.setForeground(new android.graphics.drawable.RippleDrawable(
-                    ColorStateList.valueOf(nightMode ? 0x356b9bea : 0x2e1a73e8),
-                    null, roundRect(Color.WHITE, 15)));
-            tile.setClickable(true);
-            tile.setFocusable(true);
-            tile.setMinimumWidth(dp(48));
-            tile.setMinimumHeight(dp(48));
-            boolean detailShowsState = detail.contains("已开启") || detail.contains("已关闭");
-            tile.setContentDescription(primary + (detail.length() == 0 ? "" : "，" + detail) +
-                    (toggle && !detailShowsState ? (checked ? "，已开启" : "，已关闭") : ""));
-
-            BrowserIconView icon = iconButton(icons != null && i < icons.length
-                    ? icons[i] : BrowserIconView.MENU, primary);
-            icon.setClickable(false);
-            icon.setFocusable(false);
-            if (toggle && checked) icon.setTag(SHEET_TAG_ACCENT);
-            icon.setTintColor(toggle && checked ? (nightMode ? DARK_ACCENT : BLUE) : sheetText);
-            LinearLayout.LayoutParams iconParams = columns == 2
-                    ? new LinearLayout.LayoutParams(dp(32), dp(32))
-                    : new LinearLayout.LayoutParams(dp(29), dp(29));
-            if (columns == 3) iconParams.gravity = Gravity.CENTER_HORIZONTAL;
-            if (columns != 2 || !toggle) tile.addView(icon, iconParams);
-
-            LinearLayout labels = new LinearLayout(this);
-            labels.setOrientation(LinearLayout.VERTICAL);
-            labels.setGravity(columns == 2 ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
-            labels.setPadding(columns == 2 && !toggle ? dp(9) : 0, 0, 0, 0);
-            LinearLayout.LayoutParams labelsParams = columns == 2
-                    ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (columns == 3) labelsParams.topMargin = dp(5);
-
-            TextView label = new TextView(this);
-            label.setTag(SHEET_TAG_PRIMARY);
-            label.setText(primary);
-            label.setTextColor(sheetText);
-            label.setTextSize(columns == 2 ? 13.5f : 12.5f);
-            label.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-            label.setGravity(columns == 2 ? Gravity.START : Gravity.CENTER);
-            label.setMaxLines(2);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            labels.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
-            if (detail.length() > 0) {
-                TextView detailLabel = new TextView(this);
-                detailLabel.setTag(SHEET_TAG_MUTED);
-                detailLabel.setText(detail);
-                detailLabel.setTextColor(sheetMuted);
-                detailLabel.setTextSize(columns == 2 ? 11.5f : 10.5f);
-                detailLabel.setGravity(columns == 2 ? Gravity.START : Gravity.CENTER);
-                detailLabel.setSingleLine(true);
-                detailLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                detailLabel.setPadding(0, dp(2), 0, 0);
-                labels.addView(detailLabel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
-            } else if (toggle) {
-                TextView state = new TextView(this);
-                state.setTag(SHEET_TAG_MUTED);
-                state.setText(checked ? "已开启" : "已关闭");
-                state.setTextColor(sheetMuted);
-                state.setTextSize(10.5f);
-                state.setGravity(columns == 2 ? Gravity.START : Gravity.CENTER);
-                state.setPadding(0, dp(2), 0, 0);
-                labels.addView(state, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
-            }
-            tile.addView(labels, labelsParams);
-            if (toggle && columns == 2) {
-                Switch stateSwitch = new Switch(this);
-                stateSwitch.setChecked(checked);
-                stateSwitch.setShowText(false);
-                stateSwitch.setClickable(false);
-                stateSwitch.setFocusable(false);
-                stateSwitch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                stateSwitch.setMinimumWidth(0);
-                int[][] states = new int[][] {
-                        new int[] { android.R.attr.state_checked }, new int[] {}
-                };
-                stateSwitch.setThumbTintList(new ColorStateList(states, new int[] {
-                        nightMode ? DARK_ACCENT : BLUE,
-                        nightMode ? 0xffbdc1c6 : 0xff757575
-                }));
-                stateSwitch.setTrackTintList(new ColorStateList(states, new int[] {
-                        nightMode ? 0x796b9bea : 0x761a73e8,
-                        nightMode ? 0xff505459 : 0xffbdc1c6
-                }));
-                tile.addView(stateSwitch, new LinearLayout.LayoutParams(dp(54), dp(48)));
-            }
-            tile.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View view) {
-                    dismissOverlayForNavigation();
-                    handler.onItem(index);
-                }
-            });
-
-            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, dp(tileHeightDp - 6), 1f);
-            int horizontalGap = dp(columns == 2 ? 5 : 4);
-            tileParams.setMargins(horizontalGap, dp(3), horizontalGap, dp(3));
-            row.addView(tile, tileParams);
-            itemsInRow++;
-            if (itemsInRow == columns || i == items.length - 1) {
-                while (itemsInRow < columns) {
-                    row.addView(new View(this), new LinearLayout.LayoutParams(0, dp(tileHeightDp), 1f));
-                    itemsInRow++;
-                }
-                content.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(tileHeightDp)));
-                contentHeightDp += tileHeightDp;
-                row = null;
-                itemsInRow = 0;
-            }
-        }
-        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        if (footerAction != null) {
-            LinearLayout footer = new LinearLayout(this);
-            footer.setOrientation(LinearLayout.HORIZONTAL);
-            footer.setGravity(Gravity.CENTER_VERTICAL);
-            footer.setPadding(dp(12), 0, dp(12), 0);
-            footer.setBackground(roundRect(nightMode ? 0xff203654 : 0xffe8f0fe, 14));
-            footer.setForeground(new android.graphics.drawable.RippleDrawable(
-                    ColorStateList.valueOf(nightMode ? 0x356b9bea : 0x2e1a73e8),
-                    null, roundRect(Color.WHITE, 14)));
-            footer.setClickable(true);
-            footer.setFocusable(true);
-            footer.setMinimumHeight(dp(50));
-            footer.setContentDescription(footerText);
-            BrowserIconView footerImage = iconButton(footerIcon, footerText);
-            footerImage.setTag(SHEET_TAG_ACCENT);
-            footerImage.setClickable(false);
-            footerImage.setFocusable(false);
-            footerImage.setTintColor(nightMode ? DARK_ACCENT : BLUE);
-            footer.addView(footerImage, new LinearLayout.LayoutParams(dp(30), dp(30)));
-            TextView footerLabel = new TextView(this);
-            footerLabel.setTag(SHEET_TAG_PRIMARY);
-            footerLabel.setText(footerText);
-            footerLabel.setTextColor(sheetText);
-            footerLabel.setTextSize(14f);
-            footerLabel.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-            footerLabel.setPadding(dp(10), 0, 0, 0);
-            footer.addView(footerLabel, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView chevron = new TextView(this);
-            chevron.setTag(SHEET_TAG_MUTED);
-            chevron.setText("›");
-            chevron.setTextColor(sheetMuted);
-            chevron.setTextSize(27f);
-            footer.addView(chevron);
-            LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
-            footerParams.setMargins(dp(4), dp(7), dp(4), 0);
-            panel.addView(footer, footerParams);
-            footer.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View view) {
-                    dismissOverlayForNavigation();
-                    footerAction.run();
-                }
-            });
-        }
-
-        int safeTop = Math.max(0, systemInsetTop - rootFrame.getPaddingTop());
-        int safeBottom = Math.max(0, systemInsetBottom - rootFrame.getPaddingBottom());
-        int maxHeight = Math.round(getResources().getDisplayMetrics().heightPixels * .90f) - safeTop - safeBottom;
-        int desiredHeight = dp(120 + contentHeightDp + (footerAction == null ? 0 : 57));
-        int panelHeight = Math.min(maxHeight, desiredHeight);
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, panelHeight, Gravity.BOTTOM);
-        panelParams.setMargins(dp(6), safeTop, dp(6), dp(6) + safeBottom);
-        overlay.addView(panel, panelParams);
-        activeOverlayPanel = panel;
-        activeOverlaySheet = true;
-        activeOverlayBackAction = backAction;
-        activeOverlayDismissAction = null;
-        themeSheetTree(panel);
-        Motion.showSheet(overlay, panel, reduceMotion(), !overlayScrimReused);
-    }
 
     private void showBookmarkList(boolean ignored) { librarySheet().showBookmarkList(ignored); }
 
@@ -6681,7 +6390,7 @@ public class BrowserCore extends Activity implements Runnable {
         return "标准模式";
     }
 
-    private boolean reduceMotion() {
+    protected boolean reduceMotion() {
         return MODE_POWER_SAVE.equals(performanceMode);
     }
 
@@ -6801,156 +6510,8 @@ public class BrowserCore extends Activity implements Runnable {
 
 
 
-    private void showTabs() {
-        if (!requireStartupReady()) return;
-        saveCurrentTab();
-        dismissOverlayForNavigation();
-        final int pageBackground = nightMode ? DARK_BACKGROUND : WHITE;
-        final int cardBackground = nightMode ? DARK_CARD : WHITE;
-        final int activeCard = nightMode ? 0xff203652 : 0xffe8f0fe;
-        final int pageText = nightMode ? DARK_TEXT : TEXT;
-        final int pageMuted = nightMode ? DARK_MUTED : MUTED;
-        final FrameLayout overlay = obtainOverlay(pageBackground);
-        overlay.setClickable(true);
-        overlay.setFocusableInTouchMode(true);
 
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setClickable(true);
-        int tabsSafeTop = Math.max(0, systemInsetTop - rootFrame.getPaddingTop());
-        if (tabsSafeTop < dp(24)) tabsSafeTop = dp(24);
-        page.setPadding(dp(14), tabsSafeTop + dp(8), dp(14), dp(12));
-        overlay.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        SheetHeader header = new SheetHeader.Builder(this)
-                .title("标签页  " + tabs.size(), 22f, pageText)
-                .action(BrowserIconView.PLUS, "新建标签页")
-                .close(true, "返回网页")
-                .iconSize(48, pageText)
-                .padding(4, 0, 0, 8)
-                .build(
-                        null,
-                        new View.OnClickListener() {
-                            @Override public void onClick(View v) { dismissOverlay(); newTab(); }
-                        },
-                        new View.OnClickListener() {
-                            @Override public void onClick(View v) { dismissOverlay(); }
-                        });
-        page.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
-
-        final BaseAdapter[] tabAdapterHolder = new BaseAdapter[1];
-        final class TabRow {
-            final LinearLayout root;
-            final TextView title;
-            final TextView url;
-            final BrowserIconView close;
-
-            TabRow() {
-                root = new LinearLayout(BrowserCore.this);
-                root.setOrientation(LinearLayout.HORIZONTAL);
-                root.setGravity(Gravity.CENTER_VERTICAL);
-                root.setPadding(dp(16), dp(8), dp(7), dp(8));
-                root.setElevation(dp(1));
-                // Bind touch directly to the card instead of relying on ListView row dispatch.
-                // Some OEM ListView implementations stop delivering item clicks when a row
-                // contains an independently clickable child such as the close button.
-                root.setClickable(true);
-                root.setLongClickable(true);
-                root.setFocusable(false);
-                LinearLayout text = new LinearLayout(BrowserCore.this);
-                text.setOrientation(LinearLayout.VERTICAL);
-                text.setGravity(Gravity.CENTER_VERTICAL);
-                title = new TextView(BrowserCore.this);
-                title.setTextColor(pageText);
-                title.setTextSize(15.5f);
-                title.setSingleLine(true);
-                title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                url = new TextView(BrowserCore.this);
-                url.setTextColor(pageMuted);
-                url.setTextSize(12.5f);
-                url.setSingleLine(true);
-                url.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                text.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(27)));
-                text.addView(url, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(23)));
-                root.addView(text, new LinearLayout.LayoutParams(0, dp(58), 1f));
-                close = iconButton(BrowserIconView.CLOSE, "关闭标签页");
-                close.setTintColor(pageText);
-                // Keep the close affordance touchable without allowing it to steal row focus.
-                close.setFocusable(false);
-                close.setFocusableInTouchMode(false);
-                root.addView(close, new LinearLayout.LayoutParams(dp(46), dp(46)));
-            }
-
-            void bind(final int position) {
-                final BrowserTab boundTab = tabs.get(position);
-                title.setText((boundTab.pinned ? "固定 · " : "") + safeTitle(boundTab.title, boundTab.url));
-                String host = hostOf(boundTab.url);
-                url.setText(host.length() == 0 ? "主页" : host);
-                root.setBackground(roundRect(position == currentTabIndex ? activeCard : cardBackground, 18));
-                root.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View view) {
-                        int currentPosition = tabs.indexOf(boundTab);
-                        if (currentPosition < 0) return;
-                        dismissOverlay();
-                        switchTab(currentPosition);
-                    }
-                });
-                root.setOnLongClickListener(new View.OnLongClickListener() {
-                    @Override public boolean onLongClick(View view) {
-                        int currentPosition = tabs.indexOf(boundTab);
-                        if (currentPosition < 0) return false;
-                        BrowserTab tab = tabs.get(currentPosition);
-                        tab.pinned = !tab.pinned;
-                        persistSession();
-                        if (tabAdapterHolder[0] != null) tabAdapterHolder[0].notifyDataSetChanged();
-                        toast(tab.pinned ? "标签已固定" : "已取消固定");
-                        return true;
-                    }
-                });
-                close.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View view) {
-                        int currentPosition = tabs.indexOf(boundTab);
-                        if (currentPosition >= 0) closeTabAt(currentPosition);
-                    }
-                });
-            }
-        }
-
-        final BaseAdapter tabAdapter = new BaseAdapter() {
-            @Override public int getCount() { return tabs.size(); }
-            @Override public BrowserTab getItem(int position) { return tabs.get(position); }
-            @Override public long getItemId(int position) { return position; }
-            @Override public View getView(int position, View convertView, ViewGroup parent) {
-                TabRow row;
-                if (convertView == null) {
-                    row = new TabRow();
-                    row.root.setTag(row);
-                    convertView = row.root;
-                } else row = (TabRow) convertView.getTag();
-                row.bind(position);
-                return convertView;
-            }
-        };
-        tabAdapterHolder[0] = tabAdapter;
-        ListView list = new ListView(this);
-        list.setAdapter(tabAdapter);
-        list.setBackgroundColor(Color.TRANSPARENT);
-        list.setDivider(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        list.setDividerHeight(dp(10));
-        list.setPadding(0, dp(4), 0, dp(20));
-        list.setClipToPadding(false);
-        list.setVerticalScrollBarEnabled(false);
-        list.setItemsCanFocus(false);
-        page.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        activeOverlayPanel = page;
-        activeOverlaySheet = false;
-        activeOverlayBackAction = null;
-        activeOverlayDismissAction = null;
-        Motion.showPage(overlay, page, reduceMotion(), !overlayScrimReused);
-    }
-
-    private void closeTabAt(int index) {
+    protected void closeTabAt(int index) {
         if (index < 0 || index >= tabs.size()) return;
         if (tabs.size() <= 1) {
             dismissOverlay();
@@ -6968,10 +6529,10 @@ public class BrowserCore extends Activity implements Runnable {
         if (index < currentTabIndex) currentTabIndex--;
         renderedTabCount = null;
         persistSession();
-        showTabs();
+        sheetContent().showTabs();
     }
 
-    private void newTab() {
+    protected void newTab() {
         if (!requireStartupReady()) return;
         if (tabs.size() >= MAX_TABS) { toast("最多允许 " + MAX_TABS + " 个标签页"); return; }
         BrowserTab tab = new BrowserTab();
@@ -6981,7 +6542,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (webView != null) webView.clearHistory();
     }
 
-    private void switchTab(int index) {
+    protected void switchTab(int index) {
         if (index < 0 || index >= tabs.size() || index == currentTabIndex) return;
         activateTab(index);
     }
@@ -7654,7 +7215,7 @@ public class BrowserCore extends Activity implements Runnable {
         view.destroy();
     }
 
-    private String safeTitle(String title, String url) {
+    protected String safeTitle(String title, String url) {
         String value = title == null || title.trim().length() == 0 ? url : title.trim();
         if (isHomeUrl(url)) value = "主页";
         else if (isQrScannerUrl(url)) value = "扫描二维码";
@@ -8771,7 +8332,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (activeOverlayPanel != null && activeOverlaySheet) themeSheetTree(activeOverlayPanel);
     }
 
-    private void themeSheetTree(View view) {
+    protected void themeSheetTree(View view) {
         if (view == null) return;
         int surface = nightMode ? DARK_SHEET : WHITE;
         int primary = nightMode ? DARK_TEXT : TEXT;
@@ -9245,14 +8806,14 @@ public class BrowserCore extends Activity implements Runnable {
 
     protected boolean isQrScannerUrl(String url) { return navigationCoordinator().isQrScannerUrl(url); }
 
-    private GradientDrawable roundRect(int color, int radiusDp) {
+    protected GradientDrawable roundRect(int color, int radiusDp) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dp(radiusDp));
         return drawable;
     }
 
-    private android.graphics.drawable.Drawable sheetHandleDrawable() {
+    protected android.graphics.drawable.Drawable sheetHandleDrawable() {
         return new android.graphics.drawable.InsetDrawable(
                 roundRect(nightMode ? 0x505f6368 : 0x365f6368, 2), 0, dp(14), 0, dp(14));
     }

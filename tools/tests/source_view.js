@@ -35,6 +35,7 @@ const EXTRACTED = [
   'MenuSheetController.java',
   'NavigationCoordinator.java',
   'ProtectionController.java',
+  'SheetContentController.java',
   'UserScriptController.java',
 ];
 

@@ -287,7 +287,7 @@ if rg -n 'int riskScore|String riskSummary|analyzeRisk|boolean quarantined|Strin
   echo 'Obsolete userscript risk scoring or quarantine code found.' >&2
   exit 1
 fi
-rg -Fq 'private void navigateOverlayBack()' "$VIEW"
+rg -q '(private|protected) void navigateOverlayBack\(\)' "$VIEW"
 rg -q '(private|protected) void dismissOverlayForNavigation\(\)' "$VIEW"
 rg -Fq 'SHEET_ROW_TOGGLE_ON' "$VIEW"
 rg -Fq 'new ArrayBlockingQueue<Runnable>' app/src/main/java/com/xinyv/median/BackgroundExecutor.java
