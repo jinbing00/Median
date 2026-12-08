@@ -179,9 +179,9 @@ public class BrowserCore extends Activity implements Runnable {
     private static final int SHEET_ROW_TOGGLE_ON = 3;
     private static final int SHEET_TAG_SURFACE = 1;
     private static final int SHEET_TAG_HANDLE = 2;
-    private static final int SHEET_TAG_PRIMARY = 3;
-    private static final int SHEET_TAG_MUTED = 4;
-    private static final int SHEET_TAG_ACCENT = 5;
+    static final int SHEET_TAG_PRIMARY = 3;
+    static final int SHEET_TAG_MUTED = 4;
+    static final int SHEET_TAG_ACCENT = 5;
     private static final int SHEET_TAG_ROW = 6;
     private static final int SHEET_TAG_PLAIN_SURFACE = 7;
     private static final String PREF_COMMUNITY_NOTICE_SHOWN = "community_notice_shown_v1";
@@ -1693,44 +1693,25 @@ public class BrowserCore extends Activity implements Runnable {
         handle.setContentDescription("下拉关闭");
         installSheetDrag(handle, panel);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(backAction == null ? dp(10) : 0, 0, dp(2), dp(2));
-        if (backAction != null) {
-            BrowserIconView back = iconButton(BrowserIconView.BACK, "返回上一级");
-            back.setTintColor(sheetText);
-            header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
-            back.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { navigateOverlayBack(); }
-            });
-        }
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        TextView heading = new TextView(this);
-        heading.setTag(SHEET_TAG_PRIMARY);
-        heading.setText(title);
-        heading.setTextColor(sheetText);
-        heading.setTextSize(18f);
-        heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        titles.addView(heading);
-        if (subtitle != null && subtitle.length() > 0) {
-            TextView sub = new TextView(this);
-            sub.setTag(SHEET_TAG_MUTED);
-            sub.setText(subtitle);
-            sub.setTextColor(sheetMuted);
-            sub.setTextSize(12f);
-            sub.setPadding(0, dp(2), 0, 0);
-            titles.addView(sub);
-        }
-        header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        BrowserIconView close = iconButton(BrowserIconView.CLOSE, "关闭");
-        close.setTintColor(sheetText);
-        header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        panel.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        SheetHeader header = new SheetHeader.Builder(this)
+                .title(title, 18f, sheetText)
+                .subtitle(subtitle, 12f, sheetMuted)
+                .back(backAction != null, "返回上一级")
+                .close(true, "关闭")
+                .iconSize(42, sheetText)
+                .padding(backAction == null ? 10 : 0, 0, 2, 2)
+                .build(
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) { navigateOverlayBack(); }
+                        },
+                        null,
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) { dismissOverlay(); }
+                        });
+        panel.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         // The title strip is a generous drag target. Child buttons still receive their own taps,
         // while a swipe that starts beside them behaves like the native bottom-sheet gesture.
-        installSheetDrag(header, panel);
+        installSheetDrag(header.view(), panel);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setTag(SHEET_TAG_PLAIN_SURFACE);
@@ -1884,9 +1865,6 @@ public class BrowserCore extends Activity implements Runnable {
         // survives a live night-mode switch.
         themeSheetTree(panel);
         Motion.showSheet(overlay, panel, reduceMotion(), !overlayScrimReused);
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dismissOverlay(); }
-        });
     }
 
     protected void dismissOverlay() {
@@ -4989,44 +4967,23 @@ public class BrowserCore extends Activity implements Runnable {
         handle.setContentDescription("下拉关闭");
         installSheetDrag(handle, panel);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        if (backAction != null) {
-            BrowserIconView back = iconButton(BrowserIconView.BACK, "返回上一级");
-            back.setTintColor(sheetText);
-            header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
-            back.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View view) { navigateOverlayBack(); }
-            });
-        }
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        TextView heading = new TextView(this);
-        heading.setTag(SHEET_TAG_PRIMARY);
-        heading.setText(title);
-        heading.setTextColor(sheetText);
-        heading.setTextSize(18f);
-        heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        titles.addView(heading);
-        if (subtitle != null && subtitle.length() > 0) {
-            TextView sub = new TextView(this);
-            sub.setTag(SHEET_TAG_MUTED);
-            sub.setText(subtitle);
-            sub.setTextColor(sheetMuted);
-            sub.setTextSize(12f);
-            sub.setSingleLine(true);
-            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            sub.setPadding(0, dp(2), 0, 0);
-            titles.addView(sub);
-        }
-        header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        BrowserIconView close = iconButton(BrowserIconView.CLOSE, "关闭");
-        close.setTintColor(sheetText);
-        header.addView(close, new LinearLayout.LayoutParams(dp(44), dp(48)));
-        panel.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+        SheetHeader header = new SheetHeader.Builder(this)
+                .title(title, 18f, sheetText)
+                .subtitle(subtitle, 12f, sheetMuted)
+                .back(backAction != null, "返回上一级")
+                .close(true, "关闭")
+                .iconSize(44, sheetText)
+                .build(
+                        new View.OnClickListener() {
+                            @Override public void onClick(View view) { navigateOverlayBack(); }
+                        },
+                        null,
+                        new View.OnClickListener() {
+                            @Override public void onClick(View view) { dismissOverlay(); }
+                        });
+        panel.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        installSheetDrag(header, panel);
+        installSheetDrag(header.view(), panel);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setTag(SHEET_TAG_PLAIN_SURFACE);
@@ -5274,9 +5231,6 @@ public class BrowserCore extends Activity implements Runnable {
         activeOverlayDismissAction = null;
         themeSheetTree(panel);
         Motion.showSheet(overlay, panel, reduceMotion(), !overlayScrimReused);
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) { dismissOverlay(); }
-        });
     }
 
     private void showBookmarkList(boolean ignored) { librarySheet().showBookmarkList(ignored); }
@@ -7647,24 +7601,21 @@ public class BrowserCore extends Activity implements Runnable {
         page.setPadding(dp(14), tabsSafeTop + dp(8), dp(14), dp(12));
         overlay.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(4), 0, 0, dp(8));
-        TextView title = new TextView(this);
-        title.setText("标签页  " + tabs.size());
-        title.setTextSize(22f);
-        title.setTextColor(pageText);
-        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(54), 1f));
-        BrowserIconView add = iconButton(BrowserIconView.PLUS, "新建标签页");
-        BrowserIconView closePage = iconButton(BrowserIconView.CLOSE, "返回网页");
-        add.setTintColor(pageText);
-        closePage.setTintColor(pageText);
-        header.addView(add, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(closePage, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        page.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        SheetHeader header = new SheetHeader.Builder(this)
+                .title("标签页  " + tabs.size(), 22f, pageText)
+                .action(BrowserIconView.PLUS, "新建标签页")
+                .close(true, "返回网页")
+                .iconSize(48, pageText)
+                .padding(4, 0, 0, 8)
+                .build(
+                        null,
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) { dismissOverlay(); newTab(); }
+                        },
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) { dismissOverlay(); }
+                        });
+        page.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
 
         final BaseAdapter[] tabAdapterHolder = new BaseAdapter[1];
         final class TabRow {
@@ -7776,12 +7727,6 @@ public class BrowserCore extends Activity implements Runnable {
         activeOverlayBackAction = null;
         activeOverlayDismissAction = null;
         Motion.showPage(overlay, page, reduceMotion(), !overlayScrimReused);
-        add.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dismissOverlay(); newTab(); }
-        });
-        closePage.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dismissOverlay(); }
-        });
     }
 
     private void closeTabAt(int index) {

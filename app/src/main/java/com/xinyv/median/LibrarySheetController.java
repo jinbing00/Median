@@ -362,28 +362,31 @@ final class LibrarySheetController {
         overlay.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        LinearLayout header = new LinearLayout(host.context());
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, dp(2), 0, dp(2));
-        BrowserIconView back = host.iconButton(BrowserIconView.BACK, "返回书签与历史");
-        back.setTintColor(pageText);
-        header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        final TextView title = new TextView(host.context());
-        title.setTextSize(20f);
-        title.setTextColor(pageText);
-        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        titleParams.setMargins(dp(6), 0, dp(8), 0);
-        header.addView(title, titleParams);
-        BrowserIconView clear = host.iconButton(BrowserIconView.DELETE, "清空历史记录");
-        BrowserIconView close = host.iconButton(BrowserIconView.CLOSE, "返回网页");
-        clear.setTintColor(pageText);
-        close.setTintColor(pageText);
-        header.addView(clear, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        page.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
+        final SheetHeader header = new SheetHeader.Builder(host.context())
+                .title("历史记录", 20f, pageText)
+                .back(true, "返回书签与历史")
+                .action(BrowserIconView.DELETE, "清空历史记录")
+                .close(true, "返回网页")
+                .iconSize(48, pageText)
+                .countColor(pageMuted)
+                .titleInsets(6, 8)
+                .padding(0, 2, 0, 2)
+                .build(
+                        new View.OnClickListener() {
+                            @Override public void onClick(View view) { host.navigateOverlayBack(); }
+                        },
+                        new View.OnClickListener() {
+                            @Override public void onClick(View view) {
+                                if (host.dataStore().historyCount() == 0) { toast("历史记录已经为空"); return; }
+                                confirmClearHistory(new Runnable() {
+                                    @Override public void run() { showHistoryList(""); }
+                                });
+                            }
+                        },
+                        new View.OnClickListener() {
+                            @Override public void onClick(View view) { host.dismissOverlay(); }
+                        });
+        page.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
 
         LinearLayout searchPill = new LinearLayout(host.context());
         searchPill.setOrientation(LinearLayout.HORIZONTAL);
@@ -554,15 +557,7 @@ final class LibrarySheetController {
                 String heading = activeQuery[0].length() == 0 ? "历史记录" : "搜索结果";
                 String count = activeQuery[0].length() == 0 ?
                         String.valueOf(host.dataStore().historyCount()) : String.valueOf(items.size());
-                String combined = heading + "（" + count + "）";
-                android.text.SpannableString spanned = new android.text.SpannableString(combined);
-                spanned.setSpan(new android.text.style.RelativeSizeSpan(0.78f),
-                        heading.length(), combined.length(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                spanned.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL),
-                        heading.length(), combined.length(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                spanned.setSpan(new android.text.style.ForegroundColorSpan(pageMuted),
-                        heading.length(), combined.length(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                title.setText(spanned);
+                header.setHeading(heading, count);
                 if (adapterHolder[0] != null) adapterHolder[0].notifyDataSetChanged();
             }
         };
@@ -590,21 +585,6 @@ final class LibrarySheetController {
                 return false;
             }
         });
-        back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) { host.navigateOverlayBack(); }
-        });
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) { host.dismissOverlay(); }
-        });
-        clear.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) {
-                if (host.dataStore().historyCount() == 0) { toast("历史记录已经为空"); return; }
-                confirmClearHistory(new Runnable() {
-                    @Override public void run() { showHistoryList(""); }
-                });
-            }
-        });
-
         host.setOverlayState(page, false, new Runnable() {
             @Override public void run() { showBrowserLibrary(); }
         }, null);
