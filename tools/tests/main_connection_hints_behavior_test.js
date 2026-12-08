@@ -91,7 +91,9 @@ public final class MainHintsRegression implements NavigationConnectionHints.Host
  public boolean isCurrentPageCallback(WebView v,long seq){return !activityDestroyed&&v==webView&&seq==navigationSequence;}
  public boolean isAdBlockEnabled(){return adBlockEnabled;}
  private boolean isNetworkPage(String u){return u!=null&&(u.startsWith("https://")||u.startsWith("http://"));}
- private void installPreparedDocumentStartUserScripts(WebView v){registrations++;}
+ private final UserScriptStub scriptStub=new UserScriptStub();
+ UserScriptStub script(){return scriptStub;}
+ final class UserScriptStub{ void installPreparedDocumentStartUserScripts(WebView v){registrations++;} }
  private boolean isHomeUrl(String u){return "about:home".equals(u);}private boolean restoreStartupSession(){return false;}
  private void requestChromeUpdate(){}private void applySiteSettings(WebView v,String host){settingsApplied++;}private void showHome(){homeShown++;}
  private void prepareNavigationConnections(String url){navigationConnectionHints.prepareNavigationConnections(url);}

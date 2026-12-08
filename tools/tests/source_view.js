@@ -34,6 +34,7 @@ const EXTRACTED = [
   'MenuSheetController.java',
   'NavigationCoordinator.java',
   'ProtectionController.java',
+  'UserScriptController.java',
 ];
 
 function viewText() {

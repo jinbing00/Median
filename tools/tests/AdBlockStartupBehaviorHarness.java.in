@@ -78,7 +78,11 @@ final class AdBlockStartupBehaviorHarness {
     void navigation(String url, String kind) { navigated = url; route = kind; navigations++; }
     boolean isFinishing() { return finishing; }
     void postAfterUiTransition(Runnable action) { uiHandler.post(action); }
-    void installPreparedDocumentStartUserScripts(WebView view) {}
+    private final UserScriptStub scriptStub = new UserScriptStub();
+    UserScriptStub script() { return scriptStub; }
+    final class UserScriptStub {
+        void installPreparedDocumentStartUserScripts(WebView view) {}
+    }
     void refreshCosmeticFilters() { cosmeticRefreshes++; }
     void reloadWebView(WebView view) { reloads++; }
     void toast(String message) { notifications++; }

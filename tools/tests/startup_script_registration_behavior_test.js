@@ -14,14 +14,36 @@ const jdk = option('--jdk', process.env.JAVA_HOME || '');
 const executable = name => jdk ? path.join(jdk, 'bin', name + (process.platform === 'win32' ? '.exe' : '')) : name;
 const activity = require('./source_view').viewText();
 // Access modifiers may be private or protected depending on whether the method
-// was moved into a superclass that the thin Activity shell extends.
+// was moved into a superclass or a controller that the Activity delegates to.
 const findMethod = signature => {
   const plain = activity.indexOf(signature);
-  return plain >= 0 ? plain : activity.indexOf(signature.replace('    private ', '    protected '));
+  if (plain >= 0) return plain;
+  const alt = signature.replace('    private ', '    protected ');
+  const swapped = alt === signature ? signature.replace('    protected ', '    private ') : alt;
+  return activity.indexOf(swapped);
 };
-const begin = findMethod('    private void installPreparedDocumentStartUserScripts(WebView target) {');
-const end = findMethod('    private void refreshUserScriptRegistrations(');
-if (begin < 0 || end < begin) throw new Error('Production startup registration methods were not found');
+// 方法体按花括号配平截取。搬进 UserScriptController 后各方法不再相邻，
+// 整段 slice 会把无关方法一起拖进来，因此逐个方法取。
+const sliceMethod = signature => {
+  const start = findMethod(signature);
+  if (start < 0) throw new Error('Production method was not found: ' + signature);
+  const open = activity.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < activity.length; i++) {
+    if (activity[i] === '{') depth++;
+    else if (activity[i] === '}') {
+      depth--;
+      if (depth === 0) return activity.slice(start, i + 1);
+    }
+  }
+  throw new Error('Unbalanced method body: ' + signature);
+};
+const methods = [
+  '    private void installPreparedDocumentStartUserScripts(WebView target) {',
+  '    private void installDocumentStartUserScripts(WebView target) {',
+  '    private void installDocumentStartUserScripts(WebView target, String token,',
+  '    private void removeDocumentStartUserScripts(WebView target) {',
+].map(sliceMethod).join('\n');
 const fields = ['startupScriptToken', 'startupScriptPayloads', 'startupScriptPayloadsApplied',
   'startupDataReady', 'startupReady', 'webView', 'scriptStore'];
 const declarations = fields.map(name => {
@@ -34,37 +56,40 @@ const harness = path.join(out, 'StartupScriptRegistrationHarness.java');
 fs.writeFileSync(harness, `package com.xinyv.median;
 import java.util.*;
 import java.util.concurrent.*;
-final class StartupScriptRegistrationHarness {
+final class BrowserCore {
 ${declarations}
- private final Map<WebView, String> scriptBridgeTokens = new HashMap<WebView, String>();
- private final Map<WebView, List<ScriptHandler>> scriptHandlers = new HashMap<WebView, List<ScriptHandler>>();
- private final Set<WebView> documentStartScriptViews = new HashSet<WebView>();
+ final Map<WebView, String> scriptBridgeTokens = new HashMap<WebView, String>();
+ final Map<WebView, List<ScriptHandler>> scriptHandlers = new HashMap<WebView, List<ScriptHandler>>();
+ final Set<WebView> documentStartScriptViews = new HashSet<WebView>();
+}
+final class StartupScriptRegistrationHarness {
+ private final BrowserCore core = new BrowserCore();
  private void cancelScriptRequests(WebView target) {}
-${activity.slice(begin, end)}
+${methods}
  void dataReady(boolean enabled) {
-  scriptStore = new UserScriptStore(enabled);
-  startupScriptToken = enabled ? "prepared-0123456789abcdef0123456789abcdef" : "";
-  startupScriptPayloads = enabled ? Collections.singletonList(new UserScriptStore.DocumentStartPayload("prepared-source")) : Collections.<UserScriptStore.DocumentStartPayload>emptyList();
-  startupDataReady = true;
-  installPreparedDocumentStartUserScripts(webView);
+  core.scriptStore = new UserScriptStore(enabled);
+  core.startupScriptToken = enabled ? "prepared-0123456789abcdef0123456789abcdef" : "";
+  core.startupScriptPayloads = enabled ? Collections.singletonList(new UserScriptStore.DocumentStartPayload("prepared-source")) : Collections.<UserScriptStore.DocumentStartPayload>emptyList();
+  core.startupDataReady = true;
+  installPreparedDocumentStartUserScripts(core.webView);
  }
  WebView configureFirst() {
   WebView target = new WebView();
   installDocumentStartUserScripts(target);
-  webView = target;
+  core.webView = target;
   return target;
  }
  void complete() {
-  startupReady = true;
-  if (startupDataReady) installPreparedDocumentStartUserScripts(webView);
+  core.startupReady = true;
+  if (core.startupDataReady) installPreparedDocumentStartUserScripts(core.webView);
  }
- void repeatPrepared() { installPreparedDocumentStartUserScripts(webView); }
+ void repeatPrepared() { installPreparedDocumentStartUserScripts(core.webView); }
  WebView newTab() { WebView target = new WebView(); installDocumentStartUserScripts(target); return target; }
- String token(WebView view) { return scriptBridgeTokens.get(view); }
- String retainedToken() { return startupScriptToken; }
- int retainedPayloads() { return startupScriptPayloads.size(); }
- int builds() { return scriptStore.builds; }
- boolean registered(WebView view) { return documentStartScriptViews.contains(view); }
+ String token(WebView view) { return core.scriptBridgeTokens.get(view); }
+ String retainedToken() { return core.startupScriptToken; }
+ int retainedPayloads() { return core.startupScriptPayloads.size(); }
+ int builds() { return core.scriptStore.builds; }
+ boolean registered(WebView view) { return core.documentStartScriptViews.contains(view); }
 }
 final class WebView { int adds, removes, active; }
 interface ScriptHandler { void remove(); }

@@ -163,9 +163,6 @@ public class BrowserCore extends Activity implements Runnable {
     private static final int MAX_SAVED_TAB_TITLE_CHARS = 256;
     // The bridge is transported through window.prompt. Reject oversized messages before
     // JSONObject allocates a tree on the UI thread.
-    private static final int SCRIPT_BRIDGE_MAX_MESSAGE_CHARS = 256 * 1024;
-    private static final int SCRIPT_ASSET_MAX_BYTES = 8 * 1024 * 1024;
-    private static final long SCRIPT_ASSET_TOTAL_MAX_BYTES = 32L * 1024L * 1024L;
     private static final byte[] EMPTY_RESPONSE = new byte[0];
     protected static final String MODE_PERFORMANCE = "performance";
     protected static final String MODE_STANDARD = "standard";
@@ -173,8 +170,8 @@ public class BrowserCore extends Activity implements Runnable {
 
     // Track user navigation to prevent unwanted home page redirects
     private boolean userHasNavigated = false;
-    private static final int SHEET_ROW_NAVIGATE = 0;
-    private static final int SHEET_ROW_ACTION = 1;
+    static final int SHEET_ROW_NAVIGATE = 0;
+    static final int SHEET_ROW_ACTION = 1;
     private static final int SHEET_ROW_TOGGLE_OFF = 2;
     private static final int SHEET_ROW_TOGGLE_ON = 3;
     private static final int SHEET_TAG_SURFACE = 1;
@@ -224,7 +221,7 @@ public class BrowserCore extends Activity implements Runnable {
     private MenuSheetController menuSheet;
     private ProtectionController protection;
     private InputCoordinator inputCoordinator;
-    private NavigationCoordinator navigationCoordinator;
+    protected NavigationCoordinator navigationCoordinator;
     private LinearLayout addressPill;
     protected ProgressBar progressBar;
     private BrowserIconView backButton;
@@ -256,20 +253,19 @@ public class BrowserCore extends Activity implements Runnable {
     private final long startupStartedAt = SystemClock.elapsedRealtime();
     private long startupReadyAt;
     private long startupNavigationAt;
-    private volatile long scriptRegistrationGeneration;
     protected final StartupReadiness startupReadiness = new StartupReadiness(
             StartupReadiness.VIEW | StartupReadiness.DATA | StartupReadiness.FILTERS | StartupReadiness.RESUMED);
     protected Bundle startupSavedState;
     protected String startupExternalUrl = "";
-    private String startupScriptToken = "";
-    private List<UserScriptStore.DocumentStartPayload> startupScriptPayloads = Collections.emptyList();
-    private boolean startupScriptPayloadsApplied;
+    protected String startupScriptToken = "";
+    protected List<UserScriptStore.DocumentStartPayload> startupScriptPayloads = Collections.emptyList();
+    protected boolean startupScriptPayloadsApplied;
     protected String pendingStartupInput;
     // The first navigation must not wait for the large local stores. Their decoded snapshots
     // are attached later on the UI thread and only refresh data that is actually visible.
     private boolean startupFastPosted;
     private boolean startupFastStarted;
-    private boolean startupDataReady;
+    protected boolean startupDataReady;
     protected boolean startupCustomRulesReady;
     protected boolean startupSessionPending;
     private long lastExecutorBusyToastAt;
@@ -306,7 +302,6 @@ public class BrowserCore extends Activity implements Runnable {
     private Object predictiveBackCallback;
     protected HomeCustomizationController homeCustomizationController;
     private Runnable bookmarkFolderRootBackAction;
-    private Runnable scriptCenterBackAction;
     private Runnable passwordMenuBackAction;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private int previousOrientation;
@@ -338,15 +333,15 @@ public class BrowserCore extends Activity implements Runnable {
     protected volatile String performanceMode;
     protected volatile Set<String> siteExceptions;
     private int blockedAtPageStart;
-    private volatile boolean scriptDownloadInProgress;
-    private final ConcurrentHashMap<WebView, String> scriptBridgeTokens = new ConcurrentHashMap<WebView, String>();
-    private final ConcurrentHashMap<WebView, Long> scriptDocumentGenerations = new ConcurrentHashMap<WebView, Long>();
-    private final ConcurrentHashMap<WebView, List<ScriptHandler>> scriptHandlers =
+    protected volatile boolean scriptDownloadInProgress;
+    protected final ConcurrentHashMap<WebView, String> scriptBridgeTokens = new ConcurrentHashMap<WebView, String>();
+    protected final ConcurrentHashMap<WebView, Long> scriptDocumentGenerations = new ConcurrentHashMap<WebView, Long>();
+    protected final ConcurrentHashMap<WebView, List<ScriptHandler>> scriptHandlers =
             new ConcurrentHashMap<WebView, List<ScriptHandler>>();
-    private final ConcurrentHashMap<WebView, String> scriptTabIds = new ConcurrentHashMap<WebView, String>();
+    protected final ConcurrentHashMap<WebView, String> scriptTabIds = new ConcurrentHashMap<WebView, String>();
     protected final ScriptTabStateStore scriptTabValues = new ScriptTabStateStore();
-    private long scriptTabSequence;
-    private final Set<WebView> documentStartScriptViews = ConcurrentHashMap.newKeySet();
+    protected long scriptTabSequence;
+    protected final Set<WebView> documentStartScriptViews = ConcurrentHashMap.newKeySet();
     private volatile boolean filterUpdateInProgress;
     protected boolean autoPictureInPicture;
     protected boolean immersiveScrollChrome;
@@ -417,7 +412,7 @@ public class BrowserCore extends Activity implements Runnable {
     private String cachedHomeKey = "";
     private String cachedHomeHtml = "";
 
-    private volatile long navigationSequence;
+    protected volatile long navigationSequence;
     private boolean pageCommitted;
     protected boolean pageFinished;
     private PreparedInjection preparedInjection;
@@ -658,7 +653,7 @@ public class BrowserCore extends Activity implements Runnable {
     private void completeStartup(Bundle savedState, String externalUrl) {
         startupReady = true;
         startupReadyAt = SystemClock.elapsedRealtime();
-        if (startupDataReady) installPreparedDocumentStartUserScripts(webView);
+        if (startupDataReady) script().installPreparedDocumentStartUserScripts(webView);
         boolean restoredTabs = restoreTabMetadata(savedState);
         BrowserTab active = tabs.get(currentTabIndex);
         Bundle webViewState = savedState == null ? null :
@@ -741,7 +736,7 @@ public class BrowserCore extends Activity implements Runnable {
     /** Publishes decoded stores after first paint without replacing an active user navigation. */
     private void onStartupDataReady() {
         if (activityDestroyed || webView == null) return;
-        installPreparedDocumentStartUserScripts(webView);
+        script().installPreparedDocumentStartUserScripts(webView);
         if (startupSessionPending && isHomeUrl(currentPageUrl) && isHomeUrl(webView.getUrl())) {
             startupSessionPending = false;
             if (restoreStartupSession()) {
@@ -1549,7 +1544,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
 
-    private interface SheetHandler {
+    interface SheetHandler {
         void onItem(int index);
     }
 
@@ -1652,17 +1647,17 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private void showActionSheet(String title, String subtitle, String[] items, int[] icons, final SheetHandler handler) {
+    protected void showActionSheet(String title, String subtitle, String[] items, int[] icons, final SheetHandler handler) {
         showActionSheet(title, subtitle, items, icons, null, null, null, null, handler);
     }
 
-    private void showActionSheet(String title, String subtitle, String[] items, int[] icons,
+    protected void showActionSheet(String title, String subtitle, String[] items, int[] icons,
                                  int[] rowKinds, String[] sectionHeaders, final Runnable backAction,
                                  final SheetHandler handler) {
         showActionSheet(title, subtitle, items, icons, rowKinds, sectionHeaders, backAction, null, handler);
     }
 
-    private void showActionSheet(String title, String subtitle, String[] items, int[] icons,
+    protected void showActionSheet(String title, String subtitle, String[] items, int[] icons,
                                  int[] rowKinds, String[] sectionHeaders, final Runnable backAction,
                                  final Runnable dismissAction, final SheetHandler handler) {
         dismissOverlayForNavigation();
@@ -1997,125 +1992,16 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Installs the cold-start payload already assembled on the background startup thread. */
-    private void installPreparedDocumentStartUserScripts(WebView target) {
-        // Store readiness and view readiness can arrive in either order. Keep the prepared
-        // payload until both exist, then consume it once: a later startup callback must not
-        // remove a registration just because the token/payload fields were already cleared.
-        if (target == null || !startupDataReady || startupScriptPayloadsApplied) return;
-        startupScriptPayloadsApplied = true;
-        String token = startupScriptToken;
-        List<UserScriptStore.DocumentStartPayload> payloads = startupScriptPayloads;
-        startupScriptToken = "";
-        startupScriptPayloads = Collections.emptyList();
-        installDocumentStartUserScripts(target, token, payloads);
-    }
 
-    private void installDocumentStartUserScripts(WebView target) {
-        // configureWebView() runs before the first WebView is assigned to the Activity. Reuse
-        // its background-prepared payload instead of copying and registering it a second time
-        // on the UI thread; subsequent tabs keep the normal per-view token/registration path.
-        if (!startupReady && webView == null) {
-            installPreparedDocumentStartUserScripts(target);
-            return;
-        }
-        if (target == null || scriptStore == null || !scriptStore.hasEnabledScripts()) {
-            removeDocumentStartUserScripts(target);
-            return;
-        }
-        String token = UrlCleaner.randomToken();
-        List<UserScriptStore.DocumentStartPayload> payloads = scriptStore.buildDocumentStartPayloads(token);
-        installDocumentStartUserScripts(target, token, payloads);
-    }
 
     /** UI-only registration; expensive payload assembly is performed before this call. */
-    private void installDocumentStartUserScripts(WebView target, String token,
-                                                 List<UserScriptStore.DocumentStartPayload> payloads) {
-        removeDocumentStartUserScripts(target);
-        if (target == null || token == null || token.length() < 32 || payloads == null || payloads.isEmpty() ||
-                !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
-        ArrayList<ScriptHandler> handlers = new ArrayList<ScriptHandler>(payloads.size());
-        try {
-            for (UserScriptStore.DocumentStartPayload payload : payloads) {
-                if (payload == null || payload.source.length() == 0 || payload.allowedOriginRules.isEmpty()) continue;
-                handlers.add(WebViewCompat.addDocumentStartJavaScript(target, payload.source,
-                        payload.allowedOriginRules));
-            }
-            if (handlers.isEmpty()) return;
-            scriptBridgeTokens.put(target, token);
-            scriptHandlers.put(target, Collections.unmodifiableList(handlers));
-            documentStartScriptViews.add(target);
-        } catch (RuntimeException error) {
-            for (ScriptHandler handler : handlers) {
-                try { handler.remove(); } catch (RuntimeException ignored) {}
-            }
-            scriptBridgeTokens.remove(target);
-            scriptHandlers.remove(target);
-            documentStartScriptViews.remove(target);
-        }
-    }
 
-    private void removeDocumentStartUserScripts(WebView target) {
-        if (target == null) return;
-        List<ScriptHandler> handlers = scriptHandlers.remove(target);
-        if (handlers != null) for (ScriptHandler handler : handlers)
-            if (handler != null) try { handler.remove(); } catch (RuntimeException ignored) {}
-        cancelScriptRequests(target);
-        scriptBridgeTokens.remove(target);
-        documentStartScriptViews.remove(target);
-    }
 
-    private void refreshUserScriptRegistrations(boolean reloadActive) {
-        final ArrayList<WebView> live = new ArrayList<WebView>();
-        for (BrowserTab tab : tabs) if (tab.liveView != null && !live.contains(tab.liveView)) live.add(tab.liveView);
-        final boolean reload = reloadActive;
-        final long generation = ++scriptRegistrationGeneration;
-        final UserScriptStore store = scriptStore;
-        Runnable prepare = new Runnable() {
-            @Override public void run() {
-                final String[] tokens = new String[live.size()];
-                final ArrayList<List<UserScriptStore.DocumentStartPayload>> payloads =
-                        new ArrayList<List<UserScriptStore.DocumentStartPayload>>(live.size());
-                for (int i = 0; i < live.size(); i++) payloads.add(Collections.<UserScriptStore.DocumentStartPayload>emptyList());
-                if (store != null && store.hasEnabledScripts()) for (int i = 0; i < live.size(); i++) {
-                    tokens[i] = UrlCleaner.randomToken();
-                    payloads.set(i, store.buildDocumentStartPayloads(tokens[i]));
-                }
-                uiHandler.post(new Runnable() {
-                    @Override public void run() {
-                        if (activityDestroyed || generation != scriptRegistrationGeneration) return;
-                        for (int i = 0; i < live.size(); i++)
-                            installDocumentStartUserScripts(live.get(i), tokens[i], payloads.get(i));
-                        if (reload && webView != null && isNetworkPage(webView.getUrl())) {
-                            reloadWebView(webView);
-                            toast("用户脚本权限已更新，当前页面正在重新加载");
-                        }
-                    }
-                });
-            }
-        };
-        if (!executeTask(scriptExecutor, prepare)) {
-            for (WebView view : live) installDocumentStartUserScripts(view);
-            if (reload && webView != null && isNetworkPage(webView.getUrl())) reloadWebView(webView);
-        }
-    }
 
-    private void cancelScriptRequests(WebView target) {
-        String token = scriptBridgeTokens.get(target);
-        if (userScriptNetwork != null) userScriptNetwork.cancel(token);
-    }
 
-    private long scriptDocumentGeneration(WebView target) {
-        Long generation = target == null ? null : scriptDocumentGenerations.get(target);
-        return generation == null ? 0L : generation;
-    }
 
-    private void advanceScriptDocumentGeneration(WebView target) {
-        if (target == null) return;
-        long previous = scriptDocumentGeneration(target);
-        scriptDocumentGenerations.put(target, previous == Long.MAX_VALUE ? 1L : previous + 1L);
-    }
 
-    private void configureWebView(final WebView target) {
+    protected void configureWebView(final WebView target) {
         initialNavigationGuards.put(target, new InitialNavigationGuard());
         navigationGestureGuards.put(target, new NavigationGestureGuard(
                 ViewConfiguration.get(this).getScaledTouchSlop()));
@@ -2141,7 +2027,7 @@ public class BrowserCore extends Activity implements Runnable {
         // Configure the native renderer before any URL can be loaded. No page-wide JavaScript or
         // DOM traversal is involved in dark mode.
         applyDarkMode(target, settings);
-        installDocumentStartUserScripts(target);
+        script().installDocumentStartUserScripts(target);
 
         EdgeNavigationController.attach(target, new EdgeNavigationController.Callback() {
             @Override public void onTouchEvent(MotionEvent event) {
@@ -2259,7 +2145,7 @@ public class BrowserCore extends Activity implements Runnable {
                 super.onPageStarted(view, url, favicon);
                 // URL changes from pushState/replaceState keep this generation. A real main-frame
                 // navigation advances it before cancelling requests from the outgoing document.
-                advanceScriptDocumentGeneration(view);
+                script().advanceScriptDocumentGeneration(view);
                 NavigationGestureGuard gestureGuard = navigationGestureGuards.get(view);
                 String initiatingDocument = protectedNavigationSourceDocument(view);
                 long startedAt = SystemClock.uptimeMillis();
@@ -2288,7 +2174,7 @@ public class BrowserCore extends Activity implements Runnable {
                 adPickerViews.remove(view);
                 adPickerSessions.remove(view);
                 if (isQrScannerUrl(url)) qrScannerViews.add(view); else qrScannerViews.remove(view);
-                cancelScriptRequests(view);
+                script().cancelScriptRequests(view);
                 if (InternalNavigationPolicy.shouldClearHomeTrust(isHomeUrl(url), url)) {
                     trustedHomeViews.remove(view);
                     customHomeViews.remove(view);
@@ -2614,7 +2500,7 @@ public class BrowserCore extends Activity implements Runnable {
                     });
                     return true;
                 }
-                if (handleScriptBridgePrompt(view, url, message, result)) return true;
+                if (script().handleScriptBridgePrompt(view, url, message, result)) return true;
                 return super.onJsPrompt(view, url, message, defaultValue, result);
             }
 
@@ -2731,8 +2617,8 @@ public class BrowserCore extends Activity implements Runnable {
             @Override public void onDownloadStart(String url, String userAgent, String contentDisposition,
                                                   String mimetype, long contentLength) {
                 if (adPickerSessions.containsKey(target)) return;
-                if (looksLikeUserScript(url)) {
-                    installScriptFromUrl(url);
+                if (script().looksLikeUserScript(url)) {
+                    script().installScriptFromUrl(url);
                     return;
                 }
                 enqueueDownload(target, url, userAgent, contentDisposition, mimetype, contentLength);
@@ -2749,13 +2635,13 @@ public class BrowserCore extends Activity implements Runnable {
         boolean link = type == WebView.HitTestResult.SRC_ANCHOR_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE;
         final String url = hit.getExtra();
         if ((!image && !link) || !isNetworkPage(url)) return false;
-        if (!image && looksLikeUserScript(url)) {
+        if (!image && script().looksLikeUserScript(url)) {
             showActionSheet("用户脚本链接", hostOf(url),
                     new String[] { "安装并检查脚本", "复制脚本地址", "在新标签页打开" },
                     new int[] { BrowserIconView.SCRIPT, BrowserIconView.PLUS, BrowserIconView.TABS },
                     new SheetHandler() {
                         @Override public void onItem(int which) {
-                            if (which == 0) installScriptFromUrl(url);
+                            if (which == 0) script().installScriptFromUrl(url);
                             else if (which == 1) {
                                 ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                                 if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("UserScript", url));
@@ -2791,7 +2677,7 @@ public class BrowserCore extends Activity implements Runnable {
         return true;
     }
 
-    private void openUrlInNewTab(String url, boolean foreground) {
+    protected void openUrlInNewTab(String url, boolean foreground) {
         if (!isNetworkPage(url)) return;
         if (tabs.size() >= MAX_TABS) { toast("最多允许 " + MAX_TABS + " 个标签页"); return; }
         BrowserTab tab = new BrowserTab();
@@ -2819,19 +2705,19 @@ public class BrowserCore extends Activity implements Runnable {
                 downloadContextHeaders(source, url), false, expectedTotalBytes);
     }
 
-    private boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
+    protected boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
                                             String mimetype, String preferredName, Map<String, String> extraHeaders) {
         return enqueueDownloadAdvanced(url, userAgent, contentDisposition, mimetype, preferredName, extraHeaders, false);
     }
 
-    private boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
+    protected boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
                                             String mimetype, String preferredName, Map<String, String> extraHeaders,
                                             boolean publicOnly) {
         return enqueueDownloadAdvanced(url, userAgent, contentDisposition, mimetype, preferredName,
                 extraHeaders, publicOnly, 0L);
     }
 
-    private boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
+    protected boolean enqueueDownloadAdvanced(String url, String userAgent, String contentDisposition,
                                             String mimetype, String preferredName, Map<String, String> extraHeaders,
                                             boolean publicOnly, long expectedTotalBytes) {
         try {
@@ -2916,139 +2802,14 @@ public class BrowserCore extends Activity implements Runnable {
         return downloadToolkit().downloadHeadersJson(headers);
     }
 
-    private boolean handleScriptBridgePrompt(final WebView source, String pageUrl, String message, JsPromptResult result) {
-        final String prefix = "__MEDIAN_BRIDGE__";
-        if (message == null || !message.startsWith(prefix)) return false;
-        if (message.length() > SCRIPT_BRIDGE_MAX_MESSAGE_CHARS) {
-            result.confirm(bridgeError("request too large"));
-            return true;
-        }
-        String response;
-        try {
-            JSONObject request = new JSONObject(message.substring(prefix.length()));
-            String token = request.optString("t", "");
-            final String scriptId = request.optString("s", "");
-            String action = request.optString("a", "");
-            JSONObject args = request.optJSONObject("p");
-            if (args == null) args = new JSONObject();
-            String currentUrl = source == null ? "" : source.getUrl();
-            String expectedToken = source == null ? null : scriptBridgeTokens.get(source);
-            if (source == null || expectedToken == null || token.length() < 32 || !token.equals(expectedToken) ||
-                    currentUrl == null || !scriptStore.isRunnable(scriptId) || !scriptStore.matchesUrl(scriptId, currentUrl)) {
-                response = bridgeError("unauthorized");
-            } else if (!scriptStore.allowsApi(scriptId, action)) {
-                response = bridgeError("grant denied");
-            } else if ("getValue".equals(action)) {
-                String key = args.optString("k", "");
-                boolean exists = services.scriptValues().contains(scriptId, key);
-                String value = services.scriptValues().getJson(scriptId, key, args.optString("d", "null"));
-                response = new JSONObject().put("ok", true).put("exists", exists).put("v", value).toString();
-            } else if ("setValue".equals(action)) {
-                response = bridgeOk(services.scriptValues().setJson(scriptId, args.optString("k", ""), args.optString("v", "null")));
-            } else if ("deleteValue".equals(action)) {
-                response = bridgeOk(services.scriptValues().delete(scriptId, args.optString("k", "")));
-            } else if ("listValues".equals(action)) {
-                response = new JSONObject().put("ok", true).put("v", new JSONArray(services.scriptValues().listJson(scriptId))).toString();
-            } else if ("getTab".equals(action)) {
-                String tabId = scriptTabIds.get(source);
-                String raw = tabId == null ? "{}" : scriptTabValues.get(scriptId + "|" + tabId);
-                Object value = new JSONTokener(raw == null ? "{}" : raw).nextValue();
-                if (!(value instanceof JSONObject)) value = new JSONObject();
-                response = new JSONObject().put("ok", true).put("v", value).toString();
-            } else if ("saveTab".equals(action)) {
-                String tabId = scriptTabIds.get(source);
-                String raw = args.optString("v", "{}");
-                Object value = raw.length() <= 1024 * 1024 ? new JSONTokener(raw).nextValue() : null;
-                boolean allowed = tabId != null && value instanceof JSONObject;
-                if (allowed) allowed = scriptTabValues.put(scriptId + "|" + tabId, raw);
-                response = bridgeOk(allowed);
-            } else if ("getTabs".equals(action)) {
-                JSONObject values = new JSONObject();
-                String tabKeyPrefix = scriptId + "|";
-                for (Map.Entry<String, String> entry : scriptTabValues.entries()) {
-                    if (!entry.getKey().startsWith(tabKeyPrefix)) continue;
-                    try {
-                        Object value = new JSONTokener(entry.getValue()).nextValue();
-                        if (value instanceof JSONObject)
-                            values.put(entry.getKey().substring(tabKeyPrefix.length()), value);
-                    } catch (Exception ignored) {}
-                }
-                String currentTab = scriptTabIds.get(source);
-                if (currentTab != null && !values.has(currentTab)) values.put(currentTab, new JSONObject());
-                response = new JSONObject().put("ok", true).put("v", values).toString();
-            } else if ("openTab".equals(action)) {
-                String url = args.optString("u", "");
-                boolean allowed = isHttpUrl(url);
-                if (allowed) openUrlInNewTab(url, args.optBoolean("active", true));
-                response = bridgeOk(allowed);
-            } else if ("clipboard".equals(action)) {
-                android.content.ClipboardManager manager = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                String value = args.optString("v", "");
-                boolean allowed = source == webView && activityResumed && manager != null;
-                if (allowed) manager.setPrimaryClip(android.content.ClipData.newPlainText("UserScript", value));
-                response = bridgeOk(allowed);
-            } else if ("notification".equals(action)) {
-                String text = args.optString("text", "");
-                String notice = args.optString("title", "Median") + (text.length() == 0 ? "" : "：" + text);
-                toast(UiText.ellipsize(notice, 240));
-                response = bridgeOk(true);
-            } else if ("cookie".equals(action)) {
-                response = userScriptNetwork().handleCookie(currentUrl, args);
-            } else if ("download".equals(action)) {
-                String url = args.optString("u", "");
-                boolean allowed = isHttpUrl(url) && scriptStore.canConnect(scriptId, url, currentUrl);
-                Map<String, String> headers = jsonStringMap(args.optJSONObject("h"));
-                boolean pageIsLocal = false;
-                try { pageIsLocal = NetworkSecurity.isObviouslyLocalHost(NetworkSecurity.normalizedHost(NetworkSecurity.parseHttpUrl(currentUrl))); }
-                catch (Exception ignored) {}
-                response = bridgeOk(allowed && enqueueDownloadAdvanced(url, source.getSettings().getUserAgentString(), null,
-                        "application/octet-stream", args.optString("n", ""), headers, !pageIsLocal));
-            } else if ("xhr".equals(action)) {
-                response = userScriptNetwork().request(source, token, scriptId, args, currentUrl,
-                        scriptDocumentGeneration(source));
-            } else if ("xhrAbort".equals(action)) {
-                userScriptNetwork().abort(token, args.optString("i", ""));
-                response = bridgeOk(true);
-            } else response = bridgeError("unknown action");
-        } catch (Exception e) {
-            response = bridgeError("bad request");
-        }
-        result.confirm(response);
-        return true;
-    }
 
     /** Allocate privileged networking only when a userscript actually uses it. */
-    private UserScriptNetwork userScriptNetwork() {
-        if (userScriptNetwork == null) {
-            userScriptNetwork = new UserScriptNetwork(uiHandler, new UserScriptNetwork.Host() {
-                @Override public boolean executeNetworkTask(Runnable task) {
-                    if (scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown())
-                        throw new RejectedExecutionException("脚本网络服务不可用");
-                    return executeTask(scriptNetworkExecutor, task);
-                }
-                @Override public boolean canConnect(String scriptId, String url, String pageUrl) {
-                    return scriptStore.canConnect(scriptId, url, pageUrl);
-                }
-                @Override public boolean isCurrentRequestDocument(WebView source, String token,
-                        String scriptId, long documentGeneration) {
-                    if (activityDestroyed || source == null) return false;
-                    String expected = scriptBridgeTokens.get(source);
-                    String current = source.getUrl();
-                    return expected != null && token.equals(expected) &&
-                            documentGeneration == scriptDocumentGeneration(source) &&
-                            scriptStore.matchesUrl(scriptId, current);
-                }
-                @Override public void scheduleCookieFlush() { BrowserCore.this.scheduleCookieFlush(); }
-            });
-        }
-        return userScriptNetwork;
-    }
 
-    private void scheduleCookieFlush() {
+    protected void scheduleCookieFlush() {
         cookieFlushScheduler.schedule();
     }
 
-    private static Map<String, String> jsonStringMap(JSONObject object) {
+    protected static Map<String, String> jsonStringMap(JSONObject object) {
         HashMap<String, String> result = new HashMap<String, String>();
         if (object == null) return result;
         Iterator<String> keys = object.keys();
@@ -3059,17 +2820,17 @@ public class BrowserCore extends Activity implements Runnable {
         return result;
     }
 
-    private static String bridgeOk(boolean ok) {
+    protected static String bridgeOk(boolean ok) {
         try { return new JSONObject().put("ok", ok).toString(); }
         catch (Exception ignored) { return ok ? "{\"ok\":true}" : "{\"ok\":false}"; }
     }
 
-    private static String bridgeError(String error) {
+    protected static String bridgeError(String error) {
         try { return new JSONObject().put("ok", false).put("error", error).toString(); }
         catch (Exception ignored) { return "{\"ok\":false}"; }
     }
 
-    private static boolean isHttpUrl(String value) {
+    protected static boolean isHttpUrl(String value) {
         try {
             URL parsed = NetworkSecurity.parseHttpUrl(value);
             return !"median.invalid".equalsIgnoreCase(parsed.getHost());
@@ -3487,7 +3248,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void retireMainFrameNavigation(WebView source, String url) { navigationCoordinator().retireMainFrameNavigation(source, url); }
 
-    private void reloadWebView(WebView target) {
+    protected void reloadWebView(WebView target) {
         clearMainFrameNavigation(target);
         prepareHistoryConnectionHints(target, 0);
         target.reload();
@@ -3593,9 +3354,9 @@ public class BrowserCore extends Activity implements Runnable {
             // Only pages rendered by Median itself may occupy the private internal origin.
             return !isHomeUrl(url) && !isQrScannerUrl(url);
         }
-        if (looksLikeUserScript(url)) {
+        if (script().looksLikeUserScript(url)) {
             retireMainFrameNavigation(source, url);
-            installScriptFromUrl(url);
+            script().installScriptFromUrl(url);
             return true;
         }
         if (isNetworkPage(url)) {
@@ -3749,7 +3510,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** Prepares the destination settings before issuing an HTTP(S) navigation. */
-    private void loadNetworkUrl(WebView target, String url) {
+    protected void loadNetworkUrl(WebView target, String url) {
         clearMainFrameNavigation(target);
         String host = hostOf(url);
         loadNetworkUrl(target, url, host, navigationProtectionActive(host));
@@ -3761,7 +3522,7 @@ public class BrowserCore extends Activity implements Runnable {
         loadNetworkUrl(source, url, sourceHost, navigationProtectionActive(sourceHost));
     }
 
-    private void loadNetworkUrl(WebView target, String url, String sourceHost, boolean protectionEnabled) {
+    protected void loadNetworkUrl(WebView target, String url, String sourceHost, boolean protectionEnabled) {
         if (target == null || url == null) return;
         String host = hostOf(url);
         if (host.length() == 0 || !(url.regionMatches(true, 0, "https://", 0, 8) ||
@@ -4091,6 +3852,23 @@ public class BrowserCore extends Activity implements Runnable {
 
     // Rule-panel UI lives in ProtectionController. Rule compilation and startup methods stay
     // here because JS harnesses extract their production bodies verbatim.
+    private UserScriptController userScriptController;
+
+    UserScriptController script() {
+        if (userScriptController == null) userScriptController = new UserScriptController(this);
+        return userScriptController;
+    }
+
+    /** Kept for MenuSheetController/ProtectionController host contracts. */
+    protected void showScriptCenter(Runnable backAction) {
+        script().showScriptCenter(backAction);
+    }
+
+    /** Kept for the ProtectionController host contract. */
+    protected int enabledScriptCount() {
+        return script().enabledScriptCount();
+    }
+
     private ProtectionController protection() {
         if (protection == null) {
             protection = new ProtectionController(new ProtectionController.Host() {
@@ -4189,7 +3967,7 @@ public class BrowserCore extends Activity implements Runnable {
     // Per-WebView navigation bookkeeping lives in NavigationCoordinator. The guard
     // and load methods stay here because behavior tests extract their bodies verbatim;
     // this controller owns only the helper cluster those methods call into.
-    private NavigationCoordinator navigationCoordinator() {
+    protected NavigationCoordinator navigationCoordinator() {
         if (navigationCoordinator == null) {
             navigationCoordinator = new NavigationCoordinator(new NavigationCoordinator.Host() {
                 @Override public ConcurrentHashMap<WebView, NavigationGestureGuard> gestureGuards() { return navigationGestureGuards; }
@@ -4585,7 +4363,7 @@ public class BrowserCore extends Activity implements Runnable {
         navigationExecutor.execute(new Runnable() {
             @Override public void run() {
                 if (sequence != navigationSequence) return;
-                try { Process.setThreadPriority(scriptThreadPriority()); } catch (RuntimeException ignored) {}
+                try { Process.setThreadPriority(script().scriptThreadPriority()); } catch (RuntimeException ignored) {}
                 StringBuilder start = new StringBuilder(4096);
                 // A number of OEM providers advertise document-start support and accept a
                 // registration, but occasionally fail to execute it. Every registered payload
@@ -4618,7 +4396,7 @@ public class BrowserCore extends Activity implements Runnable {
         PreparedInjection prepared = preparedInjection;
         if (prepared == null || prepared.sequence != sequence || injectedStartSequence == sequence) return;
         injectedStartSequence = sequence;
-        if (prepared.startScript.length() > 0) executeUserScriptPayload(prepared.startScript);
+        if (prepared.startScript.length() > 0) script().executeUserScriptPayload(prepared.startScript);
     }
 
     private void injectPreparedEnd(final long sequence) {
@@ -4628,7 +4406,7 @@ public class BrowserCore extends Activity implements Runnable {
         Runnable inject = new Runnable() {
             @Override public void run() {
                 if (sequence == navigationSequence && prepared.endScript.length() > 0 && webView != null) {
-                    executeUserScriptPayload(prepared.endScript);
+                    script().executeUserScriptPayload(prepared.endScript);
                 }
                 if (sequence == navigationSequence) preparedInjection = null;
             }
@@ -4636,14 +4414,6 @@ public class BrowserCore extends Activity implements Runnable {
         if (MODE_POWER_SAVE.equals(performanceMode)) uiHandler.postDelayed(inject, 160L); else inject.run();
     }
 
-    private void executeUserScriptPayload(String payload) {
-        final WebView active = webView;
-        if (active == null || payload == null || payload.length() == 0) return;
-        try {
-            active.evaluateJavascript(payload, null);
-        } catch (RuntimeException ignored) {
-        }
-    }
 
     private boolean isAdBlockActive(String url) {
         return isAdBlockActiveForHost(hostOf(url));
@@ -4807,7 +4577,7 @@ public class BrowserCore extends Activity implements Runnable {
             source.evaluateJavascript(AdPickerScript.validate(selector, requirePickedIdentity), new ValueCallback<String>() {
                 @Override public void onReceiveValue(String rawCount) {
                     if (!isAdPickerSessionCurrent(source, session)) { finishAdPickerSession(source, session); return; }
-                    int count = parseJavascriptInt(rawCount);
+                    int count = script().parseJavascriptInt(rawCount);
                     if (count < 1) {
                         finishAdPickerSession(source, session);
                         toast(count < 0 ? "CSS 选择器无效，请重新输入" :
@@ -4830,11 +4600,6 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private static int parseJavascriptInt(String raw) {
-        if (raw == null) return -1;
-        try { return Integer.parseInt(raw.trim()); }
-        catch (NumberFormatException ignored) { return -1; }
-    }
 
     private boolean validAdPickerHost(String host) {
         if (host == null || host.length() == 0 || host.length() > 253 ||
@@ -4871,7 +4636,7 @@ public class BrowserCore extends Activity implements Runnable {
                                     boolean current = isAdPickerSessionCurrent(source, session);
                                     finishAdPickerSession(source, session);
                                     if (!current) return;
-                                    int hidden = parseJavascriptInt(rawCount);
+                                    int hidden = script().parseJavascriptInt(rawCount);
                                     if (hidden < 1 || hidden > 200) {
                                         toast("页面元素已经变化，请重新选择广告元素");
                                         return;
@@ -5862,7 +5627,7 @@ public class BrowserCore extends Activity implements Runnable {
                 else if (which == 10) translatePage();
                 else if (which == 11) printPage();
                 else if (which == 12) probeAndShowMediaCenter();
-                else if (which == 13) showPageScriptCommands();
+                else if (which == 13) script().showPageScriptCommands();
                 else if (which == 14) openCurrentPageInSystemBrowser();
                 else {
                     immersiveScrollChrome = true;
@@ -6820,58 +6585,6 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception e) { toast("画中画不可用：" + safeMessage(e)); }
     }
 
-    private void showPageScriptCommands() {
-        if (webView == null || !isNetworkPage(currentPageUrl)) { toast("当前页面没有脚本命令"); return; }
-        final WebView source = webView;
-        final long sequence = navigationSequence;
-        final String sourceUrl = currentPageUrl;
-        final String token = scriptBridgeTokens.get(source);
-        if (token == null || token.length() < 32) { toast("当前 WebView 不支持安全脚本命令"); return; }
-        StringBuilder query = new StringBuilder("(function(){var a=[];");
-        for (UserScriptStore.Script script : scriptStore.getAll()) {
-            if (!script.enabled || !scriptStore.matchesUrl(script.id, sourceUrl)) continue;
-            String objectName = UserScriptStore.dispatchObjectName(token, script.id);
-            query.append("try{var d=window[").append(JSONObject.quote(objectName)).append("];if(d&&typeof d.menus==='function'){var m=d.menus(")
-                    .append(JSONObject.quote(token)).append(");if(Array.isArray(m))m.forEach(function(x){x.scriptId=")
-                    .append(JSONObject.quote(script.id)).append(";a.push(x);});}}catch(_){}");
-        }
-        query.append("return JSON.stringify(a);})();");
-        try {
-            source.evaluateJavascript(query.toString(), new ValueCallback<String>() {
-                @Override public void onReceiveValue(String value) {
-                    if (!isCurrentPageCallback(source, sequence) || !token.equals(scriptBridgeTokens.get(source))) return;
-                    try {
-                        Object decoded = new JSONTokener(value == null ? "[]" : value).nextValue();
-                        String raw = decoded instanceof String ? (String) decoded : String.valueOf(decoded);
-                        final JSONArray commands = new JSONArray(raw);
-                        if (commands.length() == 0) { toast("当前页面的脚本没有注册命令"); return; }
-                        String[] items = new String[commands.length()];
-                        int[] icons = new int[commands.length()];
-                        for (int i = 0; i < commands.length(); i++) {
-                            JSONObject command = commands.optJSONObject(i);
-                            items[i] = (command == null ? "脚本命令" : command.optString("caption", "脚本命令")) +
-                                    (command == null || command.optString("script", "").length() == 0 ? "" : " · " + command.optString("script", ""));
-                            icons[i] = BrowserIconView.SCRIPT;
-                        }
-                        showActionSheet("脚本命令", hostOf(sourceUrl), items, icons, new SheetHandler() {
-                            @Override public void onItem(int which) {
-                                JSONObject command = commands.optJSONObject(which);
-                                if (command == null || !isCurrentPageCallback(source, sequence) ||
-                                        !token.equals(scriptBridgeTokens.get(source))) return;
-                                String scriptId = command.optString("scriptId", "");
-                                String id = command.optString("id", "");
-                                if (!scriptStore.matchesUrl(scriptId, source.getUrl())) return;
-                                String objectName = UserScriptStore.dispatchObjectName(token, scriptId);
-                                String run = "(function(){var d=window[" + JSONObject.quote(objectName) + "];if(d&&typeof d.runMenu==='function')d.runMenu(" +
-                                        JSONObject.quote(token) + "," + JSONObject.quote(id) + ");})();";
-                                try { source.evaluateJavascript(run, null); } catch (RuntimeException ignored) {}
-                            }
-                        });
-                    } catch (Exception e) { toast("无法读取当前页脚本命令"); }
-                }
-            });
-        } catch (RuntimeException e) { toast("当前页面不支持脚本命令"); }
-    }
 
     private String triStateLabel(int value, String inherit) {
         return value == SiteSettingsStore.ALLOW ? "允许" : (value == SiteSettingsStore.BLOCK ? "阻止" : inherit);
@@ -6950,115 +6663,15 @@ public class BrowserCore extends Activity implements Runnable {
         return MODE_POWER_SAVE.equals(performanceMode);
     }
 
-    private int scriptThreadPriority() {
-        // Parsing subscriptions and preparing userscripts must never compete with WebView's
-        // renderer or Android's UI thread, including in the performance preset.
-        return Process.THREAD_PRIORITY_BACKGROUND;
-    }
 
     private int progressStep() {
         return MODE_POWER_SAVE.equals(performanceMode) ? 12 : 8;
     }
 
-    private void showScriptCenter() {
-        showScriptCenter(scriptCenterBackAction);
-    }
 
-    private void showScriptCenter(final Runnable backAction) {
-        scriptCenterBackAction = backAction;
-        final List<UserScriptStore.Script> scripts = scriptStore.getAll();
-        final int actions = 4;
-        String[] items = new String[actions + scripts.size()];
-        int[] icons = new int[items.length];
-        int[] kinds = new int[items.length];
-        String[] sections = new String[items.length];
-        items[0] = "浏览 Greasy Fork\n查找公开用户脚本";
-        items[1] = "查找当前网站脚本\n按当前域名筛选 Greasy Fork";
-        items[2] = "粘贴链接或脚本代码安装";
-        items[3] = "检查并更新全部脚本";
-        icons[0] = BrowserIconView.SEARCH;
-        icons[1] = BrowserIconView.SEARCH;
-        icons[2] = BrowserIconView.PLUS;
-        icons[3] = BrowserIconView.RELOAD;
-        for (int i = 0; i < actions; i++) kinds[i] = SHEET_ROW_ACTION;
-        sections[0] = "获取与管理";
-        for (int i = 0; i < scripts.size(); i++) {
-            UserScriptStore.Script script = scripts.get(i);
-            String version = script.version.length() == 0 ? "" : " · v" + script.version;
-            items[i + actions] = script.name + version + "\n" +
-                    (script.enabled ? "已启用" : "已停用") + " · " + script.matches.size() +
-                    " 个匹配范围 · " + script.runAt;
-            icons[i + actions] = BrowserIconView.SCRIPT;
-            kinds[i + actions] = SHEET_ROW_NAVIGATE;
-        }
-        if (scripts.size() > 0) sections[actions] = "已安装 · " + scripts.size();
-        String subtitle = scripts.size() == 0 ? "尚未安装脚本 · 仅安装你信任的来源" :
-                "已启用 " + enabledScriptCount() + " 个 · 无风险评分或自动隔离";
-        showActionSheet("用户脚本", subtitle, items, icons, kinds, sections, backAction,
-                new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) loadNetworkUrl(webView, "https://greasyfork.org/zh-CN/scripts");
-                else if (which == 1) {
-                    String host = currentHost();
-                    loadNetworkUrl(webView, host.length() == 0 || isHomeUrl(webView.getUrl()) ?
-                            "https://greasyfork.org/zh-CN/scripts" :
-                            "https://greasyfork.org/zh-CN/scripts/by-site/" + host);
-                } else if (which == 2) showScriptImportDialog();
-                else if (which == 3) updateAllUserScripts();
-                else showScriptDetails(scripts.get(which - actions));
-            }
-        });
-    }
 
-    private void showScriptImportDialog() {
-        final EditText input = new EditText(this);
-        input.setHint("粘贴 HTTPS 脚本链接，或完整的 ==UserScript== 代码");
-        input.setSingleLine(false);
-        input.setMinLines(3);
-        input.setMaxLines(8);
-        input.setGravity(Gravity.TOP | Gravity.START);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE |
-                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        input.setPadding(dp(16), dp(8), dp(16), dp(8));
-        String clipboard = clipboardText();
-        if (UserScriptInstallPolicy.looksLikeInstallUrl(clipboard) ||
-                UserScriptInstallPolicy.isSourceText(clipboard)) input.setText(clipboard);
-        final SettingsDialogReturn back = new SettingsDialogReturn(new Runnable() {
-            @Override public void run() { showScriptCenter(); }
-        });
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("安装用户脚本")
-                .setMessage("复制脚本链接后打开这里会自动填入；也可以直接粘贴完整代码。网页中的 .user.js 安装按钮会由 Median 直接接管。")
-                .setView(input)
-                .setPositiveButton("读取并检查", null)
-                .setNegativeButton("取消", back)
-                .create();
-        dialog.setOnCancelListener(back);
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        String value = input.getText().toString().trim();
-                        if (UserScriptInstallPolicy.isSourceText(value)) {
-                            dialog.dismiss();
-                            installScriptFromSource(value);
-                            return;
-                        }
-                        try {
-                            NetworkSecurity.parseHttpsUrl(value);
-                            dialog.dismiss();
-                            installScriptFromUrl(value);
-                        } catch (Exception invalid) {
-                            input.setError("请粘贴有效的 HTTPS 链接或完整 UserScript 代码");
-                        }
-                    }
-                });
-            }
-        });
-        dialog.show();
-    }
 
-    private String clipboardText() {
+    protected String clipboardText() {
         ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (manager == null || !manager.hasPrimaryClip() || manager.getPrimaryClip() == null ||
                 manager.getPrimaryClip().getItemCount() == 0) return "";
@@ -7066,222 +6679,14 @@ public class BrowserCore extends Activity implements Runnable {
         return text == null ? "" : text.toString().trim();
     }
 
-    private void installScriptFromUrl(final String sourceUrl) {
-        final String normalizedSourceUrl;
-        try { normalizedSourceUrl = NetworkSecurity.parseHttpsUrl(sourceUrl).toString(); }
-        catch (Exception invalidUrl) {
-            toast("只允许从有效的 HTTPS 地址安装脚本");
-            return;
-        }
-        if (scriptDownloadInProgress) {
-            toast("已有脚本正在读取，请稍候");
-            return;
-        }
-        scriptDownloadInProgress = true;
-        toast("正在读取脚本；网络抖动会自动重试…");
-        final String userAgent = webView.getSettings().getUserAgentString();
-        if (scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown()) {
-            scriptDownloadInProgress = false;
-            toast("脚本后台服务不可用");
-            return;
-        }
-        if (!executeTask(scriptNetworkExecutor, new Runnable() {
-            @Override public void run() {
-                try { Process.setThreadPriority(scriptThreadPriority()); } catch (RuntimeException ignored) {}
-                try {
-                    final UserScriptStore.Script script = downloadAndPrepareUserScript(normalizedSourceUrl, userAgent);
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() {
-                            // A network task may finish after Android has torn down this
-                            // Activity. Do not attach a dialog to the dead window.
-                            if (activityDestroyed) return;
-                            showScriptInstallConfirmation(script);
-                        }
-                    });
-                } catch (final Exception e) {
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() {
-                            if (!activityDestroyed) toast("脚本安装失败：" + safeMessage(e));
-                        }
-                    });
-                } finally {
-                    scriptDownloadInProgress = false;
-                }
-            }
-        })) scriptDownloadInProgress = false;
-    }
 
-    private void installScriptFromSource(final String source) {
-        if (!UserScriptInstallPolicy.isSourceText(source)) {
-            toast("不是有效的 UserScript 代码");
-            return;
-        }
-        if (scriptDownloadInProgress) {
-            toast("已有脚本正在读取，请稍候");
-            return;
-        }
-        scriptDownloadInProgress = true;
-        toast("正在检查脚本与依赖…");
-        final String userAgent = webView == null ? "MedianBrowser" : webView.getSettings().getUserAgentString();
-        if (scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown()) {
-            scriptDownloadInProgress = false;
-            toast("脚本后台服务不可用");
-            return;
-        }
-        if (!executeTask(scriptNetworkExecutor, new Runnable() {
-            @Override public void run() {
-                try { Process.setThreadPriority(scriptThreadPriority()); } catch (RuntimeException ignored) {}
-                try {
-                    final UserScriptStore.Script script = prepareUserScriptSource(source, "", userAgent);
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() {
-                            if (activityDestroyed) return;
-                            showScriptInstallConfirmation(script);
-                        }
-                    });
-                } catch (final Exception error) {
-                    uiHandler.post(new Runnable() {
-                        @Override public void run() {
-                            if (!activityDestroyed) toast("脚本安装失败：" + safeMessage(error));
-                        }
-                    });
-                } finally {
-                    scriptDownloadInProgress = false;
-                }
-            }
-        })) scriptDownloadInProgress = false;
-    }
 
-    private UserScriptStore.Script downloadAndPrepareUserScript(String sourceUrl, String userAgent) throws Exception {
-        FetchedScriptBytes fetched = fetchUserScriptBytes(sourceUrl, userAgent, 16 * 1024 * 1024, "脚本");
-        return prepareUserScriptSource(new String(fetched.data, StandardCharsets.UTF_8), fetched.finalUrl, userAgent);
-    }
 
-    private UserScriptStore.Script prepareUserScriptSource(String source, String baseUrl, String userAgent) throws Exception {
-        final UserScriptStore.Script parsed = scriptStore.parseUserScript(source, baseUrl);
-        if (parsed.requires.size() > UserScriptStore.MAX_DEPENDENCIES || parsed.resources.size() > UserScriptStore.MAX_RESOURCES)
-            throw new IllegalArgumentException("用户脚本依赖数量超过限制");
-        if (parsed.updateUrl.length() > 0 && !"none".equalsIgnoreCase(parsed.updateUrl))
-            parsed.updateUrl = resolveHttpsUrl(baseUrl, parsed.updateUrl, "@updateURL");
-        if (parsed.downloadUrl.length() > 0 && !"none".equalsIgnoreCase(parsed.downloadUrl))
-            parsed.downloadUrl = resolveHttpsUrl(baseUrl, parsed.downloadUrl, "@downloadURL");
 
-        final ArrayList<String> requireUrls = new ArrayList<String>();
-        final ArrayList<Future<FetchedScriptBytes>> downloads = new ArrayList<Future<FetchedScriptBytes>>();
-        try {
-            for (String requireUrl : parsed.requires) {
-                final String resolved = resolveHttpsUrl(baseUrl, requireUrl, "@require");
-                requireUrls.add(resolved);
-                downloads.add(submitScriptAsset(resolved, userAgent, "@require"));
-            }
-            final int resourceOffset = downloads.size();
-            for (UserScriptStore.Script.Resource resource : parsed.resources) {
-                final String resolved = resolveHttpsUrl(baseUrl, resource.url, "@resource");
-                resource.url = resolved;
-                downloads.add(submitScriptAsset(resolved, userAgent, "@resource"));
-            }
 
-            StringBuilder dependencies = new StringBuilder();
-            long assetBytes = 0L;
-            for (int i = 0; i < requireUrls.size(); i++) {
-                FetchedScriptBytes dependency = awaitScriptAsset(downloads.get(i));
-                downloads.set(i, null);
-                assetBytes += dependency.data.length;
-                if (assetBytes > SCRIPT_ASSET_TOTAL_MAX_BYTES) throw new IllegalArgumentException("用户脚本依赖总大小超过限制");
-                String resolved = requireUrls.get(i);
-                dependencies.append("\n/* @require ").append(resolved.replace("*/", "* /")).append(" */\n")
-                        .append(new String(dependency.data, StandardCharsets.UTF_8)).append('\n');
-            }
-            parsed.requireCode = dependencies.toString();
-            for (int i = 0; i < parsed.resources.size(); i++) {
-                UserScriptStore.Script.Resource resource = parsed.resources.get(i);
-                int index = resourceOffset + i;
-                FetchedScriptBytes data = awaitScriptAsset(downloads.get(index));
-                downloads.set(index, null);
-                assetBytes += data.data.length;
-                if (assetBytes > SCRIPT_ASSET_TOTAL_MAX_BYTES) throw new IllegalArgumentException("用户脚本资源总大小超过限制");
-                resource.mime = guessResourceMime(resource.url);
-                resource.base64 = android.util.Base64.encodeToString(data.data, android.util.Base64.NO_WRAP);
-            }
-        } catch (Exception failure) {
-            for (Future<FetchedScriptBytes> download : downloads) if (download != null) download.cancel(true);
-            throw failure;
-        }
-        return parsed;
-    }
 
-    private Future<FetchedScriptBytes> submitScriptAsset(final String url, final String userAgent,
-                                                          final String label) {
-        if (scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown())
-            throw new RejectedExecutionException("脚本后台服务不可用");
-        return scriptNetworkExecutor.submit(new Callable<FetchedScriptBytes>() {
-            @Override public FetchedScriptBytes call() throws Exception {
-                try { Process.setThreadPriority(scriptThreadPriority()); } catch (RuntimeException ignored) {}
-                return fetchUserScriptBytes(url, userAgent, SCRIPT_ASSET_MAX_BYTES, label);
-            }
-        });
-    }
 
-    private FetchedScriptBytes awaitScriptAsset(Future<FetchedScriptBytes> future) throws Exception {
-        try {
-            return future.get();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IOException("脚本读取已取消", interrupted);
-        } catch (ExecutionException wrapped) {
-            Throwable cause = wrapped.getCause();
-            if (cause instanceof Exception) throw (Exception) cause;
-            throw new IOException("脚本依赖读取失败", cause);
-        }
-    }
-
-    private FetchedScriptBytes fetchUserScriptBytes(String sourceUrl, String userAgent, int maxBytes,
-                                                     String label) throws Exception {
-        URL parsed = NetworkSecurity.parseHttpsUrl(sourceUrl);
-        Exception lastFailure = null;
-        for (int attempt = 0; attempt < UserScriptInstallPolicy.MAX_FETCH_ATTEMPTS; attempt++) {
-            HttpURLConnection connection = null;
-            try {
-                HashMap<String, String> headers = new HashMap<String, String>();
-                headers.put("User-Agent", userAgent == null ? "MedianBrowser/2.0" : userAgent);
-                headers.put("Accept", "text/javascript, application/javascript, text/plain, */*");
-                headers.put("Cache-Control", "no-cache");
-                connection = NetworkSecurity.openPublicHttpsGetFollowingRedirects(parsed,
-                        UserScriptInstallPolicy.connectTimeoutMs(attempt),
-                        UserScriptInstallPolicy.readTimeoutMs(attempt), headers);
-                int status = connection.getResponseCode();
-                if (status < 200 || status >= 300) {
-                    if (!UserScriptInstallPolicy.retryableHttpStatus(status) ||
-                            attempt + 1 >= UserScriptInstallPolicy.MAX_FETCH_ATTEMPTS)
-                        throw new IllegalArgumentException(label + "下载失败：HTTP " + status);
-                    lastFailure = new IOException("HTTP " + status);
-                } else {
-                    int declared = connection.getContentLength();
-                    if (declared > maxBytes) throw new IllegalArgumentException(label + "内容异常过大");
-                    byte[] data = NetworkSecurity.readBounded(connection.getInputStream(), maxBytes, label + "内容异常过大");
-                    return new FetchedScriptBytes(data, connection.getURL().toString());
-                }
-            } catch (Exception failure) {
-                lastFailure = failure;
-                if (!UserScriptInstallPolicy.retryableFailure(failure) ||
-                        attempt + 1 >= UserScriptInstallPolicy.MAX_FETCH_ATTEMPTS) {
-                    if (UserScriptInstallPolicy.retryableFailure(failure))
-                        throw new IOException(label + "下载超时或网络中断（已自动重试）", failure);
-                    throw failure;
-                }
-            } finally {
-                if (connection != null) connection.disconnect();
-            }
-            try { Thread.sleep(UserScriptInstallPolicy.retryDelayMs(attempt)); }
-            catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IOException("脚本读取已取消", interrupted);
-            }
-        }
-        throw new IOException(label + "下载失败", lastFailure);
-    }
-
-    private String resolveHttpsUrl(String baseUrl, String candidate, String label) throws Exception {
+    protected String resolveHttpsUrl(String baseUrl, String candidate, String label) throws Exception {
         String resolved = baseUrl == null || baseUrl.length() == 0
                 ? NetworkSecurity.parseHttpsUrl(candidate).toString()
                 : new URL(new URL(baseUrl), candidate).toString();
@@ -7289,16 +6694,7 @@ public class BrowserCore extends Activity implements Runnable {
         return resolved;
     }
 
-    private static final class FetchedScriptBytes {
-        final byte[] data;
-        final String finalUrl;
-        FetchedScriptBytes(byte[] data, String finalUrl) {
-            this.data = data;
-            this.finalUrl = finalUrl;
-        }
-    }
-
-    private String guessResourceMime(String url) {
+    protected String guessResourceMime(String url) {
         String lower = url.toLowerCase(Locale.US);
         if (lower.matches(".*\\.(css)(?:[?#].*)?$")) return "text/css";
         if (lower.matches(".*\\.(js|mjs)(?:[?#].*)?$")) return "text/javascript";
@@ -7311,94 +6707,10 @@ public class BrowserCore extends Activity implements Runnable {
         return "application/octet-stream";
     }
 
-    private void updateAllUserScripts() {
-        updateUserScripts(scriptStore.getAll());
-    }
 
-    private void updateOneUserScript(UserScriptStore.Script script) {
-        ArrayList<UserScriptStore.Script> scripts = new ArrayList<UserScriptStore.Script>();
-        scripts.add(script);
-        updateUserScripts(scripts);
-    }
 
-    private void updateUserScripts(final List<UserScriptStore.Script> scripts) {
-        if (scriptDownloadInProgress) { toast("已有脚本任务正在运行"); return; }
-        if (scripts == null || scripts.size() == 0) { toast("没有可检查的脚本"); return; }
-        scriptDownloadInProgress = true;
-        toast("正在检查脚本更新…");
-        final String userAgent = webView == null ? "MedianBrowser" : webView.getSettings().getUserAgentString();
-        if (scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown()) {
-            scriptDownloadInProgress = false;
-            toast("脚本后台服务不可用");
-            return;
-        }
-        if (!executeTask(scriptNetworkExecutor, new Runnable() {
-            @Override public void run() {
-                try { Process.setThreadPriority(scriptThreadPriority()); } catch (RuntimeException ignored) {}
-                try {
-                int checked = 0;
-                int updated = 0;
-                int failed = 0;
-                int skipped = 0;
-                ArrayList<UserScriptStore.Script> pendingSaves = new ArrayList<UserScriptStore.Script>();
-                for (UserScriptStore.Script existing : scripts) {
-                    String source = preferredUpdateUrl(existing);
-                    if (!source.startsWith("https://")) { skipped++; continue; }
-                    try {
-                        UserScriptStore.Script candidate = downloadAndPrepareUserScript(source, userAgent);
-                        checked++;
-                        long now = System.currentTimeMillis();
-                        int versionOrder = compareVersions(candidate.version, existing.version);
-                        boolean changed = !candidate.code.equals(existing.code) || !candidate.requireCode.equals(existing.requireCode) ||
-                                !resourceSignature(candidate).equals(resourceSignature(existing));
-                        boolean shouldUpdate = versionOrder > 0 || (versionOrder == 0 && changed);
-                        if (shouldUpdate) {
-                            candidate.id = existing.id;
-                            candidate.installedAt = existing.installedAt == 0L ? now : existing.installedAt;
-                            candidate.updatedAt = now;
-                            candidate.lastUpdateCheck = now;
-                            candidate.enabled = existing.enabled;
-                            pendingSaves.add(candidate);
-                            updated++;
-                        } else {
-                            existing.lastUpdateCheck = now;
-                            pendingSaves.add(existing);
-                        }
-                    } catch (Exception ignored) {
-                        failed++;
-                    }
-                }
-                // onDestroy() closes the store while an in-flight fetch is winding down.
-                // Avoid writing through that closed instance and avoid posting a dialog to a
-                // destroyed Activity.
-                if (activityDestroyed || scriptStore == null) return;
-                scriptStore.saveBatch(pendingSaves);
-                final int finalChecked = checked;
-                final int finalUpdated = updated;
-                final int finalFailed = failed;
-                final int finalSkipped = skipped;
-                scriptDownloadInProgress = false;
-                uiHandler.post(new Runnable() {
-                    @Override public void run() {
-                        if (activityDestroyed) return;
-                        String result = "脚本更新完成：检查 " + finalChecked + " 个，更新 " + finalUpdated + " 个";
-                        if (finalSkipped > 0) result += "，跳过 " + finalSkipped + " 个无更新地址脚本";
-                        if (finalFailed > 0) result += "，失败 " + finalFailed + " 个";
-                        toast(result);
-                        if (finalUpdated > 0) refreshUserScriptRegistrations(true);
-                    }
-                });
-                } catch (RuntimeException ignored) {
-                    // The store can be closed while an update is winding down during Activity
-                    // destruction. The finally block below releases the in-progress gate.
-                } finally {
-                    scriptDownloadInProgress = false;
-                }
-            }
-        })) scriptDownloadInProgress = false;
-    }
 
-    private String preferredUpdateUrl(UserScriptStore.Script script) {
+    protected String preferredUpdateUrl(UserScriptStore.Script script) {
         if (script == null) return "";
         if ("none".equalsIgnoreCase(script.updateUrl) || "none".equalsIgnoreCase(script.downloadUrl)) return "";
         if (script.downloadUrl.length() > 0) return script.downloadUrl;
@@ -7407,7 +6719,7 @@ public class BrowserCore extends Activity implements Runnable {
         return script.sourceUrl;
     }
 
-    private int compareVersions(String left, String right) {
+    protected int compareVersions(String left, String right) {
         String l = left == null ? "" : left.trim();
         String r = right == null ? "" : right.trim();
         int plus = l.indexOf('+'); if (plus >= 0) l = l.substring(0, plus);
@@ -7453,7 +6765,7 @@ public class BrowserCore extends Activity implements Runnable {
         return left.compareToIgnoreCase(right);
     }
 
-    private String resourceSignature(UserScriptStore.Script script) {
+    protected String resourceSignature(UserScriptStore.Script script) {
         StringBuilder value = new StringBuilder();
         for (UserScriptStore.Script.Resource resource : script.resources) {
             value.append(resource.name).append(':').append(resource.url).append(':').append(UrlCleaner.stableId(resource.base64)).append(';');
@@ -7461,124 +6773,11 @@ public class BrowserCore extends Activity implements Runnable {
         return value.toString();
     }
 
-    private void showScriptInstallConfirmation(final UserScriptStore.Script script) {
-        StringBuilder scope = new StringBuilder();
-        int count = Math.min(6, script.matches.size());
-        for (int i = 0; i < count; i++) scope.append("\n• ").append(script.matches.get(i));
-        if (script.matches.size() > count) scope.append("\n• 以及其他 ").append(script.matches.size() - count).append(" 项");
-        StringBuilder grants = new StringBuilder();
-        int grantCount = Math.min(6, script.grants.size());
-        for (int i = 0; i < grantCount; i++) grants.append(i == 0 ? "" : "、").append(script.grants.get(i));
-        if (script.grants.size() > grantCount) grants.append(" 等 ").append(script.grants.size()).append(" 项");
-        String message = "版本：" + (script.version.length() == 0 ? "未知" : script.version) +
-                "\n来源：" + (script.sourceUrl.length() == 0 ? "本地粘贴" : script.sourceUrl) +
-                "\n运行时机：" + script.runAt + (script.noFrames ? " · 仅顶层页面" : "") +
-                "\n授权声明：" + (grants.length() == 0 ? "未声明" : grants.toString()) +
-                "\nHTTPS 依赖：" + script.requires.size() + " 项" +
-                "\nHTTPS 资源：" + script.resources.size() + " 项" +
-                "\n网络范围：" + (script.connects.size() == 0 ? "未声明" : script.connects.toString()) +
-                "\n\n可运行的网站：" + scope.toString() +
-                "\n\n请仅安装可信脚本。原生网络严格遵守 @connect，并拒绝本机与私网地址。";
-        new AlertDialog.Builder(this)
-                .setTitle("安装“" + script.name + "”？")
-                .setMessage(message)
-                .setPositiveButton("安装并启用", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        script.enabled = true;
-                        scriptStore.save(script);
-                        refreshUserScriptRegistrations(true);
-                        toast("脚本已安装并启用");
-                    }
-                })
-                .setNeutralButton("安装但禁用", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        script.enabled = false;
-                        scriptStore.save(script);
-                        refreshUserScriptRegistrations(false);
-                        toast("脚本已安装，当前未启用");
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
-    }
 
-    private void showScriptDetails(final UserScriptStore.Script script) {
-        boolean canUpdate = preferredUpdateUrl(script).length() > 0;
-        String[] items = canUpdate
-                ? new String[] { script.enabled ? "停用脚本" : "启用脚本", "检查更新",
-                        "权限、来源与匹配范围", "删除脚本" }
-                : new String[] { script.enabled ? "停用脚本" : "启用脚本",
-                        "权限、来源与匹配范围", "删除脚本" };
-        int[] icons = canUpdate
-                ? new int[] { BrowserIconView.SCRIPT, BrowserIconView.RELOAD,
-                        BrowserIconView.INFO, BrowserIconView.DELETE }
-                : new int[] { BrowserIconView.SCRIPT, BrowserIconView.INFO, BrowserIconView.DELETE };
-        int[] kinds = new int[items.length];
-        for (int i = 0; i < kinds.length; i++) kinds[i] = SHEET_ROW_ACTION;
-        String subtitle = (script.enabled ? "已启用" : "已停用") +
-                (script.version.length() == 0 ? "" : " · v" + script.version) + " · " + script.runAt;
-        showActionSheet(script.name, subtitle, items, icons, kinds, null,
-                new Runnable() { @Override public void run() { showScriptCenter(); } },
-                new SheetHandler() {
-                    @Override public void onItem(int which) {
-                        boolean hasUpdate = preferredUpdateUrl(script).length() > 0;
-                        if (which == 0) {
-                            scriptStore.setEnabled(script.id, !script.enabled);
-                            refreshUserScriptRegistrations(true);
-                            toast(script.enabled ? "脚本已启用" : "脚本已停用");
-                            showScriptDetails(script);
-                        } else if (hasUpdate && which == 1) updateOneUserScript(script);
-                        else if (which == (hasUpdate ? 2 : 1)) showScriptMetadata(script);
-                        else confirmDeleteScript(script);
-                    }
-                });
-    }
 
-    private void showScriptMetadata(final UserScriptStore.Script script) {
-        StringBuilder matches = new StringBuilder();
-        for (String item : script.matches) matches.append("\n• ").append(item);
-        String message = "状态：" + (script.enabled ? "已启用" : "已禁用") +
-                "\n版本：" + (script.version.length() == 0 ? "未知" : script.version) +
-                "\n运行时机：" + script.runAt + (script.noFrames ? " · 仅顶层页面" : "") +
-                "\n声明授权：" + (script.grants.size() == 0 ? "未声明" : script.grants.toString()) +
-                "\nHTTPS 依赖：" + script.requires.size() + " 项" +
-                "\nHTTPS 资源：" + script.resources.size() + " 项" +
-                "\n网络范围：" + (script.connects.size() == 0 ? "未声明" : script.connects.toString()) +
-                "\n来源：" + (script.sourceUrl.length() == 0 ? "本地" : script.sourceUrl) +
-                "\n匹配范围：" + matches.toString();
-        SettingsDialogReturn back = new SettingsDialogReturn(new Runnable() {
-            @Override public void run() { showScriptDetails(script); }
-        });
-        new AlertDialog.Builder(this)
-                .setTitle(script.name)
-                .setMessage(message)
-                .setPositiveButton("确定", back)
-                .setNegativeButton("返回", back)
-                .setOnCancelListener(back).show();
-    }
 
-    private void confirmDeleteScript(final UserScriptStore.Script script) {
-        SettingsDialogReturn back = new SettingsDialogReturn(new Runnable() {
-            @Override public void run() { showScriptDetails(script); }
-        });
-        new AlertDialog.Builder(this).setTitle("删除脚本？").setMessage(script.name)
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        scriptStore.delete(script.id);
-                        refreshUserScriptRegistrations(true);
-                        toast("脚本已删除");
-                        showScriptCenter();
-                    }
-                }).setNegativeButton("取消", back).setOnCancelListener(back).show();
-    }
 
-    private boolean looksLikeUserScript(String url) { return navigationCoordinator().isUserScriptInstallUrl(url); }
 
-    private int enabledScriptCount() {
-        int count = 0;
-        for (UserScriptStore.Script script : scriptStore.getAll()) if (script.enabled) count++;
-        return count;
-    }
 
     private void showTabs() {
         if (!requireStartupReady()) return;
@@ -8407,7 +7606,7 @@ public class BrowserCore extends Activity implements Runnable {
         unresponsiveWebViews.remove(view);
         scriptTabIds.remove(view);
         scriptDocumentGenerations.remove(view);
-        removeDocumentStartUserScripts(view);
+        script().removeDocumentStartUserScripts(view);
         removeConnectionHintScript(view);
         pageHosts.remove(view);
         adBlockActiveByView.remove(view);
@@ -9994,7 +9193,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private String currentHost() {
+    protected String currentHost() {
         return currentPageHost == null ? "" : currentPageHost;
     }
 
@@ -10002,9 +9201,9 @@ public class BrowserCore extends Activity implements Runnable {
         return !activityDestroyed && source != null && source == webView && sequence == navigationSequence;
     }
 
-    private String hostOf(String url) { return navigationCoordinator().hostOf(url); }
+    protected String hostOf(String url) { return navigationCoordinator().hostOf(url); }
 
-    private boolean isHomeUrl(String url) {
+    protected boolean isHomeUrl(String url) {
         return UrlCleaner.isInternalPage(url, "median.invalid");
     }
 
@@ -10046,7 +9245,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (callback != null) try { callback.onReceiveValue(result); } catch (RuntimeException ignored) {}
     }
 
-    private int dp(int value) {
+    protected int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
@@ -10054,7 +9253,7 @@ public class BrowserCore extends Activity implements Runnable {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    private String safeMessage(Exception e) {
+    protected String safeMessage(Exception e) {
         return ErrorText.message(e, 180);
     }
 
@@ -10454,7 +9653,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void finishFullRestore(int bookmarks, int passwords) {
         appliedSiteSettings.clear();
-        refreshUserScriptRegistrations(false);
+        script().refreshUserScriptRegistrations(false);
         rebuildAdBlockRulesAsync(false);
         applyDarkMode();
         applyPerformanceMode();
