@@ -36,17 +36,7 @@ final class UserScriptNetwork {
     private static final int SCRIPT_XHR_MAX_TIMEOUT_MS = 120000;
     private static final int SCRIPT_XHR_MAX_CONCURRENT_PER_SCRIPT = 6;
 
-    interface Host {
-        /** Returns false when saturated; throws when the Activity's executor is unavailable. */
-        boolean executeNetworkTask(Runnable task);
-        boolean canConnect(String scriptId, String url, String pageUrl);
-        boolean isCurrentRequestDocument(WebView source, String token, String scriptId,
-                                         long documentGeneration);
-        void scheduleCookieFlush();
-    }
-
-    private final Handler uiHandler;
-    private final Host host;
+    private final BrowserCore core;
     private final Object lifecycle = new Object();
     private volatile boolean closed;
     private final ConcurrentHashMap<String, HttpURLConnection> scriptConnections =
@@ -62,9 +52,8 @@ final class UserScriptNetwork {
         Request(String token, String callbackId) { this.token = token; this.callbackId = callbackId; }
     }
 
-    UserScriptNetwork(Handler uiHandler, Host host) {
-        this.uiHandler = uiHandler;
-        this.host = host;
+    UserScriptNetwork(BrowserCore core) {
+        this.core = core;
     }
 
     /** Authentication and grant checks are performed by the bridge before calling this method. */
@@ -81,7 +70,7 @@ final class UserScriptNetwork {
         boolean bodyShapeOkay = requestData.length() <= (SCRIPT_XHR_MAX_REQUEST_BYTES * 4 / 3 + 4096);
         boolean timeoutOkay = requestedTimeout <= SCRIPT_XHR_MAX_TIMEOUT_MS;
         boolean allowed = !closed && callbackId.matches("[A-Za-z0-9_-]{1,96}") && isHttpUrl(url) &&
-                bodyShapeOkay && timeoutOkay && host.canConnect(scriptId, url, pageUrl) &&
+                bodyShapeOkay && timeoutOkay && core.canConnectUserScript(scriptId, url, pageUrl) &&
                 tryAcquireScriptRequest(token, scriptId);
         if (allowed) startScriptRequest(source, token, scriptId, callbackId, args, pageUrl,
                 documentGeneration);
@@ -188,7 +177,7 @@ final class UserScriptNetwork {
             }
             if (!"set".equals(operation) && !"delete".equals(operation)) return bridgeError("unknown cookie action");
             manager.setCookie(pageUrl, cookie.toString());
-            this.host.scheduleCookieFlush();
+            core.scheduleCookieFlush();
             return bridgeOk(true);
         } catch (Exception error) {
             return bridgeError("cookie failed");
@@ -259,7 +248,7 @@ final class UserScriptNetwork {
                     int status = 0;
                     for (int redirects = 0; redirects <= NetworkSecurity.MAX_REDIRECTS; redirects++) {
                         requireActive(request);
-                        if (!host.canConnect(scriptId, current.toString(), pageUrl)) throw new IllegalArgumentException("@connect denied after redirect");
+                        if (!core.canConnectUserScript(scriptId, current.toString(), pageUrl)) throw new IllegalArgumentException("@connect denied after redirect");
                         boolean pageIsLocal = NetworkSecurity.isConfirmedLocalOrPrivateHost(NetworkSecurity.normalizedHost(page));
                         boolean targetIsLocal = NetworkSecurity.isLocalOrPrivateHost(NetworkSecurity.normalizedHost(current));
                         if (targetIsLocal && !pageIsLocal) throw new IllegalArgumentException("local network target denied");
@@ -382,7 +371,7 @@ final class UserScriptNetwork {
         };
         final boolean submitted;
         try {
-            submitted = host.executeNetworkTask(task);
+            submitted = core.executeScriptNetworkTask(task);
         } catch (RejectedExecutionException unavailable) {
             pendingRequests.remove(request);
             releaseScriptRequest(token, scriptId);
@@ -410,9 +399,9 @@ final class UserScriptNetwork {
     private void dispatchScriptEvent(final WebView source, final String token, final String scriptId,
                                      final String callbackId, final long requestDocumentGeneration,
                                      final String event, final JSONObject payload) {
-        uiHandler.post(new Runnable() {
+        core.uiHandler.post(new Runnable() {
             @Override public void run() {
-                if (closed || !host.isCurrentRequestDocument(source, token, scriptId,
+                if (closed || !core.isCurrentScriptRequestDocument(source, token, scriptId,
                         requestDocumentGeneration)) return;
                 String objectName = UserScriptStore.dispatchObjectName(token, scriptId);
                 String js = "(function(){var d=window[" + JSONObject.quote(objectName) + "];if(d&&typeof d.dispatch==='function')d.dispatch(" +
@@ -439,7 +428,7 @@ final class UserScriptNetwork {
                 }
             }
         }
-        if (changed) host.scheduleCookieFlush();
+        if (changed) core.scheduleCookieFlush();
     }
 
     private static String decodeResponseText(byte[] bytes, String contentType) {

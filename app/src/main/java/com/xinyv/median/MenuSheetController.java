@@ -111,7 +111,7 @@ final class MenuSheetController {
                 "密码管理器\n本地加密保存与填充"
         };
         int[] icons = new int[] { BrowserIconView.SHIELD, BrowserIconView.SCRIPT, BrowserIconView.KEY };
-        core.showActionSheet("隐私与扩展", "全部数据默认只保存在本机", items, icons,
+        core.chrome().showActionSheet("隐私与扩展", "全部数据默认只保存在本机", items, icons,
                 null, null, new Runnable() {
                     @Override public void run() { showMainMenu(); }
                 }, new BrowserCore.SheetHandler() {
@@ -223,7 +223,7 @@ final class MenuSheetController {
                 SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
                 core.immersiveScrollChrome ? SHEET_ROW_TOGGLE_ON : SHEET_ROW_TOGGLE_OFF
         };
-        core.showActionSheet("浏览与搜索", "连接、启动和地址栏", items, icons, kinds, null,
+        core.chrome().showActionSheet("浏览与搜索", "连接、启动和地址栏", items, icons, kinds, null,
                 settingsBack(), new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) core.toggleHttpsOnly();
@@ -253,7 +253,7 @@ final class MenuSheetController {
                 BrowserIconView.STORAGE, BrowserIconView.SCRIPT };
         int[] kinds = new int[] { core.adBlockEnabled ? SHEET_ROW_TOGGLE_ON : SHEET_ROW_TOGGLE_OFF,
                 SHEET_ROW_ACTION, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE };
-        core.showActionSheet("脚本与广告拦截", "规则与脚本均在本机处理", items, icons,
+        core.chrome().showActionSheet("脚本与广告拦截", "规则与脚本均在本机处理", items, icons,
                 kinds, null, settingsBack(), new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) {
@@ -290,7 +290,7 @@ final class MenuSheetController {
         int[] kinds = new int[] { SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
                 SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
                 core.clearDataOnExit ? SHEET_ROW_TOGGLE_ON : SHEET_ROW_TOGGLE_OFF };
-        core.showActionSheet("隐私与数据", "本地优先", items, icons,
+        core.chrome().showActionSheet("隐私与数据", "本地优先", items, icons,
                 kinds, null, settingsBack(), new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) core.showSiteSettings();
@@ -319,7 +319,7 @@ final class MenuSheetController {
         final Runnable returnHere = new Runnable() {
             @Override public void run() { showSearchSettings(); }
         };
-        core.showActionSheet("搜索设置", "地址栏与主页共用", items, icons,
+        core.chrome().showActionSheet("搜索设置", "地址栏与主页共用", items, icons,
                 null, null, settingsBack(), new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) core.search().showSearchEngineDialog(returnHere);

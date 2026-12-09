@@ -280,7 +280,7 @@ final class MediaSnifferController {
                 "已发现 " + resources.size() + " 个候选资源" +
                         (opaqueMedia > 0 ? "，另有 " + opaqueMedia + " 个 blob/MediaSource" : "") +
                         " · 已按清单、直链和分片排序";
-        core.showActionSheet("媒体中心", subtitle, items, icons, new BrowserCore.SheetHandler() {
+        core.chrome().showActionSheet("媒体中心", subtitle, items, icons, null, null, null, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) core.enterPagePictureInPicture();
                 else if (which == 1) {
@@ -311,7 +311,7 @@ final class MediaSnifferController {
                 : new String[] { "使用外部播放器打开", "发送到外部下载器", "下载资源", "在新标签页打开", "复制媒体地址", "分享媒体地址" };
         int[] icons = manifest ? new int[] { BrowserIconView.SPEED, BrowserIconView.SPEED, BrowserIconView.STORAGE, BrowserIconView.STORAGE, BrowserIconView.PLUS, BrowserIconView.PLUS, BrowserIconView.SHARE }
                 : new int[] { BrowserIconView.SPEED, BrowserIconView.STORAGE, BrowserIconView.STORAGE, BrowserIconView.PLUS, BrowserIconView.PLUS, BrowserIconView.SHARE };
-        core.showActionSheet(resource.kind, core.hostOf(resource.url) + " · " + resource.mime, actions, icons, new BrowserCore.SheetHandler() {
+        core.chrome().showActionSheet(resource.kind, core.hostOf(resource.url) + " · " + resource.mime, actions, icons, null, null, null, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (manifest && which == 0) { inspectMediaManifest(resource); return; }
                 if (manifest) which--;
@@ -403,7 +403,7 @@ final class MediaSnifferController {
             variants.add(item);
             core.mediaSniffer.observe(item.url, item.mime, item.pageHost);
         }
-        core.showActionSheet(playlist.format + " 清晰度与轨道", state, labels, icons, new BrowserCore.SheetHandler() {
+        core.chrome().showActionSheet(playlist.format + " 清晰度与轨道", state, labels, icons, null, null, null, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which >= 0 && which < variants.size()) showMediaResourceActions(variants.get(which), false);
             }

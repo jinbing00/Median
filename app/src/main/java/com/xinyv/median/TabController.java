@@ -80,12 +80,12 @@ final class TabController {
     protected void closeTabAt(int index) {
         if (index < 0 || index >= list.size()) return;
         if (list.size() <= 1) {
-            core.dismissOverlay();
+            core.chrome().dismissOverlay();
             resetOnlyTabToHome(true);
             return;
         }
         if (index == activeIndex) {
-            core.dismissOverlay();
+            core.chrome().dismissOverlay();
             closeCurrentTab();
             return;
         }
@@ -121,7 +121,7 @@ final class TabController {
         boolean singleRendererSwap = targetTab.liveView == null && previous != null && previousView != null &&
                 core.deviceProfile != null && core.deviceProfile.hotWebViewLimit(core.performanceMode) <= 1;
         if (previous != null && previousView != null) {
-            core.updateTabForView(previousView, previousView.getUrl(), previousView.getTitle());
+            core.chrome().updateTabForView(previousView, previousView.getUrl(), previousView.getTitle());
             previous.lastActiveAt = SystemClock.uptimeMillis();
             previousView.onPause();
             if (previousView.getParent() == core.webContainer) core.webContainer.removeView(previousView);
@@ -141,7 +141,7 @@ final class TabController {
         boolean created = targetTab.liveView == null;
         if (created) {
             makeRoomForRenderer();
-            core.bindWebViewToTab(targetTab, core.acquireWebView());
+            core.chrome().bindWebViewToTab(targetTab, core.chrome().acquireWebView());
         }
         core.webView = targetTab.liveView;
         if (!singleRendererSwap && previousView != null && previousView != core.webView) core.applyPerformanceMode(previousView);
@@ -150,7 +150,7 @@ final class TabController {
         if (core.webView.getParent() instanceof ViewGroup) ((ViewGroup) core.webView.getParent()).removeView(core.webView);
         core.webContainer.addView(core.webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         core.webView.onResume();
-        core.resetWebViewTransform(core.webView);
+        core.chrome().resetWebViewTransform(core.webView);
         core.webView.requestFocus(View.FOCUS_DOWN);
 
         core.advanceNavigationSequence();
@@ -263,7 +263,7 @@ final class TabController {
         };
         int[] icons = new int[] { BrowserIconView.SEARCH, BrowserIconView.RELOAD, BrowserIconView.PLUS,
                 BrowserIconView.CLOSE, BrowserIconView.SPEED, BrowserIconView.HOME };
-        core.showActionSheet("标签页工具", list.size() + " 个标签", items, icons, new BrowserCore.SheetHandler() {
+        core.chrome().showActionSheet("标签页工具", list.size() + " 个标签", items, icons, null, null, null, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) showTabSearch();
                 else if (which == 1) reopenClosedTab();
@@ -395,7 +395,7 @@ final class TabController {
     protected void saveCurrentTab() {
         if (list.size() == 0 || activeIndex < 0 || activeIndex >= list.size() || core.webView == null) return;
         BrowserCore.BrowserTab tab = list.get(activeIndex);
-        core.updateTabForView(core.webView, core.webView.getUrl(), core.webView.getTitle());
+        core.chrome().updateTabForView(core.webView, core.webView.getUrl(), core.webView.getTitle());
         tab.lastActiveAt = SystemClock.uptimeMillis();
     }
 
@@ -478,7 +478,7 @@ final class TabController {
     protected void freezeTab(BrowserCore.BrowserTab tab) {
         if (tab == null || tab.liveView == null || tab.liveView == core.webView) return;
         WebView view = tab.liveView;
-        core.updateTabForView(view, view.getUrl(), view.getTitle());
+        core.chrome().updateTabForView(view, view.getUrl(), view.getTitle());
         tab.state = core.captureWebViewState(view);
         destroyTabView(tab, true);
         trimColdTabStates();
@@ -598,7 +598,7 @@ final class TabController {
             list.addAll(restored);
             activeIndex = selected;
             BrowserCore.BrowserTab active = list.get(selected);
-            core.bindWebViewToTab(active, core.webView);
+            core.chrome().bindWebViewToTab(active, core.webView);
             active.lastActiveAt = SystemClock.uptimeMillis();
             if (replacements > 0) core.toast("部分超长标签地址已恢复为主页，请从历史记录重新打开");
             return true;
@@ -660,8 +660,8 @@ final class TabController {
         }
         activeIndex = core.restoreTabs ? Math.min(core.dataStore.restoredSessionIndex(), list.size() - 1) : 0;
         BrowserCore.BrowserTab active = list.get(activeIndex);
-        core.webView = core.createConfiguredWebView();
-        core.bindWebViewToTab(active, core.webView);
+        core.webView = core.chrome().createConfiguredWebView();
+        core.chrome().bindWebViewToTab(active, core.webView);
         core.applyPerformanceMode(core.webView);
         active.lastActiveAt = SystemClock.uptimeMillis();
         core.webContainer.addView(core.webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

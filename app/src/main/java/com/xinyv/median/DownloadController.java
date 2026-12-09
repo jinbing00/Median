@@ -237,7 +237,7 @@ final class DownloadController {
         String[] items = new String[] { "修改下载文件夹\n当前：" + DownloadDirectory.label(core),
                 "下载策略\n" + core.downloadToolkit().downloadPolicySummary(), "下载中心" };
         final Runnable returnHere = new Runnable() { @Override public void run() { showDownloadSettings(); } };
-        core.showActionSheet("下载设置", "内置下载器与文件保存", items,
+        core.chrome().showActionSheet("下载设置", "内置下载器与文件保存", items,
                 new int[] { BrowserIconView.STORAGE, BrowserIconView.SETTINGS, BrowserIconView.STORAGE },
                 null, null, core, new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
@@ -280,7 +280,7 @@ final class DownloadController {
         String[] actions = new String[] { "打开文件", "分享文件", "重新下载", "复制下载地址", "计算 SHA-256", "查看详细信息", cancelLabel, "仅忘记 Median 记录" };
         int[] icons = new int[] { BrowserIconView.PLUS, BrowserIconView.SHARE, BrowserIconView.RELOAD, BrowserIconView.PLUS,
                 BrowserIconView.SHIELD, BrowserIconView.STORAGE, BrowserIconView.CLOSE, BrowserIconView.CLOSE };
-        core.showActionSheet(item.filename, core.downloadToolkit().downloadStatusSummary(item.id), actions, icons, new BrowserCore.SheetHandler() {
+        core.chrome().showActionSheet(item.filename, core.downloadToolkit().downloadStatusSummary(item.id), actions, icons, null, null, null, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) openDownloadedFile(item, false);
                 else if (which == 1) openDownloadedFile(item, true);

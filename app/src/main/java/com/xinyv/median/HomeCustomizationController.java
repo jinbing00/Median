@@ -10,7 +10,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Handler;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -37,46 +36,13 @@ final class HomeCustomizationController {
     private static final int DARK_TEXT = 0xFFF0F1F3;
     private static final int DARK_MUTED = 0xFF9CA3AF;
 
-    interface SheetHandler { void onItem(int index); }
-
-    interface TaskQueue {
-        boolean isAvailable();
-        boolean execute(Runnable task);
-    }
-
-    interface Host {
-        HomePageConfig homePageConfig();
-        boolean isNightMode();
-        void refreshHomeIfVisible();
-        void toast(String message);
-        void postAfterUiTransition(Runnable action);
-        void showActionSheet(String title, String subtitle, String[] items, int[] icons,
-                             Runnable backAction, SheetHandler handler);
-        String searchEngineLabel();
-        void showSearchEngineDialog(Runnable returnAction);
-        void openBookmarkManager(Runnable returnAction);
-        String homeOpenBehaviorLabel();
-        void showHomeOpenBehaviorChoice();
-    }
-
-    private final Activity activity;
-    private final SharedPreferences prefs;
-    private final HomeImageStore homeImages;
-    private final Handler uiHandler;
-    private final TaskQueue queue;
-    private final Host host;
+    private final BrowserCore core;
     private volatile boolean closed;
     private Runnable homeCustomizationBackAction;
     private int pendingHomeImageReturnSection = HOME_SECTION_MAIN;
 
-    HomeCustomizationController(Activity activity, SharedPreferences prefs, HomeImageStore images,
-                                Handler uiHandler, TaskQueue queue, Host host) {
-        this.activity = activity;
-        this.prefs = prefs;
-        this.homeImages = images;
-        this.uiHandler = uiHandler;
-        this.queue = queue;
-        this.host = host;
+    HomeCustomizationController(BrowserCore core) {
+        this.core = core;
     }
 
     void show(Runnable backAction) {
@@ -100,7 +66,7 @@ final class HomeCustomizationController {
     }
 
     private boolean isInactive() {
-        return closed || activity.isFinishing() || activity.isDestroyed();
+        return closed || core.isFinishing() || core.isDestroyed();
     }
 
     /** One object handles both dialog cancellation paths instead of allocating two listeners. */
@@ -120,8 +86,8 @@ final class HomeCustomizationController {
 
     private void showHomeCustomizationPanel() {
         final HomePageConfig value = homePageConfig();
-        boolean hasCustomHtml = CustomHomeHtml.valid(prefs.getString("home_custom_html", ""));
-        boolean hasCustomCss = CustomHomeCss.clean(prefs.getString("home_custom_css", "")).length() > 0;
+        boolean hasCustomHtml = CustomHomeHtml.valid(core.prefs.getString("home_custom_html", ""));
+        boolean hasCustomCss = CustomHomeCss.clean(core.prefs.getString("home_custom_css", "")).length() > 0;
         String[] items = new String[] {
                 "页面布局\n调整整体排版、副标题、时钟与强调色",
                 "每次打开\n当前：" + homeOpenBehaviorLabel(),
@@ -138,10 +104,10 @@ final class HomeCustomizationController {
                 BrowserIconView.SCRIPT
         };
         showActionSheet("主页与外观", "修改立即保存", items, icons,
-                null, null, homeCustomizationBackAction, new SheetHandler() {
+                null, null, homeCustomizationBackAction, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) showHomeLayoutCustomization();
-                else if (which == 1) host.showHomeOpenBehaviorChoice();
+                else if (which == 1) core.showHomeOpenBehaviorChoice(true);
                 else if (which == 2) showLogoCustomization();
                 else if (which == 3) showSearchCustomization();
                 else if (which == 4) showBackgroundCustomization();
@@ -164,7 +130,7 @@ final class HomeCustomizationController {
         showActionSheet("页面布局", null, items,
                 new int[] { BrowserIconView.INFO, BrowserIconView.TABS, BrowserIconView.INFO,
                         BrowserIconView.SPEED, BrowserIconView.TABS, BrowserIconView.CLOSE },
-                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new SheetHandler() {
+                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) showHomeTextSetting(false, HOME_SECTION_LAYOUT);
                         else if (which == 1) showHomeStringChoiceInSection("页面布局", "home_layout",
@@ -202,7 +168,7 @@ final class HomeCustomizationController {
         int[] icons = new int[items.length];
         for (int i = 0; i < icons.length; i++) icons[i] = i == 0 ? BrowserIconView.INFO : BrowserIconView.SPEED;
         showActionSheet("Logo", null, items, icons,
-                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new SheetHandler() {
+                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 int action = mapped[which];
                 if (action == 0) showLogoModeChoice(value);
@@ -234,7 +200,7 @@ final class HomeCustomizationController {
         };
         showActionSheet("文字排版", null, items,
                 new int[] { BrowserIconView.SPEED, BrowserIconView.SPEED, BrowserIconView.SPEED, BrowserIconView.SPEED },
-                null, null, new HomeDialogReturn(HOME_SECTION_LOGO), new SheetHandler() {
+                null, null, new HomeDialogReturn(HOME_SECTION_LOGO), new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) showHomeIntegerChoiceInSection("Logo 字号", "home_logo_font_size",
                                 new int[] { 28, 36, 44, 47, 52, 64, 72, 88 },
@@ -261,12 +227,12 @@ final class HomeCustomizationController {
         if ("none".equals(value.logoMode)) checked = 3;
         else if ("image".equals(value.logoMode)) checked = 2;
         else checked = defaults ? 0 : 1;
-        new AlertDialog.Builder(activity).setTitle("Logo 类型").setSingleChoiceItems(
+        new AlertDialog.Builder(core).setTitle("Logo 类型").setSingleChoiceItems(
                 new String[] { "默认 Median", "自定义文字", "图片", "无" }, checked,
                 new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         dialog.dismiss();
-                        SharedPreferences.Editor editor = prefs.edit();
+                        SharedPreferences.Editor editor = core.prefs.edit();
                         if (which == 0) {
                             editor.putString("home_logo_mode", "text").putString("home_title", "Median")
                                     .putString("home_logo_style", "median").remove("home_logo_code")
@@ -280,7 +246,7 @@ final class HomeCustomizationController {
                             editor.putString("home_logo_mode", "image").apply();
                             if (value.hasLogo) homeCustomizationChanged(null, HOME_SECTION_LOGO);
                             else {
-                                host.refreshHomeIfVisible();
+                                core.refreshHomeIfVisible();
                                 chooseHomeImage(HomeImageStore.Kind.LOGO, HOME_SECTION_LOGO);
                             }
                         } else {
@@ -300,7 +266,7 @@ final class HomeCustomizationController {
         };
         showActionSheet("搜索框", null, items,
                 new int[] { BrowserIconView.SEARCH, BrowserIconView.SEARCH, BrowserIconView.SEARCH },
-                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new SheetHandler() {
+                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) showHomeSearchChoice(value, HOME_SECTION_SEARCH);
                         else if (which == 1) toggleHomeBooleanInSection("home_show_engines", value.showEngines, HOME_SECTION_SEARCH);
@@ -319,7 +285,7 @@ final class HomeCustomizationController {
         };
         showActionSheet("背景", null, items,
                 new int[] { BrowserIconView.DESKTOP, BrowserIconView.SHIELD, BrowserIconView.SPEED, BrowserIconView.DESKTOP },
-                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new SheetHandler() {
+                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) showHomeAssetActions(HomeImageStore.Kind.WALLPAPER);
                         else if (which == 1) showHomeIntegerChoiceInSection("壁纸遮罩", "home_wallpaper_dim",
@@ -342,7 +308,7 @@ final class HomeCustomizationController {
         };
         showActionSheet("快捷网站", null, items,
                 new int[] { BrowserIconView.TABS, BrowserIconView.TABS, BrowserIconView.TABS, BrowserIconView.INFO },
-                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new SheetHandler() {
+                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) toggleHomeBooleanInSection("home_show_shortcuts", value.showShortcuts, HOME_SECTION_SHORTCUTS);
                         else if (which == 1) showHomeIntegerChoiceInSection("快捷入口列数", "home_shortcut_columns",
@@ -357,14 +323,14 @@ final class HomeCustomizationController {
     private void showCustomCodeCustomization() {
         HomePageConfig value = homePageConfig();
         boolean hasCss = value.customCss.length() > 0;
-        boolean hasHtml = CustomHomeHtml.valid(prefs.getString("home_custom_html", ""));
+        boolean hasHtml = CustomHomeHtml.valid(core.prefs.getString("home_custom_html", ""));
         String[] items = new String[] {
                 "自定义 CSS\n" + (hasCss ? (value.customHtmlEnabled ? "已保存，未显示" : "已启用") : "未设置"),
                 "完整 HTML\n" + (value.customHtmlEnabled ? "已启用" : (hasHtml ? "已保存" : "未设置"))
         };
         showActionSheet("自定义主页", null, items,
                 new int[] { BrowserIconView.SPEED, BrowserIconView.SCRIPT },
-                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new SheetHandler() {
+                null, null, new HomeDialogReturn(HOME_SECTION_MAIN), new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) showCustomCssActions();
                         else showCustomHomeActions(HOME_SECTION_CODE);
@@ -373,15 +339,15 @@ final class HomeCustomizationController {
     }
 
     private void showCustomCssActions() {
-        final String saved = CustomHomeCss.clean(prefs.getString("home_custom_css", ""));
+        final String saved = CustomHomeCss.clean(core.prefs.getString("home_custom_css", ""));
         if (saved.length() == 0) { showCustomCssEditor(); return; }
         HomeDialogReturn back = new HomeDialogReturn(HOME_SECTION_CODE);
-        new AlertDialog.Builder(activity).setTitle("自定义 CSS")
+        new AlertDialog.Builder(core).setTitle("自定义 CSS")
                 .setItems(new String[] { "编辑 CSS", "清除 CSS" }, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         if (which == 0) showCustomCssEditor();
                         else {
-                            prefs.edit().remove("home_custom_css").apply();
+                            core.prefs.edit().remove("home_custom_css").apply();
                             homeCustomizationChanged("自定义 CSS 已清除", HOME_SECTION_CODE);
                         }
                     }
@@ -391,10 +357,10 @@ final class HomeCustomizationController {
     private void showCustomCssEditor() {
         final EditText input = compactCodeEditor();
         final HomeDialogReturn back = new HomeDialogReturn(HOME_SECTION_CODE);
-        String saved = CustomHomeCss.clean(prefs.getString("home_custom_css", ""));
+        String saved = CustomHomeCss.clean(core.prefs.getString("home_custom_css", ""));
         input.setText(saved.length() == 0 ? CustomHomeCss.EXAMPLE : saved);
         input.setHint(CustomHomeCss.EXAMPLE);
-        final AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("自定义 CSS")
+        final AlertDialog dialog = new AlertDialog.Builder(core).setTitle("自定义 CSS")
                 .setMessage("保留内置功能。上限 32 KB，禁止外部 URL 与 @import。")
                 .setView(input).setPositiveButton("保存并使用", null).setNeutralButton("示例", null)
                 .setNegativeButton("取消", back).create();
@@ -410,7 +376,7 @@ final class HomeCustomizationController {
                         if (raw.length() == 0) { toast("CSS 不能为空，可使用“清除 CSS”移除"); return; }
                         String error = CustomHomeCss.error(raw);
                         if (error.length() > 0) { toast(error); return; }
-                        prefs.edit().putString("home_custom_css", raw)
+                        core.prefs.edit().putString("home_custom_css", raw)
                                 .putBoolean("home_custom_html_enabled", false).apply();
                         dialog.dismiss();
                         homeCustomizationChanged("自定义 CSS 已启用", HOME_SECTION_CODE);
@@ -422,7 +388,7 @@ final class HomeCustomizationController {
     }
 
     private EditText compactCodeEditor() {
-        EditText input = new EditText(activity);
+        EditText input = new EditText(core);
         input.setMinLines(4);
         input.setMaxLines(8);
         input.setMinHeight(dp(132));
@@ -432,9 +398,9 @@ final class HomeCustomizationController {
         input.setGravity(Gravity.TOP | Gravity.START);
         input.setTypeface(android.graphics.Typeface.MONOSPACE);
         input.setTextSize(13.5f);
-        input.setTextColor(host.isNightMode() ? DARK_TEXT : TEXT);
-        input.setHintTextColor(host.isNightMode() ? DARK_MUTED : MUTED);
-        input.setBackground(roundRect(host.isNightMode() ? DARK_SURFACE : SURFACE, 12));
+        input.setTextColor(core.nightMode ? DARK_TEXT : TEXT);
+        input.setHintTextColor(core.nightMode ? DARK_MUTED : MUTED);
+        input.setBackground(roundRect(core.nightMode ? DARK_SURFACE : SURFACE, 12));
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE |
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -444,17 +410,17 @@ final class HomeCustomizationController {
     private void showCustomHomeActions() { showCustomHomeActions(HOME_SECTION_MAIN); }
 
     private void showCustomHomeActions(final int returnSection) {
-        final String saved = prefs.getString("home_custom_html", "");
+        final String saved = core.prefs.getString("home_custom_html", "");
         if (!CustomHomeHtml.valid(saved)) { showCustomHomeEditor(returnSection); return; }
-        final boolean enabled = prefs.getBoolean("home_custom_html_enabled", false);
+        final boolean enabled = core.prefs.getBoolean("home_custom_html_enabled", false);
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
-        new AlertDialog.Builder(activity).setTitle("完整 HTML 页面")
+        new AlertDialog.Builder(core).setTitle("完整 HTML 页面")
                 .setItems(new String[] { "编辑 HTML", enabled ? "停用并显示默认主页" : "启用自定义主页", "删除自定义主页" },
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(DialogInterface dialog, int which) {
                                 if (which == 0) showCustomHomeEditor(returnSection);
                                 else if (which == 1) {
-                                    prefs.edit().putBoolean("home_custom_html_enabled", !enabled).apply();
+                                    core.prefs.edit().putBoolean("home_custom_html_enabled", !enabled).apply();
                                     homeCustomizationChanged(enabled ? "已停用完整 HTML" : "已启用完整 HTML", returnSection);
                                 } else confirmDeleteCustomHome(returnSection);
                             }
@@ -464,10 +430,10 @@ final class HomeCustomizationController {
     private void showCustomHomeEditor(final int returnSection) {
         final EditText input = compactCodeEditor();
         final HomeDialogReturn back = new HomeDialogReturn(returnSection);
-        String saved = prefs.getString("home_custom_html", "");
+        String saved = core.prefs.getString("home_custom_html", "");
         input.setText(CustomHomeHtml.valid(saved) ? saved : CustomHomeHtml.EXAMPLE);
         input.setHint(CustomHomeHtml.EXAMPLE);
-        final AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("自定义主页 HTML")
+        final AlertDialog dialog = new AlertDialog.Builder(core).setTitle("自定义主页 HTML")
                 .setMessage("上限 64 KB；脚本在无同源、无联网、无内部权限的沙箱中运行。")
                 .setView(input).setPositiveButton("保存并启用", null).setNeutralButton("示例", null)
                 .setNegativeButton("取消", back).create();
@@ -487,9 +453,9 @@ final class HomeCustomizationController {
                         if (raw.getBytes(StandardCharsets.UTF_8).length > CustomHomeHtml.MAX_LENGTH) {
                             toast("HTML 不能超过 64 KB"); return;
                         }
-                        long previous = Math.max(0L, prefs.getLong("home_custom_html_version", 0L));
+                        long previous = Math.max(0L, core.prefs.getLong("home_custom_html_version", 0L));
                         long next = previous == Long.MAX_VALUE ? 1L : previous + 1L;
-                        boolean saved = prefs.edit().putString("home_custom_html", raw)
+                        boolean saved = core.prefs.edit().putString("home_custom_html", raw)
                                 .putBoolean("home_custom_html_enabled", true)
                                 .putLong("home_custom_html_version", next).commit();
                         if (!saved) { toast("自定义主页保存失败"); return; }
@@ -504,11 +470,11 @@ final class HomeCustomizationController {
 
     private void confirmDeleteCustomHome(final int returnSection) {
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
-        new AlertDialog.Builder(activity).setTitle("删除自定义主页？")
+        new AlertDialog.Builder(core).setTitle("删除自定义主页？")
                 .setMessage("HTML 代码将从本机永久删除，壁纸不会受影响。")
                 .setPositiveButton("删除", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
-                        prefs.edit().remove("home_custom_html").remove("home_custom_html_enabled")
+                        core.prefs.edit().remove("home_custom_html").remove("home_custom_html_enabled")
                                 .remove("home_custom_html_version").apply();
                         homeCustomizationChanged("完整 HTML 已删除", returnSection);
                     }
@@ -517,16 +483,16 @@ final class HomeCustomizationController {
 
     private void showHomeAssetActions(final HomeImageStore.Kind kind) {
         final int returnSection = kind == HomeImageStore.Kind.WALLPAPER ? HOME_SECTION_BACKGROUND : HOME_SECTION_LOGO;
-        if (homeImages == null || !homeImages.has(kind)) { chooseHomeImage(kind, returnSection); return; }
+        if (core.homeImages == null || !core.homeImages.has(kind)) { chooseHomeImage(kind, returnSection); return; }
         String label = kind == HomeImageStore.Kind.WALLPAPER ? "壁纸" : "Logo";
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
-        new AlertDialog.Builder(activity).setTitle("主页" + label)
+        new AlertDialog.Builder(core).setTitle("主页" + label)
                 .setItems(new String[] { "更换图片", "移除自定义" + label }, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         if (which == 0) chooseHomeImage(kind, returnSection);
                         else {
-                            homeImages.remove(kind);
-                            if (kind == HomeImageStore.Kind.LOGO) prefs.edit().putString("home_logo_mode", "text").apply();
+                            core.homeImages.remove(kind);
+                            if (kind == HomeImageStore.Kind.LOGO) core.prefs.edit().putString("home_logo_mode", "text").apply();
                             homeCustomizationChanged(kind == HomeImageStore.Kind.WALLPAPER ?
                                     "已恢复默认背景" : "已恢复文字 Logo", returnSection);
                         }
@@ -541,7 +507,7 @@ final class HomeCustomizationController {
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("image/*");
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            activity.startActivityForResult(intent, kind == HomeImageStore.Kind.WALLPAPER ? REQUEST_WALLPAPER : REQUEST_LOGO);
+            core.startActivityForResult(intent, kind == HomeImageStore.Kind.WALLPAPER ? REQUEST_WALLPAPER : REQUEST_LOGO);
         } catch (Exception error) {
             toast("没有可用的图片选择器");
             continueHomeSection(pendingHomeImageReturnSection);
@@ -550,22 +516,22 @@ final class HomeCustomizationController {
 
     private void importHomeImage(final Uri uri, final HomeImageStore.Kind kind) {
         if (isInactive()) return;
-        if (uri == null || homeImages == null || !queue.isAvailable()) {
+        if (uri == null || core.homeImages == null || !core.imageTaskExecutorAvailable()) {
             toast("无法读取所选图片");
             continueHomeSection(pendingHomeImageReturnSection);
             return;
         }
         toast(kind == HomeImageStore.Kind.WALLPAPER ? "正在优化壁纸…" : "正在优化 Logo…");
         try {
-            queue.execute(new Runnable() {
+            core.executeTask(core.scriptExecutor, new Runnable() {
                 @Override public void run() {
                     if (closed) return;
                     Exception failure = null;
-                    try { homeImages.save(uri, kind); }
+                    try { core.homeImages.save(uri, kind); }
                     catch (Exception error) { failure = error; }
                     if (closed) return;
                     final Exception result = failure;
-                    uiHandler.post(new Runnable() {
+                    core.uiHandler.post(new Runnable() {
                         @Override public void run() {
                             if (isInactive()) return;
                             if (result != null) {
@@ -574,7 +540,7 @@ final class HomeCustomizationController {
                                 return;
                             }
                             if (kind == HomeImageStore.Kind.LOGO)
-                                prefs.edit().putString("home_logo_mode", "image").apply();
+                                core.prefs.edit().putString("home_logo_mode", "image").apply();
                             homeCustomizationChanged(kind == HomeImageStore.Kind.WALLPAPER ?
                                     "主页壁纸已更新" : "主页 Logo 已更新", pendingHomeImageReturnSection);
                         }
@@ -590,20 +556,20 @@ final class HomeCustomizationController {
     private void showHomeTextSetting(final boolean title) { showHomeTextSetting(title, HOME_SECTION_MAIN); }
 
     private void showHomeTextSetting(final boolean title, final int returnSection) {
-        final EditText input = new EditText(activity);
+        final EditText input = new EditText(core);
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
         input.setSingleLine(true);
         input.setText(title ? homePageConfig().title : homePageConfig().subtitle);
         input.setHint(title ? "Median" : "例如：今天也要保持好奇");
         input.setSelectAllOnFocus(true);
         input.setPadding(dp(16), dp(8), dp(16), dp(8));
-        new AlertDialog.Builder(activity).setTitle(title ? "Logo 文字" : "主页副标题")
+        new AlertDialog.Builder(core).setTitle(title ? "Logo 文字" : "主页副标题")
                 .setMessage(title ? "最多 28 个字符；留空恢复 Median。" : "最多 64 个字符；留空则隐藏。")
                 .setView(input).setPositiveButton("保存", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         String value = title ? HomePageConfig.cleanTitle(input.getText().toString()) :
                                 HomePageConfig.cleanSubtitle(input.getText().toString());
-                        SharedPreferences.Editor editor = prefs.edit().putString(title ? "home_title" : "home_subtitle", value);
+                        SharedPreferences.Editor editor = core.prefs.edit().putString(title ? "home_title" : "home_subtitle", value);
                         if (title) {
                             editor.putString("home_logo_mode", "text");
                             if ("custom".equals(homePageConfig().logoStyle))
@@ -623,7 +589,7 @@ final class HomeCustomizationController {
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
         int checked = 0;
         for (int i = 0; i < styles.length; i++) if (styles[i].equals(value.logoStyle)) checked = i;
-        new AlertDialog.Builder(activity).setTitle("文字 Logo 样式").setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+        new AlertDialog.Builder(core).setTitle("文字 Logo 样式").setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface dialog, int which) {
                 String style = styles[which];
                 dialog.dismiss();
@@ -631,7 +597,7 @@ final class HomeCustomizationController {
                     showLogoCodeEditor(returnSection);
                     return;
                 }
-                prefs.edit().putString("home_logo_style", style)
+                core.prefs.edit().putString("home_logo_style", style)
                         .putString("home_logo_mode", "text").apply();
                 homeCustomizationChanged(null, returnSection);
             }
@@ -641,7 +607,7 @@ final class HomeCustomizationController {
     private void showLogoCodeEditor() { showLogoCodeEditor(HOME_SECTION_MAIN); }
 
     private void showLogoCodeEditor(final int returnSection) {
-        final EditText input = new EditText(activity);
+        final EditText input = new EditText(core);
         final HomeDialogReturn back = new HomeDialogReturn(returnSection);
         String saved = homePageConfig().logoCode;
         String example = LogoMarkup.gradientExample(homePageConfig().title);
@@ -654,7 +620,7 @@ final class HomeCustomizationController {
         input.setTypeface(android.graphics.Typeface.MONOSPACE);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setPadding(dp(14), dp(10), dp(14), dp(10));
-        final AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("自定义文字 Logo")
+        final AlertDialog dialog = new AlertDialog.Builder(core).setTitle("自定义文字 Logo")
                 .setMessage("安全标记语法（不会执行 HTML/JavaScript）：\n\n" +
                         "[color=#4285F4]文字[/color]\n" +
                         "[gradient=#8B5CF6,#6366F1,#22D3EE]文字[/gradient]\n" +
@@ -673,7 +639,7 @@ final class HomeCustomizationController {
                     @Override public void onClick(View view) {
                         LogoMarkup.Result parsed = LogoMarkup.parse(input.getText().toString(), homePageConfig().logoGradientAngle);
                         if (!parsed.valid()) { toast(parsed.error); return; }
-                        prefs.edit().putString("home_logo_mode", "text")
+                        core.prefs.edit().putString("home_logo_mode", "text")
                                 .putString("home_logo_style", "custom")
                                 .putString("home_logo_code", LogoMarkup.clean(input.getText().toString()))
                                 .putString("home_title", HomePageConfig.cleanTitle(parsed.plainText)).apply();
@@ -696,9 +662,9 @@ final class HomeCustomizationController {
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
         int checked = 0;
         for (int i = 0; i < values.length; i++) if (values[i].equals(current)) checked = i;
-        new AlertDialog.Builder(activity).setTitle(title).setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+        new AlertDialog.Builder(core).setTitle(title).setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface dialog, int which) {
-                prefs.edit().putString(key, values[which]).apply();
+                core.prefs.edit().putString(key, values[which]).apply();
                 dialog.dismiss();
                 homeCustomizationChanged(null, returnSection);
             }
@@ -715,9 +681,9 @@ final class HomeCustomizationController {
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
         int checked = 0;
         for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
-        new AlertDialog.Builder(activity).setTitle(title).setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+        new AlertDialog.Builder(core).setTitle(title).setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface dialog, int which) {
-                prefs.edit().putInt(key, values[which]).apply();
+                core.prefs.edit().putInt(key, values[which]).apply();
                 dialog.dismiss();
                 homeCustomizationChanged(null, returnSection);
             }
@@ -729,10 +695,10 @@ final class HomeCustomizationController {
     private void showHomeSearchChoice(HomePageConfig value, final int returnSection) {
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
         int checked = !value.showSearch ? 2 : ("glass".equals(value.searchStyle) ? 1 : 0);
-        new AlertDialog.Builder(activity).setTitle("搜索框").setSingleChoiceItems(
+        new AlertDialog.Builder(core).setTitle("搜索框").setSingleChoiceItems(
                 new String[] { "显示 · 纯色", "显示 · 磨砂", "隐藏" }, checked, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
-                        SharedPreferences.Editor editor = prefs.edit().putBoolean("home_show_search", which != 2);
+                        SharedPreferences.Editor editor = core.prefs.edit().putBoolean("home_show_search", which != 2);
                         if (which != 2) editor.putString("home_search_style", which == 1 ? "glass" : "solid");
                         editor.apply();
                         dialog.dismiss();
@@ -746,17 +712,17 @@ final class HomeCustomizationController {
     }
 
     private void toggleHomeBooleanInSection(String key, boolean current, int returnSection) {
-        prefs.edit().putBoolean(key, !current).apply();
+        core.prefs.edit().putBoolean(key, !current).apply();
         homeCustomizationChanged(null, returnSection);
     }
 
     private void confirmResetHomeCustomization(final int returnSection) {
         HomeDialogReturn back = new HomeDialogReturn(returnSection);
-        new AlertDialog.Builder(activity).setTitle("恢复默认主页？")
+        new AlertDialog.Builder(core).setTitle("恢复默认主页？")
                 .setMessage("将移除自定义壁纸、Logo、CSS 和 HTML，并恢复标题、颜色、布局及模块显示。书签和“每次打开”设置不会删除。")
                 .setPositiveButton("恢复", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
-                        SharedPreferences.Editor editor = prefs.edit();
+                        SharedPreferences.Editor editor = core.prefs.edit();
                         String[] keys = new String[] { "home_title", "home_subtitle", "home_accent", "home_wallpaper_dim",
                                 "home_logo_style", "home_logo_code", "home_logo_letter_spacing", "home_logo_gradient_angle",
                                 "home_logo_mode", "home_logo_font_size", "home_logo_font_weight", "home_logo_image_width",
@@ -767,7 +733,7 @@ final class HomeCustomizationController {
                                 "home_custom_html_enabled", "home_custom_html_version" };
                         for (String key : keys) editor.remove(key);
                         editor.apply();
-                        if (homeImages != null) homeImages.removeAll();
+                        if (core.homeImages != null) core.homeImages.removeAll();
                         homeCustomizationChanged("已恢复默认主页", returnSection);
                     }
                 }).setNegativeButton("取消", back).setOnCancelListener(back).show();
@@ -779,7 +745,7 @@ final class HomeCustomizationController {
 
     private void homeCustomizationChanged(String message, int returnSection) {
         if (isInactive()) return;
-        host.refreshHomeIfVisible();
+        core.refreshHomeIfVisible();
         if (message != null && message.length() > 0) toast(message);
         continueHomeSection(returnSection);
     }
@@ -854,32 +820,33 @@ final class HomeCustomizationController {
         return value + "°";
     }
 
-    private HomePageConfig homePageConfig() { return host.homePageConfig(); }
+    private HomePageConfig homePageConfig() { return core.homePageConfig(); }
 
-    private String homeOpenBehaviorLabel() { return host.homeOpenBehaviorLabel(); }
+    private String homeOpenBehaviorLabel() { return core.homeOpenBehaviorLabel(); }
 
-    private String searchEngineLabel() { return host.searchEngineLabel(); }
+    private String searchEngineLabel() { return core.search().searchEngineLabel(); }
 
-    private void showSearchEngineDialog(Runnable returnAction) { host.showSearchEngineDialog(returnAction); }
+    private void showSearchEngineDialog(Runnable returnAction) { core.search().showSearchEngineDialog(returnAction); }
 
-    private void openBookmarkManager(Runnable returnAction) { host.openBookmarkManager(returnAction); }
+    private void openBookmarkManager(Runnable returnAction) { core.librarySheet().openBookmarkManager(returnAction); }
 
     private void postAfterUiTransition(Runnable action) {
-        if (!isInactive()) host.postAfterUiTransition(action);
+        if (!isInactive()) core.postAfterUiTransition(action);
     }
 
     private void toast(String message) {
-        if (!isInactive()) host.toast(message);
+        if (!isInactive()) core.toast(message);
     }
 
     private void showActionSheet(String title, String subtitle, String[] items, int[] icons,
                                  int[] rowKinds, String[] sectionHeaders, Runnable backAction,
-                                 SheetHandler handler) {
-        host.showActionSheet(title, subtitle, items, icons, backAction, handler);
+                                 BrowserCore.SheetHandler handler) {
+        core.chrome().showActionSheet(title, subtitle, items, icons, rowKinds, sectionHeaders,
+                backAction, null, handler);
     }
 
     private int dp(int value) {
-        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+        return Math.round(value * core.getResources().getDisplayMetrics().density);
     }
 
     private GradientDrawable roundRect(int color, int radiusDp) {

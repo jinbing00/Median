@@ -63,7 +63,7 @@ final class InputCoordinator {
             }, 400L);
         } else {
             core.appliedKeyboardInset = 0;
-            core.updatePageMargins();
+            core.chrome().updatePageMargins();
             core.uiHandler.post(load);
         }
         // Never stay frozen if a provider never reports a commit.
@@ -82,7 +82,7 @@ final class InputCoordinator {
         // late callback can resize WebView between loadUrl and the first painted frame.
         core.navigationMarginFrozen = false;
         core.appliedKeyboardInset = 0;
-        core.updatePageMargins();
+        core.chrome().updatePageMargins();
         core.navigationMarginFrozen = true;
         core.uiHandler.post(load);
     }
@@ -102,7 +102,7 @@ final class InputCoordinator {
     void unfreezeNavigationMargins() {
         if (!core.navigationMarginFrozen) return;
         core.navigationMarginFrozen = false;
-        core.updatePageMargins();
+        core.chrome().updatePageMargins();
     }
 
     void hideKeyboard() {

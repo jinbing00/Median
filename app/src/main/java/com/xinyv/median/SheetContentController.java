@@ -146,15 +146,15 @@ final class SheetContentController {
                                    String[] sectionTitles, final Runnable backAction,
                                    final Runnable footerAction, String footerText, int footerIcon,
                                    final BrowserCore.SheetHandler handler) {
-        core.dismissOverlayForNavigation();
+        core.chrome().dismissOverlayForNavigation();
         final int sheetSurface = core.nightMode ? core.DARK_SHEET : core.WHITE;
         final int sheetText = core.nightMode ? core.DARK_TEXT : core.TEXT;
         final int sheetMuted = core.nightMode ? core.DARK_MUTED : core.MUTED;
         final int tileSurface = core.nightMode ? core.DARK_CARD : core.SURFACE;
-        final FrameLayout overlay = core.obtainOverlay(Color.argb(104, 0, 0, 0));
+        final FrameLayout overlay = core.chrome().obtainOverlay(Color.argb(104, 0, 0, 0));
         overlay.setClickable(true);
         overlay.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) { core.dismissOverlay(); }
+            @Override public void onClick(View view) { core.chrome().dismissOverlay(); }
         });
 
         LinearLayout panel = new LinearLayout(core);
@@ -172,7 +172,7 @@ final class SheetContentController {
         handleParams.gravity = Gravity.CENTER_HORIZONTAL;
         panel.addView(handle, handleParams);
         handle.setContentDescription("下拉关闭");
-        core.installSheetDrag(handle, panel);
+        core.chrome().installSheetDrag(handle, panel);
 
         SheetHeader header = new SheetHeader.Builder(core)
                 .title(title, 18f, sheetText)
@@ -182,15 +182,15 @@ final class SheetContentController {
                 .iconSize(44, sheetText)
                 .build(
                         new View.OnClickListener() {
-                            @Override public void onClick(View view) { core.navigateOverlayBack(); }
+                            @Override public void onClick(View view) { core.chrome().navigateOverlayBack(); }
                         },
                         null,
                         new View.OnClickListener() {
-                            @Override public void onClick(View view) { core.dismissOverlay(); }
+                            @Override public void onClick(View view) { core.chrome().dismissOverlay(); }
                         });
         panel.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        core.installSheetDrag(header.view(), panel);
+        core.chrome().installSheetDrag(header.view(), panel);
 
         ScrollView scroll = new ScrollView(core);
         scroll.setTag(core.SHEET_TAG_PLAIN_SURFACE);
@@ -273,7 +273,7 @@ final class SheetContentController {
             tile.setContentDescription(primary + (detail.length() == 0 ? "" : "，" + detail) +
                     (toggle && !detailShowsState ? (checked ? "，已开启" : "，已关闭") : ""));
 
-            BrowserIconView icon = core.iconButton(icons != null && i < icons.length
+            BrowserIconView icon = core.chrome().iconButton(icons != null && i < icons.length
                     ? icons[i] : BrowserIconView.MENU, primary);
             icon.setClickable(false);
             icon.setFocusable(false);
@@ -353,7 +353,7 @@ final class SheetContentController {
             }
             tile.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    core.dismissOverlayForNavigation();
+                    core.chrome().dismissOverlayForNavigation();
                     handler.onItem(index);
                 }
             });
@@ -390,7 +390,7 @@ final class SheetContentController {
             footer.setFocusable(true);
             footer.setMinimumHeight(core.dp(50));
             footer.setContentDescription(footerText);
-            BrowserIconView footerImage = core.iconButton(footerIcon, footerText);
+            BrowserIconView footerImage = core.chrome().iconButton(footerIcon, footerText);
             footerImage.setTag(core.SHEET_TAG_ACCENT);
             footerImage.setClickable(false);
             footerImage.setFocusable(false);
@@ -417,7 +417,7 @@ final class SheetContentController {
             panel.addView(footer, footerParams);
             footer.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    core.dismissOverlayForNavigation();
+                    core.chrome().dismissOverlayForNavigation();
                     footerAction.run();
                 }
             });
@@ -443,13 +443,13 @@ final class SheetContentController {
     protected void showTabs() {
         if (!core.requireStartupReady()) return;
         core.tabs().saveCurrentTab();
-        core.dismissOverlayForNavigation();
+        core.chrome().dismissOverlayForNavigation();
         final int pageBackground = core.nightMode ? core.DARK_BACKGROUND : core.WHITE;
         final int cardBackground = core.nightMode ? core.DARK_CARD : core.WHITE;
         final int activeCard = core.nightMode ? 0xff203652 : 0xffe8f0fe;
         final int pageText = core.nightMode ? core.DARK_TEXT : core.TEXT;
         final int pageMuted = core.nightMode ? core.DARK_MUTED : core.MUTED;
-        final FrameLayout overlay = core.obtainOverlay(pageBackground);
+        final FrameLayout overlay = core.chrome().obtainOverlay(pageBackground);
         overlay.setClickable(true);
         overlay.setFocusableInTouchMode(true);
 
@@ -470,10 +470,10 @@ final class SheetContentController {
                 .build(
                         null,
                         new View.OnClickListener() {
-                            @Override public void onClick(View v) { core.dismissOverlay(); core.tabs().newTab(); }
+                            @Override public void onClick(View v) { core.chrome().dismissOverlay(); core.tabs().newTab(); }
                         },
                         new View.OnClickListener() {
-                            @Override public void onClick(View v) { core.dismissOverlay(); }
+                            @Override public void onClick(View v) { core.chrome().dismissOverlay(); }
                         });
         page.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, core.dp(58)));
 
@@ -512,7 +512,7 @@ final class SheetContentController {
                 text.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, core.dp(27)));
                 text.addView(url, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, core.dp(23)));
                 root.addView(text, new LinearLayout.LayoutParams(0, core.dp(58), 1f));
-                close = core.iconButton(BrowserIconView.CLOSE, "关闭标签页");
+                close = core.chrome().iconButton(BrowserIconView.CLOSE, "关闭标签页");
                 close.setTintColor(pageText);
                 // Keep the close affordance touchable without allowing it to steal row focus.
                 close.setFocusable(false);
@@ -530,7 +530,7 @@ final class SheetContentController {
                     @Override public void onClick(View view) {
                         int currentPosition = core.tabs().list.indexOf(boundTab);
                         if (currentPosition < 0) return;
-                        core.dismissOverlay();
+                        core.chrome().dismissOverlay();
                         core.tabs().switchTab(currentPosition);
                     }
                 });

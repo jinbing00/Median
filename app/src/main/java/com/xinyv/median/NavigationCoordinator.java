@@ -59,7 +59,7 @@ final class NavigationCoordinator {
     String navigationSourceHost(WebView source, String document) {
         String hostName = hostOf(document);
         if (hostName.length() > 0) return hostName;
-        return core.pageHostFor(source);
+        return core.chrome().pageHostFor(source);
     }
 
     boolean navigationProtectionActive(String sourceHost) {

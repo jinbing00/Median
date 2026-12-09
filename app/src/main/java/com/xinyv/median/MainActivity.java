@@ -183,13 +183,7 @@ public final class MainActivity extends BrowserCore {
         navigationExecutor = BackgroundExecutor.create(1, 2, "median-navigation", true);
         scriptExecutor = BackgroundExecutor.create(1, 64, "median-work", false);
         scriptNetworkExecutor = BackgroundExecutor.create(3, 96, "median-network", false);
-        connectionHints = new NavigationConnectionHints(uiHandler, prefs, adBlock,
-                new NavigationConnectionHints.Host() {
-                    @Override public boolean isCurrentPageCallback(WebView source, long sequence) {
-                        return !exitDataCleared && MainActivity.this.isCurrentPageCallback(source, sequence);
-                    }
-                    @Override public boolean isAdBlockEnabled() { return adBlockEnabled; }
-                });
+        connectionHints = new NavigationConnectionHints(this);
         adBlockRuleLoader = new AdBlockRuleLoader(adBlock, prefs, services, uiHandler,
                 new AdBlockRuleLoader.TaskQueue() {
                     @Override public boolean execute(Runnable task) { return executeTask(scriptExecutor, task); }
@@ -208,7 +202,7 @@ public final class MainActivity extends BrowserCore {
         // actually serialized on every cold launch.
         beginStartupLoad(state, getIntent());
         buildUi();
-        registerPredictiveBack();
+        chrome().registerPredictiveBack();
     }
 
     @Override
@@ -222,7 +216,7 @@ public final class MainActivity extends BrowserCore {
                 !HomeOpenPolicy.KEEP_LAST.equals(homeOpenMode())) {
             // A fresh tap on the launcher follows the selected startup destination even
             // when Android reuses this task. Returning from another app keeps the page.
-            dismissOverlayForNavigation();
+            chrome().dismissOverlayForNavigation();
             startupSessionPending = false;
             if (startupReady) openConfiguredHome();
             else {
@@ -317,6 +311,7 @@ public final class MainActivity extends BrowserCore {
         }
     }
 
+    @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
         handleBrowserBack();
@@ -344,7 +339,7 @@ public final class MainActivity extends BrowserCore {
     @Override
     protected void onPause() {
         immersiveGestureActive = false;
-        updatePageMargins();
+        chrome().updatePageMargins();
         if (nativeQrScanner != null) nativeQrScanner.stop();
         boolean pictureInPicture = isInPictureInPictureMode();
         activityResumed = pictureInPicture;
@@ -379,7 +374,7 @@ public final class MainActivity extends BrowserCore {
     @Override
     public void onPictureInPictureModeChanged(boolean inPictureInPictureMode, android.content.res.Configuration newConfig) {
         super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig);
-        updatePageMargins();
+        chrome().updatePageMargins();
         if (rootFrame != null) rootFrame.requestApplyInsets();
         if (inPictureInPictureMode) {
             if (topBar != null) topBar.setVisibility(View.INVISIBLE);
@@ -388,9 +383,9 @@ public final class MainActivity extends BrowserCore {
         } else if (chromeHiddenByScroll) {
             if (topBar != null) topBar.setVisibility(View.INVISIBLE);
             if (bottomBar != null) bottomBar.setVisibility(View.INVISIBLE);
-            setImmersiveSystemBars(true);
+            chrome().setImmersiveSystemBars(true);
         } else {
-            showBrowserChrome(false);
+            chrome().showBrowserChrome(false);
         }
         activityResumed = inPictureInPictureMode || hasWindowFocus();
         if (webView != null) {
@@ -448,7 +443,7 @@ public final class MainActivity extends BrowserCore {
         pendingVaultCancelAction = null;
         uiHandler.removeCallbacks(vaultLock);
         vaultLock.run();
-        unregisterPredictiveBack();
+        chrome().unregisterPredictiveBack();
         if (!(clearDataOnExit && exitDataCleared)) persistSession();
         clearPendingWebPermission(true);
         if (pendingGeolocationCallback != null) pendingGeolocationCallback.invoke(pendingGeolocationOrigin, false, false);
@@ -456,7 +451,7 @@ public final class MainActivity extends BrowserCore {
         pendingGeolocationOrigin = null;
         pendingGeolocationView = null;
         finishFileChooser(null);
-        dismissOverlay();
+        chrome().dismissOverlay();
         uiHandler.removeCallbacksAndMessages(null);
         if (startupExecutor != null) startupExecutor.shutdownNow();
         // Provider startup is process-wide. Do not interrupt its queued work on Activity teardown;

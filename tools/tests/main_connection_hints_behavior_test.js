@@ -77,16 +77,25 @@ public final class JSONTokener {private final String value;public JSONTokener(St
 save('MainHintsRegression.java', `package com.xinyv.median;
 import java.util.*;import android.os.Handler;import android.content.SharedPreferences;import android.webkit.WebView;
 import org.json.*;import androidx.webkit.*;import androidx.webkit.WebViewCompat.TestScriptHandler;
-public final class MainHintsRegression implements NavigationConnectionHints.Host {
- private long navigationSequence=1;private boolean adBlockEnabled=true,activityDestroyed;
+class BrowserCore {
+ final Handler uiHandler = new Handler();
+ final MainHintsRegression.Prefs prefs = new MainHintsRegression.Prefs();
+ final AdBlockEngine adBlock = new AdBlockEngine();
+ volatile boolean adBlockEnabled = true, exitDataCleared;
+ boolean isCurrentPageCallback(WebView v, long seq) { return false; }
+ boolean isLiveCurrentPageCallback(WebView v, long seq) {
+  return !exitDataCleared && isCurrentPageCallback(v, seq);
+ }
+}
+public final class MainHintsRegression extends BrowserCore {
+ private long navigationSequence=1;private boolean activityDestroyed;
  private boolean startupSessionPending,pageFinished,userHasNavigated=true;private String currentPageUrl="https://page.example/page",currentPageHost="page.example";
- private int settingsApplied,homeShown,registrations;private final AdBlockEngine adBlock=new AdBlockEngine();
- private WebView webView=new WebView();private final Handler uiHandler=new Handler();private final Prefs prefs=new Prefs();
+ private int settingsApplied,homeShown,registrations;
+ private WebView webView=new WebView();
  private final ConnectionHintsStore seeded=new ConnectionHintsStore();
- private final NavigationConnectionHints navigationConnectionHints=new NavigationConnectionHints(uiHandler,prefs,adBlock,this);
+ private final NavigationConnectionHints navigationConnectionHints=new NavigationConnectionHints(this);
  MainHintsRegression(){check(navigationConnectionHints.publishRestored(seeded),"initial restore accepted");}
- public boolean isCurrentPageCallback(WebView v,long seq){return !activityDestroyed&&v==webView&&seq==navigationSequence;}
- public boolean isAdBlockEnabled(){return adBlockEnabled;}
+ @Override public boolean isCurrentPageCallback(WebView v,long seq){return !activityDestroyed&&v==webView&&seq==navigationSequence;}
  private boolean isNetworkPage(String u){return u!=null&&(u.startsWith("https://")||u.startsWith("http://"));}
  private final UserScriptStub scriptStub=new UserScriptStub();
  UserScriptStub script(){return scriptStub;}

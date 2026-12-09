@@ -45,6 +45,13 @@ save('com/xinyv/median/UserScriptStore.java', `package com.xinyv.median;final cl
 save('com/xinyv/median/UserScriptNetworkRegression.java', String.raw`package com.xinyv.median;
 import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.security.Security;import java.util.*;import java.util.concurrent.*;
 import android.os.Handler;import android.webkit.CookieManager;import android.webkit.WebView;import org.json.*;
+class BrowserCore {
+ Handler uiHandler;
+ boolean executeScriptNetworkTask(Runnable r) { return false; }
+ boolean canConnectUserScript(String s, String u, String p) { return false; }
+ boolean isCurrentScriptRequestDocument(WebView v, String t, String s, long g) { return false; }
+ void scheduleCookieFlush() {}
+}
 public final class UserScriptNetworkRegression {
  private static final String TOKEN="0123456789abcdef0123456789abcdef",SCRIPT="test-script",PAGE="https://page.test/page#fragment",TARGET="https://one.test/data";
  private static final Map<String,Queue<Spec>> routes=new HashMap<>();private static final List<FakeConnection> opened=new ArrayList<>();private static Path hosts;
@@ -63,11 +70,12 @@ public final class UserScriptNetworkRegression {
   public int getResponseCode(){responseCalls++;return spec.status;}public String getResponseMessage(){return "OK";}public String getContentType(){return spec.contentType;}public long getContentLengthLong(){return spec.declared;}public Map<String,List<String>> getHeaderFields(){return spec.headers;}public String getHeaderField(String k){List<String> v=spec.headers.get(k);return v==null?null:v.get(0);}
   public InputStream getInputStream(){return stream();}public InputStream getErrorStream(){return stream();}private InputStream stream(){return new ByteArrayInputStream(spec.body){public synchronized int read(byte[] b,int o,int n){if(spec.onRead!=null)spec.onRead.run();return super.read(b,o,n);}public void close()throws IOException{inputClosed=true;super.close();}};}
  }
- static final class Host implements UserScriptNetwork.Host {
-  final Queue<Runnable> tasks=new ArrayDeque<>();final List<String> policies=new ArrayList<>();final Handler handler=new Handler();final WebView view=new WebView();final UserScriptNetwork network=new UserScriptNetwork(handler,this);
+ static final class Host extends BrowserCore {
+  final Queue<Runnable> tasks=new ArrayDeque<>();final List<String> policies=new ArrayList<>();final Handler handler=new Handler();final WebView view=new WebView();final UserScriptNetwork network=new UserScriptNetwork(this);
+  Host(){uiHandler=handler;}
   boolean reject,unavailable,valid=true,scriptMatchesCurrentUrl=true;int flushes;long documentGeneration=1L;String denied="",currentToken=TOKEN,currentDocument="https://page.test/page";
-  public boolean executeNetworkTask(Runnable r){if(unavailable)throw new RejectedExecutionException("脚本网络服务不可用");if(reject)return false;tasks.add(r);return true;}public boolean canConnect(String s,String u,String p){policies.add(u);return !u.equals(denied);}
-  public boolean isCurrentRequestDocument(WebView v,String t,String s,long generation){return valid&&v==view&&t.equals(currentToken)&&SCRIPT.equals(s)&&scriptMatchesCurrentUrl&&generation==documentGeneration;}public void scheduleCookieFlush(){flushes++;}
+  @Override public boolean executeScriptNetworkTask(Runnable r){if(unavailable)throw new RejectedExecutionException("脚本网络服务不可用");if(reject)return false;tasks.add(r);return true;}@Override public boolean canConnectUserScript(String s,String u,String p){policies.add(u);return !u.equals(denied);}
+  @Override public boolean isCurrentScriptRequestDocument(WebView v,String t,String s,long generation){return valid&&v==view&&t.equals(currentToken)&&SCRIPT.equals(s)&&scriptMatchesCurrentUrl&&generation==documentGeneration;}@Override public void scheduleCookieFlush(){flushes++;}
   String request(JSONObject a){return network.request(view,TOKEN,SCRIPT,a,PAGE,documentGeneration);}void run(){tasks.remove().run();handler.drain();}void worker(){tasks.remove().run();}void navigate(String url){currentDocument=url;documentGeneration++;network.cancel(TOKEN);}String events(){return String.join("\n",view.scripts);}boolean event(String n){return events().contains(",\""+n+"\",");}
  }
  static final class PausedCounterMap extends ConcurrentHashMap<String,java.util.concurrent.atomic.AtomicInteger> {

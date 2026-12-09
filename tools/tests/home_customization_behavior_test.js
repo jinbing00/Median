@@ -177,7 +177,7 @@ public interface DialogInterface {
  interface OnShowListener { void onShow(DialogInterface dialog); }
 }`);
 source('android/app/Activity.java', `package android.app;
-public final class Activity extends android.content.Context {
+public class Activity extends android.content.Context {
  public static final int RESULT_OK = -1;
  public boolean finishing, destroyed, failPicker;
  public int requestCode; public android.content.Intent pickerIntent;
@@ -303,6 +303,50 @@ import android.widget.EditText;
 import java.util.*;
 import java.util.concurrent.*;
 
+class BrowserCore extends android.app.Activity {
+ interface SheetHandler { void onItem(int index); }
+ final HomeCustomizationBehaviorSelfTest.Fixture f;
+ android.content.SharedPreferences prefs;
+ HomeImageStore homeImages;
+ android.os.Handler uiHandler;
+ java.util.concurrent.ExecutorService scriptExecutor;
+ boolean nightMode;
+ BrowserCore(HomeCustomizationBehaviorSelfTest.Fixture f) {
+  this.f = f; prefs = f.prefs; homeImages = f.images; uiHandler = f.ui;
+ }
+ @Override public boolean isFinishing() { return f.activity.finishing; }
+ @Override public boolean isDestroyed() { return f.activity.destroyed; }
+ @Override public void startActivityForResult(android.content.Intent intent, int code) {
+  f.activity.startActivityForResult(intent, code);
+ }
+ @Override public android.content.res.Resources getResources() { return f.activity.getResources(); }
+ boolean imageTaskExecutorAvailable() { return f.queue.available; }
+ boolean executeTask(java.util.concurrent.ExecutorService e, Runnable t) { return f.queue.execute(t); }
+ void refreshHomeIfVisible() { f.refreshes++; }
+ void toast(String m) { f.toast = m; f.notifications++; }
+ void postAfterUiTransition(Runnable a) { f.transitions.add(a); }
+ void showActionSheet(String title, String subtitle, String[] items, int[] icons, int[] rowKinds,
+   String[] sectionHeaders, Runnable back, Runnable dismiss, SheetHandler handler) {
+  f.title = title; f.items = items; f.back = back; f.handler = handler; f.sheets++;
+ }
+ HomePageConfig homePageConfig() { return f.homePageConfig(); }
+ String homeOpenBehaviorLabel() { return f.homeOpenBehaviorLabel(); }
+ void showHomeOpenBehaviorChoice(boolean returnToCustomization) { f.homeOpen++; }
+ SearchController search() { return new SearchController(this); }
+ LibrarySheetController librarySheet() { return new LibrarySheetController(this); }
+ BrowserCore chrome() { return this; }
+}
+class SearchController {
+ final BrowserCore core;
+ SearchController(BrowserCore c) { core = c; }
+ String searchEngineLabel() { return core.f.searchEngineLabel(); }
+ void showSearchEngineDialog(Runnable a) { core.f.showSearchEngineDialog(a); }
+}
+class LibrarySheetController {
+ final BrowserCore core;
+ LibrarySheetController(BrowserCore c) { core = c; }
+ void openBookmarkManager(Runnable a) { core.f.openBookmarkManager(a); }
+}
 public final class HomeCustomizationBehaviorSelfTest {
  static int cases;
  static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
@@ -324,18 +368,19 @@ public final class HomeCustomizationBehaviorSelfTest {
    public boolean commit() { if (!commits) return false; apply(); return true; }
   }; }
  }
- static final class Queue implements HomeCustomizationController.TaskQueue {
+ static final class Queue {
   boolean available = true, reject; final ArrayDeque<Runnable> tasks = new ArrayDeque<Runnable>();
   public boolean isAvailable() { return available; }
   public boolean execute(Runnable task) { if (reject) throw new IllegalStateException("busy"); tasks.add(task); return true; }
   void dispatch() { while (!tasks.isEmpty()) tasks.remove().run(); }
  }
- static final class Fixture implements HomeCustomizationController.Host {
+ static final class Fixture {
   final Activity activity = new Activity(); final Prefs prefs = new Prefs();
   final HomeImageStore images = new HomeImageStore(); final Handler ui = new Handler();
   final Queue queue = new Queue(); final ArrayDeque<Runnable> transitions = new ArrayDeque<Runnable>();
-  final HomeCustomizationController controller = new HomeCustomizationController(activity, prefs, images, ui, queue, this);
-  String title; String[] items; Runnable back; HomeCustomizationController.SheetHandler handler;
+  final BrowserCore core = new BrowserCore(this);
+ final HomeCustomizationController controller = new HomeCustomizationController(core);
+  String title; String[] items; Runnable back; BrowserCore.SheetHandler handler;
   String toast = ""; int refreshes, homeOpen, searches, bookmarks, notifications, sheets; Runnable externalReturn;
   public HomePageConfig homePageConfig() {
    HomePageConfig d = HomePageConfig.defaults();
@@ -352,7 +397,7 @@ public final class HomeCustomizationBehaviorSelfTest {
   public void toast(String message) { toast = message; notifications++; }
   public void postAfterUiTransition(Runnable action) { transitions.add(action); }
   public void showActionSheet(String title, String subtitle, String[] items, int[] icons, Runnable back,
-      HomeCustomizationController.SheetHandler handler) { this.title = title; this.items = items; this.back = back; this.handler = handler; sheets++; }
+      BrowserCore.SheetHandler handler) { this.title = title; this.items = items; this.back = back; this.handler = handler; sheets++; }
   public String searchEngineLabel() { return "Google"; }
   public void showSearchEngineDialog(Runnable action) { searches++; externalReturn = action; }
   public void openBookmarkManager(Runnable action) { bookmarks++; externalReturn = action; }

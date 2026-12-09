@@ -85,7 +85,7 @@ final class LibrarySheetController {
         int[] icons = new int[] { BrowserIconView.PLUS, BrowserIconView.HISTORY,
                 BrowserIconView.STORAGE, BrowserIconView.SHARE, BrowserIconView.STORAGE,
                 BrowserIconView.KEY, BrowserIconView.KEY };
-        core.showActionSheet("书签与历史", "本地保存 · 不上传云端", items, icons, new BrowserCore.SheetHandler() {
+        core.chrome().showActionSheet("书签与历史", "本地保存 · 不上传云端", items, icons, null, null, null, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) openBookmarkManager(new Runnable() {
                     @Override public void run() { showBrowserLibrary(); }
@@ -113,7 +113,7 @@ final class LibrarySheetController {
     }
 
     void showBookmarkActions(final BrowserDataStore.Bookmark item, final String returnFolder) {
-        core.showActionSheet(item.title, item.url,
+        core.chrome().showActionSheet(item.title, item.url,
                 new String[] { "打开网站", "编辑名称、网址与文件夹", "删除收藏" },
                 new int[] { BrowserIconView.SEARCH, BrowserIconView.SETTINGS, BrowserIconView.CLOSE },
                 new int[] { SHEET_ROW_ACTION, SHEET_ROW_NAVIGATE, SHEET_ROW_ACTION }, null,
@@ -248,7 +248,7 @@ final class LibrarySheetController {
     }
 
     void showBookmarkFolderActions(final BookmarkFolderStore.Folder folder) {
-        core.showActionSheet(folder.name, core.bookmarkFolders.path(folder.id),
+        core.chrome().showActionSheet(folder.name, core.bookmarkFolders.path(folder.id),
                 new String[] { "重命名与主页显示", "删除文件夹\n子文件夹会删除，网站移回全部收藏" },
                 new int[] { BrowserIconView.SETTINGS, BrowserIconView.CLOSE },
                 new int[] { SHEET_ROW_NAVIGATE, SHEET_ROW_ACTION }, null,
@@ -297,12 +297,12 @@ final class LibrarySheetController {
 
     void showHistoryList(final String query) {
         if (core.dataStore == null) return;
-        core.dismissOverlayForNavigation();
+        core.chrome().dismissOverlayForNavigation();
         final int pageBackground = core.nightMode ? DARK_BACKGROUND : WHITE;
         final int cardBackground = core.nightMode ? DARK_CARD : WHITE;
         final int pageText = core.nightMode ? DARK_TEXT : TEXT;
         final int pageMuted = core.nightMode ? DARK_MUTED : MUTED;
-        final FrameLayout overlay = core.obtainOverlay(pageBackground);
+        final FrameLayout overlay = core.chrome().obtainOverlay(pageBackground);
         overlay.setClickable(true);
         overlay.setFocusableInTouchMode(true);
 
@@ -323,7 +323,7 @@ final class LibrarySheetController {
                 .padding(0, 2, 0, 2)
                 .build(
                         new View.OnClickListener() {
-                            @Override public void onClick(View view) { core.navigateOverlayBack(); }
+                            @Override public void onClick(View view) { core.chrome().navigateOverlayBack(); }
                         },
                         new View.OnClickListener() {
                             @Override public void onClick(View view) {
@@ -334,7 +334,7 @@ final class LibrarySheetController {
                             }
                         },
                         new View.OnClickListener() {
-                            @Override public void onClick(View view) { core.dismissOverlay(); }
+                            @Override public void onClick(View view) { core.chrome().dismissOverlay(); }
                         });
         page.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
 
@@ -354,7 +354,7 @@ final class LibrarySheetController {
         search.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         search.setPadding(0, 0, dp(6), 0);
         searchPill.addView(search, new LinearLayout.LayoutParams(0, dp(46), 1f));
-        BrowserIconView runSearch = core.iconButton(BrowserIconView.SEARCH, "搜索历史记录");
+        BrowserIconView runSearch = core.chrome().iconButton(BrowserIconView.SEARCH, "搜索历史记录");
         runSearch.setTintColor(pageText);
         searchPill.addView(runSearch, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(
@@ -403,7 +403,7 @@ final class LibrarySheetController {
                 labels.addView(secondary, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(23)));
                 root.addView(labels, new LinearLayout.LayoutParams(0, dp(58), 1f));
-                more = core.iconButton(BrowserIconView.MENU, "历史记录操作");
+                more = core.chrome().iconButton(BrowserIconView.MENU, "历史记录操作");
                 more.setTintColor(pageText);
                 more.setFocusable(false);
                 root.addView(more, new LinearLayout.LayoutParams(dp(46), dp(46)));
@@ -419,7 +419,7 @@ final class LibrarySheetController {
                 root.setContentDescription(item.title + "，" + hostOf(item.url));
                 root.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
-                        core.dismissOverlayForNavigation();
+                        core.chrome().dismissOverlayForNavigation();
                         core.loadInput(item.url);
                     }
                 });
@@ -544,7 +544,7 @@ final class LibrarySheetController {
     void showHistoryItemActions(final BrowserDataStore.HistoryItem item, final String query) {
         String relative = android.text.format.DateUtils.getRelativeTimeSpanString(item.visitedAt,
                 System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
-        core.showActionSheet(item.title, hostOf(item.url) + " · " + relative,
+        core.chrome().showActionSheet(item.title, hostOf(item.url) + " · " + relative,
                 new String[] { "打开网页", "在新标签页打开", "复制网址", "删除这条记录" },
                 new int[] { BrowserIconView.SEARCH, BrowserIconView.PLUS,
                         BrowserIconView.SHARE, BrowserIconView.DELETE },

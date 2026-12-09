@@ -152,7 +152,7 @@ public class BrowserCore extends Activity implements Runnable {
     static final int SHEET_TAG_PRIMARY = 3;
     static final int SHEET_TAG_MUTED = 4;
     static final int SHEET_TAG_ACCENT = 5;
-    private static final int SHEET_TAG_ROW = 6;
+    static final int SHEET_TAG_ROW = 6;
     protected static final int SHEET_TAG_PLAIN_SURFACE = 7;
     private static final String PREF_COMMUNITY_NOTICE_SHOWN = "community_notice_shown_v1";
     private static final String GITHUB_URL = "https://github.com/bi-box/Median";
@@ -167,7 +167,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected static final int MUTED = 0xFF6B7280;
     protected static final int SURFACE = 0xFFF4F6F8;
     protected static final int BLUE = 0xFF3B82F6;
-    private static final int DARK_WEB = 0xFF05070C;
+    static final int DARK_WEB = 0xFF05070C;
     static final int DARK_SHEET = 0xFF0F131C;
     private static final int DARK_OVERLAY = 0xCC000000;
     private static final int LIGHT_OVERLAY = 0x4D000000;
@@ -182,12 +182,12 @@ public class BrowserCore extends Activity implements Runnable {
     private FrameLayout browserChrome;
     protected LinearLayout topBar;
     protected LinearLayout bottomBar;
-    private View statusBarBackground;
-    private View navigationBarBackground;
+    View statusBarBackground;
+    View navigationBarBackground;
     FrameLayout webContainer;
     protected WebView webView;
     EditText addressBar;
-    private HomeSearchOverlayController homeSearchController;
+    HomeSearchOverlayController homeSearchController;
     private DownloadToolkit downloadToolkit;
     private ExternalNavigationController externalNavigation;
     LibrarySheetController librarySheet;
@@ -256,23 +256,23 @@ public class BrowserCore extends Activity implements Runnable {
         }
     };
     protected View customView;
-    private View activeOverlay;
+    View activeOverlay;
     protected View activeOverlayPanel ;
     protected boolean activeOverlaySheet ;
-    private boolean overlayDismissInProgress;
-    private boolean overlayReplacementPending;
+    boolean overlayDismissInProgress;
+    boolean overlayReplacementPending;
     protected boolean overlayScrimReused ;
-    private View dismissingOverlay;
+    View dismissingOverlay;
     protected Runnable activeOverlayBackAction ;
     protected Runnable activeOverlayDismissAction ;
     final Runnable pendingOverlayFallbackDismiss = new Runnable() {
         @Override public void run() {
             if (!overlayReplacementPending) return;
             overlayReplacementPending = false;
-            dismissOverlay();
+            chrome().dismissOverlay();
         }
     };
-    private Object predictiveBackCallback;
+    Object predictiveBackCallback;
     protected HomeCustomizationController homeCustomizationController;
     Runnable bookmarkFolderRootBackAction;
     private WebChromeClient.CustomViewCallback customViewCallback;
@@ -319,27 +319,27 @@ public class BrowserCore extends Activity implements Runnable {
     protected boolean clearDataOnExit;
     protected boolean exitDataCleared;
     protected boolean chromeHiddenByScroll;
-    private boolean immersivePageLayout;
+    boolean immersivePageLayout;
     protected boolean immersiveGestureActive;
-    private boolean immersiveGestureDirectionLocked;
-    private boolean immersiveGestureVertical;
-    private float immersiveGestureDownX;
-    private float immersiveGestureDownY;
-    private float immersiveGestureY;
-    private float immersiveGestureOffset;
-    private boolean immersiveGestureStartHidden;
+    boolean immersiveGestureDirectionLocked;
+    boolean immersiveGestureVertical;
+    float immersiveGestureDownX;
+    float immersiveGestureDownY;
+    float immersiveGestureY;
+    float immersiveGestureOffset;
+    boolean immersiveGestureStartHidden;
     boolean keyboardVisible;
-    private int legacyKeyboardOverlap;
-    private int systemKeyboardBottom;
-    private int systemKeyboardMaxBottom;
+    int legacyKeyboardOverlap;
+    int systemKeyboardBottom;
+    int systemKeyboardMaxBottom;
     int appliedKeyboardInset;
-    private boolean pageMarginKeyboardActive;
+    boolean pageMarginKeyboardActive;
     boolean navigationMarginFrozen;
     Runnable pendingSubmittedLoad;
-    private boolean systemKeyboardVisible;
-    private int systemInsetLeft;
+    boolean systemKeyboardVisible;
+    int systemInsetLeft;
     protected int systemInsetTop ;
-    private int systemInsetRight;
+    int systemInsetRight;
     protected int systemInsetBottom ;
     protected boolean cleanTrackingParameters;
     protected boolean passwordAutofillEnabled;
@@ -392,7 +392,7 @@ public class BrowserCore extends Activity implements Runnable {
     private boolean chromeUpdatePending;
     private boolean progressUpdatePending;
     private int pendingProgress = 100;
-    private int renderedProgress = -1;
+    int renderedProgress = -1;
     private String renderedAddress;
     private Boolean renderedBackEnabled;
     private Boolean renderedForwardEnabled;
@@ -485,7 +485,7 @@ public class BrowserCore extends Activity implements Runnable {
     private void initializeInitialWebView() {
         if (activityDestroyed || isFinishing() || webView != null || webContainer == null) return;
 
-        webView = createConfiguredWebView();
+        webView = chrome().createConfiguredWebView();
         // Keep the startup surface until view construction has actually succeeded.
         if (startupSurface != null && startupSurface.getParent() == webContainer) {
             Motion.fadeOutStartup(startupSurface, reduceMotion(), new Runnable() {
@@ -514,7 +514,7 @@ public class BrowserCore extends Activity implements Runnable {
         // otherwise the first homepage/network navigation may run at background priority.
         applyPerformanceMode(webView);
         BrowserTab first = tabs().list.get(0);
-        bindWebViewToTab(first, webView);
+        chrome().bindWebViewToTab(first, webView);
         first.lastActiveAt = SystemClock.uptimeMillis();
         if (activityResumed) webView.onResume();
         // Do not start a placeholder navigation here. maybeStartFastStartup() owns the first
@@ -691,7 +691,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
         tabs().activeIndex = Math.min(dataStore.restoredSessionIndex(), tabs().list.size() - 1);
         BrowserTab active = tabs().list.get(tabs().activeIndex);
-        bindWebViewToTab(active, webView);
+        chrome().bindWebViewToTab(active, webView);
         active.lastActiveAt = SystemClock.uptimeMillis();
         if (isHomeUrl(active.url)) showHome();
         else loadNetworkUrl(webView, active.url);
@@ -816,7 +816,7 @@ public class BrowserCore extends Activity implements Runnable {
         addressPill.setBackground(roundRect(chromeSurface, 999));
         addressPill.setElevation(0.5f * getResources().getDisplayMetrics().density);
 
-        shieldButton = iconButton(BrowserIconView.SHIELD, "保护与脚本");
+        shieldButton = chrome().iconButton(BrowserIconView.SHIELD, "保护与脚本");
         addressPill.addView(shieldButton, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         addressBar = new EditText(this);
@@ -832,10 +832,10 @@ public class BrowserCore extends Activity implements Runnable {
         addressBar.setPadding(dp(8), 0, dp(8), 0);
         addressPill.addView(addressBar, new LinearLayout.LayoutParams(0, dp(46), 1f));
 
-        goButton = iconButton(BrowserIconView.GO, "搜索");
+        goButton = chrome().iconButton(BrowserIconView.GO, "搜索");
         addressPill.addView(goButton, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
-        refreshButton = iconButton(BrowserIconView.RELOAD, "刷新");
+        refreshButton = chrome().iconButton(BrowserIconView.RELOAD, "刷新");
         addressPill.addView(refreshButton, new LinearLayout.LayoutParams(dp(42), dp(42)));
         topBar.addView(addressPill, new LinearLayout.LayoutParams(0, dp(46), 1f));
 
@@ -899,11 +899,11 @@ public class BrowserCore extends Activity implements Runnable {
         bottomBar.setBackgroundColor(chromeBackground);
         bottomBar.setElevation(dp(8));
 
-        backButton = iconButton(BrowserIconView.BACK, "后退");
-        forwardButton = iconButton(BrowserIconView.FORWARD, "前进");
-        BrowserIconView home = iconButton(BrowserIconView.HOME, "主页");
-        tabButton = iconButton(BrowserIconView.TABS, "标签页");
-        BrowserIconView menu = iconButton(BrowserIconView.MENU, "菜单");
+        backButton = chrome().iconButton(BrowserIconView.BACK, "后退");
+        forwardButton = chrome().iconButton(BrowserIconView.FORWARD, "前进");
+        BrowserIconView home = chrome().iconButton(BrowserIconView.HOME, "主页");
+        tabButton = chrome().iconButton(BrowserIconView.TABS, "标签页");
+        BrowserIconView menu = chrome().iconButton(BrowserIconView.MENU, "菜单");
         BrowserIconView[] bottomButtons = new BrowserIconView[] { backButton, forwardButton, home, tabButton, menu };
         for (BrowserIconView button : bottomButtons) bottomBar.addView(button, new LinearLayout.LayoutParams(0, dp(54), 1f));
         browserChrome.addView(bottomBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(62), Gravity.BOTTOM));
@@ -918,7 +918,7 @@ public class BrowserCore extends Activity implements Runnable {
         browserChrome.addView(navigationBarBackground, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM));
 
         setContentView(rootFrame);
-        installSystemBarInsets(rootFrame);
+        chrome().installSystemBarInsets(rootFrame);
 
         addressBar.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
@@ -935,7 +935,7 @@ public class BrowserCore extends Activity implements Runnable {
         });
         addressBar.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean hasFocus) {
-                if (hasFocus) showBrowserChrome(false);
+                if (hasFocus) chrome().showBrowserChrome(false);
                 Motion.focusPill(addressPill, hasFocus, reduceMotion());
                 if (hasFocus) {
                     String url = currentPageUrl;
@@ -1000,506 +1000,33 @@ public class BrowserCore extends Activity implements Runnable {
         applyChromeTheme();
     }
 
-    private void installSystemBarInsets(final View target) {
-        if (target == null) return;
-        target.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-            @Override public android.view.WindowInsets onApplyWindowInsets(View view, android.view.WindowInsets insets) {
-                int imeBottom;
-                boolean imeVisible;
-                if (Build.VERSION.SDK_INT >= 30) {
-                    android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
-                            android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
-                    systemInsetLeft = bars.left;
-                    systemInsetTop = bars.top;
-                    systemInsetRight = bars.right;
-                    systemInsetBottom = bars.bottom;
-                    imeBottom = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
-                    imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
-                } else {
-                    systemInsetLeft = insets.getStableInsetLeft();
-                    systemInsetTop = insets.getStableInsetTop();
-                    systemInsetRight = insets.getStableInsetRight();
-                    systemInsetBottom = insets.getStableInsetBottom();
-                    if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
-                        android.view.DisplayCutout cutout = insets.getDisplayCutout();
-                        systemInsetLeft = Math.max(systemInsetLeft, cutout.getSafeInsetLeft());
-                        systemInsetTop = Math.max(systemInsetTop, cutout.getSafeInsetTop());
-                        systemInsetRight = Math.max(systemInsetRight, cutout.getSafeInsetRight());
-                        systemInsetBottom = Math.max(systemInsetBottom, cutout.getSafeInsetBottom());
-                    }
-                    // On these releases adjustResize already removes the keyboard area from
-                    // the window. Do not subtract its height a second time as root padding.
-                    imeVisible = insets.getSystemWindowInsetBottom() > systemInsetBottom + dp(100);
-                    imeBottom = 0;
-                }
-                systemKeyboardBottom = imeBottom;
-                // The stable IME height keeps the page viewport from being resized on
-                // every frame of the keyboard animation.
-                systemKeyboardMaxBottom = Build.VERSION.SDK_INT >= 30 ?
-                        insets.getInsetsIgnoringVisibility(
-                                android.view.WindowInsets.Type.ime()).bottom : 0;
-                systemKeyboardVisible = imeVisible;
-                applyPageInsets();
-                return Build.VERSION.SDK_INT >= 30 ? insets : insets.consumeSystemWindowInsets();
-            }
-        });
-        if (Build.VERSION.SDK_INT < 30) {
-            target.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
-                private final android.graphics.Rect visibleFrame = new android.graphics.Rect();
-                private final int[] location = new int[2];
-                @Override public void onGlobalLayout() {
-                    if (activityDestroyed) return;
-                    target.getWindowVisibleDisplayFrame(visibleFrame);
-                    target.getLocationOnScreen(location);
-                    int overlap = Math.max(0, location[1] + target.getHeight() - visibleFrame.bottom);
-                    // FULLSCREEN makes adjustResize ineffective on Android 8-10. Subtract
-                    // only the keyboard portion still covering this window, not one already
-                    // removed by the system. Status/nav changes never cross this threshold.
-                    int next = overlap > dp(100) ? overlap : 0;
-                    if (next == legacyKeyboardOverlap) return;
-                    legacyKeyboardOverlap = next;
-                    applyPageInsets();
-                }
-            });
-        }
-        target.requestApplyInsets();
-    }
 
-    private void applyPageInsets() {
-        if (rootFrame == null) return;
-        boolean fullSurface = immersivePageLayout || customView != null || isInPictureInPictureMode();
-        boolean wasKeyboardVisible = keyboardVisible;
-        keyboardVisible = systemKeyboardVisible || legacyKeyboardOverlap > 0;
-        int imeBottom = Math.max(systemKeyboardBottom, legacyKeyboardOverlap);
-        if (!keyboardVisible) appliedKeyboardInset = 0;
-        // Use the keyboard's actual visible height, not its theoretical maximum.
-        // getInsetsIgnoringVisibility() can include an expanded toolbar/suggestion
-        // strip that is not on screen, which leaves a dead white band between the
-        // page and the IME and clips the bottom of the home page.
-        else if (!wasKeyboardVisible) appliedKeyboardInset = imeBottom;
-        else if (imeBottom > appliedKeyboardInset + dp(8)) appliedKeyboardInset = imeBottom;
-        // Native chrome deliberately stays put while the IME is up: only the web
-        // content area is lifted. Keeping root padding free of the IME height is
-        // what stops the address bar and bottom toolbar from jumping.
-        int top = fullSurface ? 0 : systemInsetTop;
-        int bottom = fullSurface ? 0 : systemInsetBottom;
-        if (rootFrame.getPaddingLeft() != systemInsetLeft || rootFrame.getPaddingTop() != top ||
-                rootFrame.getPaddingRight() != systemInsetRight || rootFrame.getPaddingBottom() != bottom) {
-            rootFrame.setPadding(systemInsetLeft, top, systemInsetRight, bottom);
-        }
-        updateChromeInsets();
-        // Event-gated submit: the IME has just reported itself gone, so the viewport
-        // above has settled to its final no-keyboard size. It is now safe to issue the
-        // pending navigation — no late inset callback can resize WebView mid-first-frame.
-        if (wasKeyboardVisible && !keyboardVisible && pendingSubmittedLoad != null) {
-            runPendingSubmittedNavigation();
-        }
-    }
 
-    private void updateChromeInsets() {
-        if (topBar == null || bottomBar == null) return;
-        int top = (immersivePageLayout ? systemInsetTop : 0) + dp(32);
-        int bottom = immersivePageLayout ? systemInsetBottom : 0;
-        FrameLayout.LayoutParams topParams = (FrameLayout.LayoutParams) topBar.getLayoutParams();
-        FrameLayout.LayoutParams bottomParams = (FrameLayout.LayoutParams) bottomBar.getLayoutParams();
-        FrameLayout.LayoutParams progressParams = (FrameLayout.LayoutParams) progressBar.getLayoutParams();
-        if (topParams.topMargin != top) {
-            topParams.topMargin = top;
-            topBar.setLayoutParams(topParams);
-        }
-        if (bottomParams.bottomMargin != bottom) {
-            bottomParams.bottomMargin = bottom;
-            bottomBar.setLayoutParams(bottomParams);
-        }
-        if (progressParams.topMargin != top + dp(62)) {
-            progressParams.topMargin = top + dp(62);
-            progressBar.setLayoutParams(progressParams);
-        }
-        updateSystemBarBackgrounds();
-        updatePageMargins();
-        if (homeSearchController != null && homeSearchController.isVisible()) syncHomeSearchOverlay();
-    }
 
-    private void updateSystemBarBackgrounds() {
-        if (statusBarBackground == null || navigationBarBackground == null) return;
-        FrameLayout.LayoutParams status = (FrameLayout.LayoutParams) statusBarBackground.getLayoutParams();
-        FrameLayout.LayoutParams navigation = (FrameLayout.LayoutParams) navigationBarBackground.getLayoutParams();
-        if (status.height != systemInsetTop) {
-            status.height = systemInsetTop;
-            statusBarBackground.setLayoutParams(status);
-        }
-        int bottom = systemInsetBottom;
-        if (navigation.height != bottom) {
-            navigation.height = bottom;
-            navigationBarBackground.setLayoutParams(navigation);
-        }
-        int visible = immersivePageLayout && !chromeHiddenByScroll && !isInPictureInPictureMode() ?
-                View.VISIBLE : View.INVISIBLE;
-        statusBarBackground.setVisibility(visible);
-        navigationBarBackground.setVisibility(visible);
-    }
 
-    protected void updatePageMargins() {
-        if (webContainer == null) return;
-        // While a submitted navigation is loading, keep the viewport size fixed. A late
-        // keyboard inset callback would otherwise resize the WebView right after loadUrl
-        // and leave Chromium rendering a blank first frame until a manual reload.
-        if (navigationMarginFrozen) return;
-        // Changing the viewport while WebView is tracking a finger changes its scroll
-        // geometry mid-gesture. Commit the new space after UP/CANCEL instead. A margin
-        // previously enlarged for the keyboard must still be restored immediately.
-        if (immersiveGestureActive && immersivePageLayout && !keyboardVisible &&
-                customView == null && !isInPictureInPictureMode() && !pageMarginKeyboardActive) return;
-        pageMarginKeyboardActive = appliedKeyboardInset > 0;
-        boolean fullscreen = isInPictureInPictureMode() || (immersivePageLayout && chromeHiddenByScroll);
-        int top = fullscreen ? 0 : dp(94) + (immersivePageLayout ? systemInsetTop : 0);
-        // Lift only the page viewport above the IME; the native top/bottom chrome
-        // keeps its fixed position and never follows the keyboard.
-        // The bottom toolbar is covered by the IME, so its slot must not be
-        // reserved again while typing; otherwise the page stops short of the
-        // keyboard and its last row is cut in half.
-        int chromeBottom = fullscreen || keyboardVisible ? 0 : dp(62) +
-                (immersivePageLayout ? systemInsetBottom : 0);
-        int bottom = chromeBottom + appliedKeyboardInset;
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) webContainer.getLayoutParams();
-        if (params.topMargin == top && params.bottomMargin == bottom) return;
-        // Native space is required here: an overlay makes a page's first and last
-        // controls unreachable at its scroll limits. Resize once per chrome state,
-        // never on scroll callbacks or on every toolbar animation frame.
-        params.topMargin = top;
-        params.bottomMargin = bottom;
-        webContainer.setLayoutParams(params);
-    }
 
-    void updateImmersivePageLayout() {
-        if (webContainer == null || rootFrame == null) return;
-        boolean next = immersiveScrollChrome && isNetworkPage(currentPageUrl);
-        if (next == immersivePageLayout) return;
-        immersivePageLayout = next;
-        immersiveGestureActive = false;
-        updatePageMargins();
-        updateChromeInsets();
-        applyPageInsets();
-        if (!next) showBrowserChrome(false);
-        else setImmersiveSystemBars(chromeHiddenByScroll);
-        rootFrame.requestApplyInsets();
-    }
 
-    /** Keeps the page edge-to-edge while the scroll chrome is hidden. */
-    protected void setImmersiveSystemBars(boolean hidden) {
-        hidden = hidden || customView != null || isInPictureInPictureMode();
-        Window window = getWindow();
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.setStatusBarColor(Color.TRANSPARENT);
-            window.setNavigationBarColor(Color.TRANSPARENT);
-            android.view.WindowInsetsController controller = window.getInsetsController();
-            if (controller != null) {
-                int bars = android.view.WindowInsets.Type.statusBars() |
-                        android.view.WindowInsets.Type.navigationBars();
-                controller.setSystemBarsBehavior(
-                        android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                if (hidden) controller.hide(bars); else controller.show(bars);
-            }
-            return;
-        }
 
-        View decor = window.getDecorView();
-        int flags = decor.getSystemUiVisibility();
-        int immersiveFlags = View.SYSTEM_UI_FLAG_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
-        flags &= ~immersiveFlags;
-        // Root padding owns safe areas on every page. Keep these flags in ordinary mode
-        // too, otherwise the system and root would both subtract the bar insets.
-        flags |= View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
-        if (hidden) flags |= immersiveFlags;
-        else {
-            if (nightMode) {
-                flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-            } else {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
-        }
-        decor.setSystemUiVisibility(flags);
-    }
 
-    protected BrowserIconView iconButton(int icon, String description) {
-        BrowserIconView button = new BrowserIconView(this, icon);
-        button.setContentDescription(description);
-        // Platform selectable drawables retain the Activity's original theme. Drawing the
-        // bounded pressed halo in BrowserIconView keeps theme switches deterministic and avoids
-        // a drawable allocation for every toolbar icon.
-        button.setBackground(null);
-        return button;
-    }
 
-    WebView createConfiguredWebView() {
-        WebView view = new WebView(this);
-        // The window already uses hardware acceleration. A permanent View layer adds
-        // a full-viewport texture on top of Chromium's own compositor, including hot tabs.
-        styleWebView(view);
-        webViewSetup().apply(view);
-        pageHosts.put(view, "");
-        return view;
-    }
 
-    /** Observe actual finger direction; resize, fling and script scrolls are not gestures. */
-    void observeImmersiveTouch(WebView source, MotionEvent event) {
-        if (source != webView || activityDestroyed || event == null) return;
-        int action = event.getActionMasked();
-        // A sheet, custom video view, or window transition may appear between DOWN and CANCEL.
-        // Consume the terminal event for our bookkeeping before checking those transient modes.
-        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
-            boolean wasActive = immersiveGestureActive;
-            boolean startHidden = immersiveGestureStartHidden;
-            float offset = immersiveGestureOffset;
-            immersiveGestureActive = false;
-            if (wasActive) {
-                boolean eligible = immersivePageLayout && activeOverlay == null && customView == null &&
-                        !isInPictureInPictureMode();
-                if (action == MotionEvent.ACTION_UP && eligible) settleImmersiveChrome(offset >= .5f, true);
-                else resetImmersiveChromeVisual(startHidden);
-            }
-            if (!immersivePageLayout || activeOverlay != null || customView != null ||
-                    isInPictureInPictureMode()) return;
-        }
-        if (!immersivePageLayout || activeOverlay != null || customView != null ||
-                isInPictureInPictureMode()) return;
-        if (action == MotionEvent.ACTION_DOWN) {
-            immersiveGestureActive = true;
-            immersiveGestureDirectionLocked = false;
-            immersiveGestureVertical = false;
-            immersiveGestureDownX = event.getRawX();
-            immersiveGestureDownY = event.getRawY();
-            immersiveGestureY = event.getRawY();
-            immersiveGestureStartHidden = chromeHiddenByScroll;
-            immersiveGestureOffset = chromeOffsetFromViews(chromeHiddenByScroll);
-            cancelChromeAnimationsForGesture();
-            applyChromeGestureOffset(immersiveGestureOffset);
-        } else if (event.getPointerCount() > 1 && immersiveGestureActive) {
-            immersiveGestureActive = false;
-            resetImmersiveChromeVisual(immersiveGestureStartHidden);
-            updatePageMargins();
-        } else if (action == MotionEvent.ACTION_MOVE && immersiveGestureActive) {
-            float rawX = event.getRawX();
-            float rawY = event.getRawY();
-            float dx = rawX - immersiveGestureDownX;
-            float dy = rawY - immersiveGestureDownY;
-            float deltaY = rawY - immersiveGestureY;
-            immersiveGestureY = rawY;
-            if (!immersiveGestureDirectionLocked) {
-                float slop = Math.max(dp(8), ViewConfiguration.get(source.getContext()).getScaledTouchSlop());
-                if (Math.hypot(dx, dy) <= slop) return;
-                immersiveGestureDirectionLocked = true;
-                immersiveGestureVertical = Math.abs(dy) > Math.abs(dx) * 1.2f;
-                if (!immersiveGestureVertical) {
-                    immersiveGestureActive = false;
-                    resetImmersiveChromeVisual(immersiveGestureStartHidden);
-                    return;
-                }
-                // Consume only movement beyond slop when the direction first locks.
-                deltaY = Math.signum(dy) * (Math.abs(dy) - slop);
-            }
-            if (immersiveGestureVertical) {
-                float travel = Math.max(dp(62), Math.max(topBar.getHeight(), bottomBar.getHeight()));
-                // Clamp each increment: overscroll must not create a dead zone on reversal.
-                immersiveGestureOffset = clamp01(immersiveGestureOffset - deltaY / travel);
-                applyChromeGestureOffset(immersiveGestureOffset);
-            }
-        }
-    }
 
-    private void hideBrowserChrome() {
-        settleImmersiveChrome(true, false);
-    }
 
-    protected void showBrowserChrome(boolean animate) {
-        if (topBar == null || bottomBar == null || isInPictureInPictureMode()) return;
-        if (animate && immersivePageLayout) {
-            settleImmersiveChrome(false, true);
-            return;
-        }
-        immersiveGestureActive = false;
-        resetImmersiveChromeVisual(false);
-        setImmersiveSystemBars(false);
-    }
 
-    private void settleImmersiveChrome(boolean hidden, boolean force) {
-        if (!immersivePageLayout || topBar == null || bottomBar == null ||
-                isInPictureInPictureMode() || (!force && hidden == chromeHiddenByScroll)) return;
-        float offset = chromeOffsetFromViews(chromeHiddenByScroll);
-        chromeHiddenByScroll = hidden;
-        updatePageMargins();
-        updateSystemBarBackgrounds();
-        setImmersiveSystemBars(hidden);
-        long duration = Math.max(60L, Math.round((reduceMotion() ? 80L : 180L) *
-                Math.abs((hidden ? 1f : 0f) - offset)));
-        cancelViewAnimationIfRunning(topBar);
-        cancelViewAnimationIfRunning(bottomBar);
-        cancelViewAnimationIfRunning(progressBar);
-        applyChromeGestureOffset(offset);
-        topBar.animate().translationY(hidden ? -topBar.getHeight() : 0f).alpha(hidden ? 0f : 1f).setDuration(duration)
-                .withEndAction(new Runnable() {
-                    @Override public void run() {
-                        if (chromeHiddenByScroll) {
-                            topBar.setVisibility(View.INVISIBLE);
-                            topBar.setTranslationY(0f);
-                            topBar.setAlpha(1f);
-                        }
-                    }
-                }).start();
-        bottomBar.animate().translationY(hidden ? bottomBar.getHeight() : 0f).alpha(hidden ? 0f : 1f).setDuration(duration)
-                .withEndAction(new Runnable() {
-                    @Override public void run() {
-                        if (chromeHiddenByScroll) {
-                            bottomBar.setVisibility(View.INVISIBLE);
-                            bottomBar.setTranslationY(0f);
-                            bottomBar.setAlpha(1f);
-                        }
-                    }
-                }).start();
-        if (progressBar != null) {
-            syncChromeProgress(offset);
-            if (!hidden && renderedProgress >= 0 && renderedProgress < 100) {
-                progressBar.setProgress(renderedProgress);
-                progressBar.setVisibility(View.VISIBLE);
-                progressBar.animate().translationY(0f).alpha(1f).setDuration(duration).start();
-            } else {
-                progressBar.setVisibility(View.GONE);
-            }
-        }
-    }
 
-    private float chromeOffsetFromViews(boolean hidden) {
-        if (topBar == null || bottomBar == null) return 0f;
-        if (topBar.getVisibility() != View.VISIBLE && bottomBar.getVisibility() != View.VISIBLE)
-            return hidden ? 1f : 0f;
-        float topHeight = Math.max(1f, topBar.getHeight());
-        float bottomHeight = Math.max(1f, bottomBar.getHeight());
-        float topOffset = -topBar.getTranslationY() / topHeight;
-        float bottomOffset = bottomBar.getTranslationY() / bottomHeight;
-        return clamp01((topOffset + bottomOffset) * .5f);
-    }
 
-    private void cancelChromeAnimationsForGesture() {
-        cancelViewAnimationIfRunning(topBar);
-        cancelViewAnimationIfRunning(bottomBar);
-        cancelViewAnimationIfRunning(progressBar);
-        topBar.setVisibility(View.VISIBLE);
-        bottomBar.setVisibility(View.VISIBLE);
-    }
 
-    /** Cancel only an active property animation and detach stale callbacks first. */
-    static void cancelViewAnimationIfRunning(View view) {
-        if (view == null) return;
-        ViewPropertyAnimator animator = view.animate();
-        // ViewPropertyAnimator has no isRunning() API. Clearing callbacks before
-        // cancel() makes this safe for both an active and an already-idle animator.
-        animator.setListener(null).setUpdateListener(null).withEndAction(null).cancel();
-    }
 
-    private void applyChromeGestureOffset(float offset) {
-        if (topBar == null || bottomBar == null) return;
-        offset = clamp01(offset);
-        topBar.setVisibility(View.VISIBLE);
-        bottomBar.setVisibility(View.VISIBLE);
-        topBar.setTranslationY(-topBar.getHeight() * offset);
-        bottomBar.setTranslationY(bottomBar.getHeight() * offset);
-        topBar.setAlpha(1f - offset);
-        bottomBar.setAlpha(1f - offset);
-        syncChromeProgress(offset);
-    }
 
-    private void syncChromeProgress(float offset) {
-        if (progressBar == null) return;
-        progressBar.setTranslationY(-topBar.getHeight() * offset);
-        progressBar.setAlpha(1f - offset);
-        boolean loading = renderedProgress >= 0 && renderedProgress < 100 &&
-                !isInPictureInPictureMode() && customView == null;
-        progressBar.setVisibility(loading && offset < 1f ? View.VISIBLE : View.GONE);
-    }
 
-    private void resetImmersiveChromeVisual(boolean hidden) {
-        hidden = hidden && immersivePageLayout;
-        chromeHiddenByScroll = hidden;
-        cancelChromeAnimationsForGesture();
-        applyChromeGestureOffset(hidden ? 1f : 0f);
-        if (hidden || isInPictureInPictureMode() || customView != null) {
-            topBar.setVisibility(View.INVISIBLE);
-            bottomBar.setVisibility(View.INVISIBLE);
-            topBar.setTranslationY(0f);
-            bottomBar.setTranslationY(0f);
-            topBar.setAlpha(1f);
-            bottomBar.setAlpha(1f);
-        }
-        updatePageMargins();
-        updateSystemBarBackgrounds();
-    }
 
-    private float clamp01(float value) {
-        return Math.max(0f, Math.min(1f, value));
-    }
 
-    protected void bindWebViewToTab(BrowserTab tab, WebView view) {
-        if (tab == null || view == null) return;
-        tab.liveView = view;
-        scriptTabIds.put(view, scriptTabId(tab));
-    }
 
-    protected String scriptTabId(BrowserTab tab) {
-        if (tab.scriptTabId == null) tab.scriptTabId = "t" + Long.toString(++scriptTabSequence, 36);
-        return tab.scriptTabId;
-    }
 
-    private void styleWebView(WebView view) {
-        view.setBackgroundColor(nightMode ? DARK_WEB : WHITE);
-        view.setFocusable(true);
-        view.setFocusableInTouchMode(true);
-        view.setClickable(true);
-        view.setVerticalScrollBarEnabled(false);
-        view.setHorizontalScrollBarEnabled(false);
-        view.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        view.setDrawingCacheEnabled(false);
-        resetWebViewTransform(view);
-    }
 
-    /** WebView owns its input surface. Never animate or leave transforms on that surface. */
-    void resetWebViewTransform(WebView view) {
-        if (view == null) return;
-        cancelViewAnimationIfRunning(view);
-        view.setAlpha(1f);
-        view.setTranslationX(0f);
-        view.setTranslationY(0f);
-        view.setScaleX(1f);
-        view.setScaleY(1f);
-    }
 
-    WebView acquireWebView() {
-        return createConfiguredWebView();
-    }
 
-    protected BrowserTab tabForView(WebView view) {
-        if (view == null) return null;
-        for (BrowserTab tab : tabs().list) if (tab.liveView == view) return tab;
-        return null;
-    }
 
-    String pageHostFor(WebView view) {
-        if (view == webView) return currentPageHost;
-        String value = pageHosts.get(view);
-        return value == null ? "" : value;
-    }
-
-    void updateTabForView(WebView view, String url, String title) {
-        BrowserTab tab = tabForView(view);
-        if (tab == null) return;
-        if (url != null) tab.url = url;
-        if (title != null && title.length() > 0) tab.title = title;
-    }
 
     interface SheetHandler {
         void onItem(int index);
@@ -1512,76 +1039,6 @@ public class BrowserCore extends Activity implements Runnable {
         @Override public void onCancel(DialogInterface dialog) { continueHomeOpenSettings(customization); }
     }
 
-    /** Gives the handle and title strip a forgiving drag path without stealing list-row gestures. */
-    protected void installSheetDrag(final View target, final View panel) {
-        if (target == null || panel == null) return;
-        final float touchSlop = Math.max(dp(8), ViewConfiguration.get(target.getContext()).getScaledTouchSlop());
-        target.setOnTouchListener(new View.OnTouchListener() {
-            // The target is a child of panel. Use raw coordinates so panel translation does not
-            // feed back into the next event's local coordinates while the finger is down.
-            float downRawX;
-            float downRawY;
-            float downPanelTranslation;
-            long downAt;
-            boolean dragging;
-            boolean cancelled;
-
-            @Override public boolean onTouch(View view, MotionEvent event) {
-                int action = event.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) {
-                    cancelViewAnimationIfRunning(panel);
-                    downRawX = event.getRawX();
-                    downRawY = event.getRawY();
-                    downPanelTranslation = panel.getTranslationY();
-                    downAt = event.getEventTime();
-                    dragging = false;
-                    cancelled = false;
-                    return true;
-                }
-                if (action == MotionEvent.ACTION_MOVE) {
-                    float dx = event.getRawX() - downRawX;
-                    float dy = event.getRawY() - downRawY;
-                    if (!dragging && !cancelled && (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop)) {
-                        // Lock after slop. Only a clearly downward gesture owns the panel; this
-                        // keeps a title tap, horizontal control swipe, or upward scroll intact.
-                        dragging = dy > touchSlop && dy > Math.abs(dx) * 1.12f;
-                        if (!dragging) cancelled = true;
-                    }
-                    if (dragging) {
-                        // Keep the surface under the finger. The measured height works for short
-                        // landscape panels and avoids a second hidden threshold.
-                        float maximum = panel.getHeight() > 0 ? panel.getHeight() : dp(480);
-                        panel.setTranslationY(Math.max(0f, Math.min(maximum,
-                                downPanelTranslation + dy)));
-                    }
-                    return true;
-                }
-                if (action == MotionEvent.ACTION_UP) {
-                    float dx = event.getRawX() - downRawX;
-                    float dy = event.getRawY() - downRawY;
-                    long elapsed = Math.max(1L, event.getEventTime() - downAt);
-                    float dismissDistance = Math.max(dp(64), panel.getHeight() > 0 ? panel.getHeight() * .25f : dp(120));
-                    boolean quickDismiss = dy >= dp(24) && dy * 1000f / elapsed >= dp(820);
-                    boolean close = dragging && (dy >= dismissDistance || quickDismiss) &&
-                            dy > Math.abs(dx) * 1.05f;
-                    if (close && panel == activeOverlayPanel) dismissOverlay();
-                    else if (dragging)
-                        panel.animate().translationY(0f).setDuration(reduceMotion() ? 80L : 150L).start();
-                    dragging = false;
-                    cancelled = false;
-                    return true;
-                }
-                if (action == MotionEvent.ACTION_CANCEL) {
-                    if (dragging)
-                        panel.animate().translationY(0f).setDuration(reduceMotion() ? 80L : 120L).start();
-                    dragging = false;
-                    cancelled = false;
-                    return true;
-                }
-                return true;
-            }
-        });
-    }
 
     /** Shared denial path for auth, Web permission and geolocation dialogs. */
     static final class DenyDialog implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener {
@@ -1597,399 +1054,17 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    protected void showActionSheet(String title, String subtitle, String[] items, int[] icons, final SheetHandler handler) {
-        showActionSheet(title, subtitle, items, icons, null, null, null, null, handler);
-    }
 
-    protected void showActionSheet(String title, String subtitle, String[] items, int[] icons,
-                                 int[] rowKinds, String[] sectionHeaders, final Runnable backAction,
-                                 final SheetHandler handler) {
-        showActionSheet(title, subtitle, items, icons, rowKinds, sectionHeaders, backAction, null, handler);
-    }
 
-    protected void showActionSheet(String title, String subtitle, String[] items, int[] icons,
-                                 int[] rowKinds, String[] sectionHeaders, final Runnable backAction,
-                                 final Runnable dismissAction, final SheetHandler handler) {
-        dismissOverlayForNavigation();
-        final int sheetSurface = nightMode ? DARK_SHEET : WHITE;
-        final int sheetText = nightMode ? DARK_TEXT : TEXT;
-        final int sheetMuted = nightMode ? DARK_MUTED : MUTED;
-        final FrameLayout overlay = obtainOverlay(Color.argb(104, 0, 0, 0));
-        overlay.setClickable(true);
-        overlay.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dismissOverlay(); }
-        });
 
-        LinearLayout panel = new LinearLayout(this);
-        panel.setTag(SHEET_TAG_SURFACE);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(roundRect(sheetSurface, 20));
-        panel.setPadding(dp(8), dp(7), dp(8), dp(8));
-        panel.setClickable(true);
-        panel.setElevation(dp(12));
 
-        View handle = new View(this);
-        handle.setTag(SHEET_TAG_HANDLE);
-        handle.setBackground(sheetHandleDrawable());
-        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(48), dp(32));
-        handleParams.gravity = Gravity.CENTER_HORIZONTAL;
-        handleParams.setMargins(0, 0, 0, 0);
-        panel.addView(handle, handleParams);
-        handle.setContentDescription("下拉关闭");
-        installSheetDrag(handle, panel);
 
-        SheetHeader header = new SheetHeader.Builder(this)
-                .title(title, 18f, sheetText)
-                .subtitle(subtitle, 12f, sheetMuted)
-                .back(backAction != null, "返回上一级")
-                .close(true, "关闭")
-                .iconSize(42, sheetText)
-                .padding(backAction == null ? 10 : 0, 0, 2, 2)
-                .build(
-                        new View.OnClickListener() {
-                            @Override public void onClick(View v) { navigateOverlayBack(); }
-                        },
-                        null,
-                        new View.OnClickListener() {
-                            @Override public void onClick(View v) { dismissOverlay(); }
-                        });
-        panel.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        // The title strip is a generous drag target. Child buttons still receive their own taps,
-        // while a swipe that starts beside them behaves like the native bottom-sheet gesture.
-        installSheetDrag(header.view(), panel);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setTag(SHEET_TAG_PLAIN_SURFACE);
-        scroll.setFillViewport(false);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setBackgroundColor(sheetSurface);
-        LinearLayout list = new LinearLayout(this);
-        list.setTag(SHEET_TAG_PLAIN_SURFACE);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(0, dp(2), 0, dp(2));
-        list.setBackgroundColor(sheetSurface);
-        scroll.addView(list);
-        int rowsHeight = 0;
-        for (int i = 0; i < items.length; i++) {
-            final int index = i;
-            String section = sectionHeaders != null && i < sectionHeaders.length ? sectionHeaders[i] : null;
-            if (section != null && section.trim().length() > 0) {
-                TextView sectionLabel = new TextView(this);
-                sectionLabel.setTag(SHEET_TAG_ACCENT);
-                sectionLabel.setText(section.trim());
-                sectionLabel.setTextColor(nightMode ? DARK_ACCENT : BLUE);
-                sectionLabel.setTextSize(11.5f);
-                sectionLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                sectionLabel.setGravity(Gravity.BOTTOM | Gravity.START);
-                sectionLabel.setPadding(dp(12), dp(5), dp(8), dp(3));
-                sectionLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                list.addView(sectionLabel, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(24)));
-                rowsHeight += 24;
-            }
-            String item = items[i] == null ? "" : items[i];
-            int detailBreak = item.indexOf('\n');
-            String primaryText = detailBreak < 0 ? item : item.substring(0, detailBreak);
-            String detailText = detailBreak < 0 ? "" : item.substring(detailBreak + 1).trim();
-            final int rowKind = rowKinds != null && i < rowKinds.length ? rowKinds[i] : SHEET_ROW_NAVIGATE;
-            final boolean toggleRow = rowKind == SHEET_ROW_TOGGLE_OFF || rowKind == SHEET_ROW_TOGGLE_ON;
-            int rowHeight = detailText.length() == 0 ? 48 : 60;
-            rowsHeight += rowHeight;
-            LinearLayout row = new LinearLayout(this);
-            row.setTag(SHEET_TAG_ROW);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(6), 0, dp(6), 0);
-            // Never inherit a selectable drawable from the Activity's original theme. Explicitly
-            // painting the row surface prevents stale dark rounded blocks after a live theme
-            // switch; BrowserIconView supplies the small pressed affordance independently.
-            row.setBackgroundColor(sheetSurface);
-            row.setForeground(null);
-            row.setStateListAnimator(null);
-            row.setBackgroundTintList(null);
-            row.setClickable(true);
-            BrowserIconView icon = iconButton(icons != null && i < icons.length ? icons[i] : BrowserIconView.MENU, primaryText);
-            icon.setClickable(false);
-            icon.setTintColor(sheetText);
-            row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(rowHeight)));
-            TextView label = new TextView(this);
-            label.setTag(SHEET_TAG_PRIMARY);
-            label.setText(primaryText);
-            label.setTextColor(sheetText);
-            label.setTextSize(14.5f);
-            label.setSingleLine(true);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            if (detailText.length() > 0) {
-                LinearLayout labels = new LinearLayout(this);
-                labels.setOrientation(LinearLayout.VERTICAL);
-                labels.setGravity(Gravity.CENTER_VERTICAL);
-                labels.setPadding(dp(5), 0, dp(3), 0);
-                labels.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
-                TextView detail = new TextView(this);
-                detail.setTag(SHEET_TAG_MUTED);
-                detail.setText(detailText);
-                detail.setTextColor(sheetMuted);
-                detail.setTextSize(12f);
-                detail.setSingleLine(true);
-                detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                detail.setPadding(0, dp(2), 0, 0);
-                labels.addView(detail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
-                row.addView(labels, new LinearLayout.LayoutParams(0, dp(rowHeight), 1f));
-            } else {
-                label.setGravity(Gravity.CENTER_VERTICAL);
-                label.setPadding(dp(5), 0, dp(3), 0);
-                row.addView(label, new LinearLayout.LayoutParams(0, dp(rowHeight), 1f));
-            }
-            if (toggleRow) {
-                final Switch toggle = new Switch(this);
-                toggle.setChecked(rowKind == SHEET_ROW_TOGGLE_ON);
-                toggle.setShowText(false);
-                toggle.setClickable(false);
-                toggle.setFocusable(false);
-                toggle.setMinimumWidth(0);
-                int[][] states = new int[][] {
-                        new int[] { android.R.attr.state_checked }, new int[] {}
-                };
-                toggle.setThumbTintList(new ColorStateList(states, new int[] {
-                        BLUE, nightMode ? 0xffbdc1c6 : 0xff757575
-                }));
-                toggle.setTrackTintList(new ColorStateList(states, new int[] {
-                        0x761a73e8, nightMode ? 0xff505459 : 0xffbdc1c6
-                }));
-                row.addView(toggle, new LinearLayout.LayoutParams(dp(54), dp(rowHeight)));
-                row.setContentDescription(primaryText + (toggle.isChecked() ? "，已开启" : "，已关闭"));
-                row.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        boolean next = !toggle.isChecked();
-                        toggle.setChecked(next);
-                        v.setContentDescription(primaryText + (next ? "，已开启" : "，已关闭"));
-                        handler.onItem(index);
-                    }
-                });
-            } else {
-                if (rowKind != SHEET_ROW_ACTION) {
-                    TextView chevron = new TextView(this);
-                    chevron.setTag(SHEET_TAG_MUTED);
-                    chevron.setText("›");
-                    chevron.setTextColor(sheetMuted);
-                    chevron.setTextSize(27f);
-                    chevron.setGravity(Gravity.CENTER);
-                    chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    row.addView(chevron, new LinearLayout.LayoutParams(dp(28), dp(rowHeight)));
-                } else {
-                row.setPadding(dp(6), 0, dp(14), 0);
-                }
-                row.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        dismissOverlayForNavigation();
-                        handler.onItem(index);
-                    }
-                });
-            }
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(rowHeight));
-            list.addView(row, rowParams);
-        }
-        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        int safeTop = Math.max(0, systemInsetTop - rootFrame.getPaddingTop());
-        int safeBottom = Math.max(0, systemInsetBottom - rootFrame.getPaddingBottom());
-        int maxHeight = Math.round(getResources().getDisplayMetrics().heightPixels * .90f) - safeTop - safeBottom;
-        int desiredHeight = dp(100 + rowsHeight);
-        int panelHeight = Math.min(maxHeight, desiredHeight);
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight, Gravity.BOTTOM);
-        panelParams.setMargins(dp(6), safeTop, dp(6), dp(6) + safeBottom);
-        overlay.addView(panel, panelParams);
-        activeOverlayPanel = panel;
-        activeOverlaySheet = true;
-        activeOverlayBackAction = backAction;
-        activeOverlayDismissAction = dismissAction;
-        // Repaint the fully-built hierarchy so no platform drawable from a previous theme
-        // survives a live night-mode switch.
-        themeSheetTree(panel);
-        Motion.showSheet(overlay, panel, reduceMotion(), !overlayScrimReused);
-    }
 
-    protected void dismissOverlay() {
-        if (activeOverlay == null) return;
-        overlayReplacementPending = false;
-        rootFrame.removeCallbacks(pendingOverlayFallbackDismiss);
-        final View removing = activeOverlay;
-        final View panel = activeOverlayPanel;
-        final boolean sheet = activeOverlaySheet;
-        final Runnable dismissAction = activeOverlayDismissAction;
-        activeOverlay = null;
-        activeOverlayPanel = null;
-        activeOverlayBackAction = null;
-        activeOverlayDismissAction = null;
-        activeOverlaySheet = false;
-        overlayDismissInProgress = true;
-        dismissingOverlay = removing;
-        Motion.hideOverlay(removing, panel, sheet, reduceMotion(), new Runnable() {
-            @Override public void run() {
-                if (removing.getParent() instanceof ViewGroup) ((ViewGroup) removing.getParent()).removeView(removing);
-                if (dismissingOverlay == removing) dismissingOverlay = null;
-                overlayDismissInProgress = false;
-                if (!activityDestroyed && dismissAction != null) dismissAction.run();
-            }
-        });
-    }
 
-    /**
-     * Clears the current panel but keeps the scrim view alive so the next panel can reuse it.
-     * If nothing replaces it in the same UI turn, the posted fallback dismisses the empty
-     * scrim with the normal animation.
-     */
-    protected void dismissOverlayForNavigation() {
-        if (activeOverlay == null) return;
-        View removing = activeOverlay;
-        cancelViewAnimationIfRunning(removing);
-        if (activeOverlayPanel != null) cancelViewAnimationIfRunning(activeOverlayPanel);
-        if (removing instanceof ViewGroup) ((ViewGroup) removing).removeAllViews();
-        activeOverlayPanel = null;
-        activeOverlayBackAction = null;
-        activeOverlayDismissAction = null;
-        activeOverlaySheet = false;
-        overlayDismissInProgress = false;
-        overlayReplacementPending = true;
-        rootFrame.removeCallbacks(pendingOverlayFallbackDismiss);
-        rootFrame.post(pendingOverlayFallbackDismiss);
-    }
 
-    /**
-     * Reuses the scrim left by {@link #dismissOverlayForNavigation()} when available.
-     * Reused scrims stay fully opaque so the page behind never flashes bright between panels.
-     */
-    protected FrameLayout obtainOverlay(int backgroundColor) {
-        // A close animation may still own the previous scrim. Detach it now so a quick
-        // reopen cannot stack two scrims and briefly double-dim the page.
-        if (overlayDismissInProgress && dismissingOverlay != null) {
-            if (dismissingOverlay.getParent() instanceof ViewGroup) {
-                ((ViewGroup) dismissingOverlay.getParent()).removeView(dismissingOverlay);
-            }
-            dismissingOverlay = null;
-            overlayDismissInProgress = false;
-        }
-        FrameLayout overlay;
-        if (activeOverlay instanceof FrameLayout && !overlayDismissInProgress) {
-            overlay = (FrameLayout) activeOverlay;
-            overlayReplacementPending = false;
-            rootFrame.removeCallbacks(pendingOverlayFallbackDismiss);
-            cancelViewAnimationIfRunning(overlay);
-            overlay.removeAllViews();
-            overlay.setBackgroundColor(backgroundColor);
-            overlay.setOnClickListener(null);
-            overlay.setAlpha(1f);
-            overlayScrimReused = true;
-        } else {
-            overlay = new FrameLayout(this);
-            overlay.setBackgroundColor(backgroundColor);
-            overlay.setAlpha(0f);
-            rootFrame.addView(overlay, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            overlayScrimReused = false;
-        }
-        activeOverlay = overlay;
-        activeOverlayPanel = null;
-        activeOverlaySheet = false;
-        activeOverlayBackAction = null;
-        activeOverlayDismissAction = null;
-        overlayDismissInProgress = false;
-        return overlay;
-    }
 
-    protected void navigateOverlayBack() {
-        if (activeOverlay == null) return;
-        Runnable action = activeOverlayBackAction;
-        if (action == null) {
-            dismissOverlay();
-            return;
-        }
-        dismissOverlayForNavigation();
-        action.run();
-    }
-
-    protected void registerPredictiveBack() {
-        if (Build.VERSION.SDK_INT < 33 || predictiveBackCallback != null) return;
-        registerPredictiveBackApi33();
-    }
-
-    @android.annotation.TargetApi(33)
-    private void registerPredictiveBackApi33() {
-        final android.window.OnBackInvokedCallback callback = new android.window.OnBackInvokedCallback() {
-            @Override public void onBackInvoked() { handleBrowserBack(); }
-        };
-        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
-        predictiveBackCallback = callback;
-    }
-
-    protected void unregisterPredictiveBack() {
-        if (Build.VERSION.SDK_INT < 33 || predictiveBackCallback == null) return;
-        unregisterPredictiveBackApi33();
-    }
-
-    @android.annotation.TargetApi(33)
-    private void unregisterPredictiveBackApi33() {
-        try {
-            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
-                    (android.window.OnBackInvokedCallback) predictiveBackCallback);
-        } catch (RuntimeException ignored) {
-        }
-        predictiveBackCallback = null;
-    }
-
-    boolean handleWebViewLongPress(final WebView source) {
-        WebView.HitTestResult hit = source == null ? null : source.getHitTestResult();
-        if (hit == null) return false;
-        int type = hit.getType();
-        final boolean image = type == WebView.HitTestResult.IMAGE_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE;
-        boolean link = type == WebView.HitTestResult.SRC_ANCHOR_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE;
-        final String url = hit.getExtra();
-        if ((!image && !link) || !isNetworkPage(url)) return false;
-        if (!image && script().looksLikeUserScript(url)) {
-            showActionSheet("用户脚本链接", hostOf(url),
-                    new String[] { "安装并检查脚本", "复制脚本地址", "在新标签页打开" },
-                    new int[] { BrowserIconView.SCRIPT, BrowserIconView.PLUS, BrowserIconView.TABS },
-                    new SheetHandler() {
-                        @Override public void onItem(int which) {
-                            if (which == 0) script().installScriptFromUrl(url);
-                            else if (which == 1) {
-                                ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                                if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("UserScript", url));
-                                toast("脚本地址已复制");
-                            } else tabs().openUrlInNewTab(url, true);
-                        }
-                    });
-            return true;
-        }
-        String[] items = new String[] { "在新标签页打开", "在后台标签页打开", "复制地址", "分享地址",
-                image ? "下载图片" : "下载链接", "发送到外部下载器" };
-        int[] icons = new int[] { BrowserIconView.PLUS, BrowserIconView.TABS, BrowserIconView.PLUS,
-                BrowserIconView.SHARE, BrowserIconView.STORAGE, BrowserIconView.STORAGE };
-        showActionSheet(image ? "图片与链接" : "链接操作", hostOf(url), items, icons, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) tabs().openUrlInNewTab(url, true);
-                else if (which == 1) tabs().openUrlInNewTab(url, false);
-                else if (which == 2) {
-                    android.content.ClipboardManager manager = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    if (manager != null) manager.setPrimaryClip(android.content.ClipData.newPlainText("链接", url));
-                    toast("地址已复制");
-                } else if (which == 3) {
-                    Intent share = new Intent(Intent.ACTION_SEND);
-                    share.setType("text/plain");
-                    share.putExtra(Intent.EXTRA_TEXT, url);
-                    try { startActivity(Intent.createChooser(share, "分享链接")); } catch (Exception e) { toast("没有可用的分享应用"); }
-                } else if (which == 4) {
-                    String ua = source.getSettings().getUserAgentString();
-                    downloads().enqueueDownload(source, url, ua, null, image ? "image/*" : "application/octet-stream");
-                } else downloads().sendToExternalDownloader(url);
-            }
-        });
-        return true;
-    }
 
     /** Allocate privileged networking only when a userscript actually uses it. */
 
@@ -2030,7 +1105,7 @@ public class BrowserCore extends Activity implements Runnable {
         try { uri = Uri.parse(requestUrl); } catch (RuntimeException ignored) {}
         WebResourceResponse homeAsset = interceptHomeAsset(source, uri);
         if (homeAsset != null) return homeAsset;
-        String pageHost = pageHostFor(source);
+        String pageHost = chrome().pageHostFor(source);
         if (cachedAdBlockActive(source, pageHost) &&
                 (uri == null ? adBlock.shouldBlock(requestUrl, pageHost) : adBlock.shouldBlock(uri, pageHost))) {
             return blockedResponse();
@@ -2042,7 +1117,7 @@ public class BrowserCore extends Activity implements Runnable {
     WebResourceResponse interceptRequest(WebView source, Uri requestUri) {
         WebResourceResponse homeAsset = interceptHomeAsset(source, requestUri);
         if (homeAsset != null) return homeAsset;
-        String pageHost = pageHostFor(source);
+        String pageHost = chrome().pageHostFor(source);
         if (cachedAdBlockActive(source, pageHost) && adBlock.shouldBlock(requestUri, pageHost)) {
             return blockedResponse();
         }
@@ -2058,7 +1133,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (customHomeViews.contains(source) && !mainFrame && requestUri != null &&
                 ("http".equalsIgnoreCase(requestUri.getScheme()) || "https".equalsIgnoreCase(requestUri.getScheme())) &&
                 !"median.invalid".equalsIgnoreCase(requestUri.getHost())) return blockedResponse();
-        String pageHost = pageHostFor(source);
+        String pageHost = chrome().pageHostFor(source);
         // The context only applies to the main-frame request that starts a navigation. Avoid
         // taking its synchronized lock for every image/script/font/subframe callback; busy pages
         // can dispatch hundreds of those while the navigation ticket remains untouched.
@@ -2254,7 +1329,7 @@ public class BrowserCore extends Activity implements Runnable {
             @Override public void run() {
                 if (cosmeticInjected.get(source) != ticket || activityDestroyed ||
                         !documentUrl.equals(startedPageUrls.get(source)) ||
-                        !pageHost.equalsIgnoreCase(pageHostFor(source))) {
+                        !pageHost.equalsIgnoreCase(chrome().pageHostFor(source))) {
                     cosmeticInjected.remove(source, ticket);
                     return;
                 }
@@ -2268,10 +1343,10 @@ public class BrowserCore extends Activity implements Runnable {
                 Runnable apply = new Runnable() {
                     @Override public void run() {
                         if (cosmeticInjected.get(source) != ticket) return;
-                        if (activityDestroyed || tabForView(source) == null ||
+                        if (activityDestroyed || chrome().tabForView(source) == null ||
                                 !documentUrl.equals(startedPageUrls.get(source)) ||
                                 !documentUrl.equals(navigationDocumentUrl(source.getUrl())) ||
-                                !pageHost.equalsIgnoreCase(pageHostFor(source)) || !isAdBlockActiveForHost(pageHost)) {
+                                !pageHost.equalsIgnoreCase(chrome().pageHostFor(source)) || !isAdBlockActiveForHost(pageHost)) {
                             cosmeticInjected.remove(source, ticket);
                             return;
                         }
@@ -2847,7 +1922,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     // Address-bar submit gating lives in InputCoordinator. The viewport state it
-    // toggles is read by applyPageInsets()/updatePageMargins() in this class, so the
+    // toggles is read by chrome().applyPageInsets()/chrome().updatePageMargins() in this class, so the
     // host exposes narrow accessors for those fields instead of moving them.
     private InputCoordinator inputCoordinator() {
         if (inputCoordinator == null) {
@@ -2895,7 +1970,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     private void buildHomeSearchOverlay() { homeSearch().build(); }
-    private void syncHomeSearchOverlay() { homeSearch().sync(); }
+    void syncHomeSearchOverlay() { homeSearch().sync(); }
     void hideHomeSearchOverlay() { homeSearch().hide(); }
     void dismissHomeKeyboardOnOutsideTouch() { homeSearch().dismissKeyboardOnOutsideTouch(); }
 
@@ -2911,7 +1986,7 @@ public class BrowserCore extends Activity implements Runnable {
     void prepareSubmittedNavigation(Runnable load) { inputCoordinator().prepareSubmittedNavigation(load); }
 
     /** Issues a held submit after the keyboard viewport has actually settled. */
-    private void runPendingSubmittedNavigation() { inputCoordinator().runPendingSubmittedNavigation(); }
+    void runPendingSubmittedNavigation() { inputCoordinator().runPendingSubmittedNavigation(); }
 
     private void dismissNavigationKeyboard() { inputCoordinator().dismissNavigationKeyboard(); }
 
@@ -3160,7 +2235,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     void verifyTrustedHome(final WebView view) {
-        if (view == null || activityDestroyed || tabForView(view) == null) return;
+        if (view == null || activityDestroyed || chrome().tabForView(view) == null) return;
         String probe = "(function(){var m=document.querySelector('meta[name=median-home-token]');return !!m&&m.content===" +
                 JSONObject.quote(homeToken()) + ";})();";
         view.evaluateJavascript(probe, new ValueCallback<String>() {
@@ -3168,7 +2243,7 @@ public class BrowserCore extends Activity implements Runnable {
                 try {
                     // The renderer may finish the probe after this tab was switched, frozen,
                     // or closed. Ignore that result instead of resurrecting a stale trusted view.
-                    if (activityDestroyed || tabForView(view) == null) {
+                    if (activityDestroyed || chrome().tabForView(view) == null) {
                         trustedHomeViews.remove(view);
                         customHomeViews.remove(view);
                         return;
@@ -3288,7 +2363,7 @@ public class BrowserCore extends Activity implements Runnable {
             toast("请先开启当前网站的广告拦截");
             return;
         }
-        dismissOverlayForNavigation();
+        chrome().dismissOverlayForNavigation();
         final WebView source = webView;
         final AdPickerSession session = new AdPickerSession(source.getUrl());
         adPickerSessions.put(source, session);
@@ -3571,7 +2646,7 @@ public class BrowserCore extends Activity implements Runnable {
         Runnable back = current == null ? bookmarkFolderRootBackAction : new Runnable() {
             @Override public void run() { showBookmarkFolder(current.parentId); }
         };
-        showActionSheet(current == null ? "收藏与文件夹" : current.name,
+        chrome().showActionSheet(current == null ? "收藏与文件夹" : current.name,
                 bookmarkFolders.path(folderId), items, icons, kinds, sections, back, new SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) librarySheet().showBookmarkEditor(null, "", "", folderId);
@@ -3656,7 +2731,7 @@ public class BrowserCore extends Activity implements Runnable {
                 SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
                 SHEET_ROW_ACTION, SHEET_ROW_ACTION
         };
-        showActionSheet("网站设置", host + " · 仅影响当前网站", items, icons,
+        chrome().showActionSheet("网站设置", host + " · 仅影响当前网站", items, icons,
                 kinds, null, null, new SheetHandler() {
             @Override public void onItem(int which) {
                 if (!siteStillCurrent(host)) return;
@@ -3683,7 +2758,7 @@ public class BrowserCore extends Activity implements Runnable {
     /** 面板回调可能在导航之后才到达；站点变了就丢弃这次操作。 */
     private boolean siteStillCurrent(final String host) {
         if (host.equalsIgnoreCase(currentHost())) return true;
-        dismissOverlayForNavigation();
+        chrome().dismissOverlayForNavigation();
         toast("页面已经变化，请重新打开网站设置");
         return false;
     }
@@ -3709,7 +2784,7 @@ public class BrowserCore extends Activity implements Runnable {
         int[] icons = new int[] { BrowserIconView.SCRIPT, BrowserIconView.INFO, BrowserIconView.COOKIE,
                 BrowserIconView.SHIELD, BrowserIconView.SPEED, BrowserIconView.CLEAN };
         int[] kinds = actionKinds(items.length);
-        showActionSheet("内容与隐私", host + " · 轻触依次切换：跟随、允许、阻止", items, icons,
+        chrome().showActionSheet("内容与隐私", host + " · 轻触依次切换：跟随、允许、阻止", items, icons,
                 kinds, null, backToSiteSettings(), new SheetHandler() {
                     @Override public void onItem(int which) {
                         if (!siteStillCurrent(host)) return;
@@ -3734,7 +2809,7 @@ public class BrowserCore extends Activity implements Runnable {
                 "麦克风：" + triStateLabel(settings.get(SiteSettingsStore.MICROPHONE), "每次询问")
         };
         int[] icons = new int[] { BrowserIconView.SHIELD, BrowserIconView.SHIELD, BrowserIconView.SHIELD };
-        showActionSheet("网站权限", host + " · 跟随表示每次询问", items, icons,
+        chrome().showActionSheet("网站权限", host + " · 跟随表示每次询问", items, icons,
                 actionKinds(items.length), null, backToSiteSettings(), new SheetHandler() {
                     @Override public void onItem(int which) {
                         if (!siteStillCurrent(host)) return;
@@ -3756,7 +2831,7 @@ public class BrowserCore extends Activity implements Runnable {
                 "文字缩放：" + settings.textZoom() + "%"
         };
         int[] icons = new int[] { BrowserIconView.DESKTOP, BrowserIconView.APPEARANCE, BrowserIconView.SEARCH };
-        showActionSheet("显示方式", host, items, icons, actionKinds(items.length), null,
+        chrome().showActionSheet("显示方式", host, items, icons, actionKinds(items.length), null,
                 backToSiteSettings(), new SheetHandler() {
                     @Override public void onItem(int which) {
                         if (!siteStillCurrent(host)) return;
@@ -3945,7 +3020,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     void startQrScan() {
         if (!requireStartupReady()) return;
-        dismissOverlayForNavigation();
+        chrome().dismissOverlayForNavigation();
         Intent intent = new Intent(this, QrScannerActivity.class);
         intent.putExtra(QrScannerActivity.EXTRA_DARK, nightMode);
         startActivityForResult(intent, QR_SCANNER_ACTIVITY_REQUEST);
@@ -4086,7 +3161,7 @@ public class BrowserCore extends Activity implements Runnable {
         final Runnable rescan = new Runnable() {
             @Override public void run() { startQrScan(); }
         };
-        showActionSheet("二维码内容", preview, items, icons, null, null, rescan, rescan, new SheetHandler() {
+        chrome().showActionSheet("二维码内容", preview, items, icons, null, null, rescan, rescan, new SheetHandler() {
             @Override public void onItem(int which) {
                 if (link && which == 0) loadInput(value);
                 else if (link && which == 1) tabs().openUrlInNewTab(value, true);
@@ -4137,7 +3212,7 @@ public class BrowserCore extends Activity implements Runnable {
                 BrowserIconView.SHIELD, BrowserIconView.STORAGE, BrowserIconView.STORAGE, BrowserIconView.SHARE, BrowserIconView.PLUS,
                 BrowserIconView.SHIELD, BrowserIconView.INFO, BrowserIconView.STORAGE,
                 BrowserIconView.SPEED, BrowserIconView.SCRIPT, BrowserIconView.PLUS, BrowserIconView.APPEARANCE };
-        showActionSheet("页面工具", currentHost(), items, icons, new SheetHandler() {
+        chrome().showActionSheet("页面工具", currentHost(), items, icons, null, null, null, new SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) showFindDialog();
                 else if (which == 1) toggleReaderMode();
@@ -4157,8 +3232,8 @@ public class BrowserCore extends Activity implements Runnable {
                 else {
                     immersiveScrollChrome = true;
                     prefs.edit().putBoolean("immersive_scroll_chrome", true).apply();
-                    updateImmersivePageLayout();
-                    hideBrowserChrome();
+                    chrome().updateImmersivePageLayout();
+                    chrome().settleImmersiveChrome(true, false);
                 }
             }
         });
@@ -4284,7 +3359,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void showOfflineActions(final OfflinePageStore.Entry entry) {
         String[] items = new String[] { "离线打开", "打开原网页", "分享归档文件", "删除离线页面" };
-        showActionSheet(entry.title, entry.url, items, new int[] { BrowserIconView.PLUS, BrowserIconView.RELOAD,
+        chrome().showActionSheet(entry.title, entry.url, items, new int[] { BrowserIconView.PLUS, BrowserIconView.RELOAD,
                 BrowserIconView.SHARE, BrowserIconView.CLOSE }, null, null,
                 new Runnable() { @Override public void run() { showOfflinePages(); } }, new SheetHandler() {
             @Override public void onItem(int which) {
@@ -4356,41 +3431,7 @@ public class BrowserCore extends Activity implements Runnable {
     /** Appearance editing is lazy and does not participate in first-page startup. */
     protected HomeCustomizationController homeCustomization() {
         if (homeCustomizationController == null) {
-            homeCustomizationController = new HomeCustomizationController(this, prefs, homeImages, uiHandler,
-                    new HomeCustomizationController.TaskQueue() {
-                        @Override public boolean isAvailable() {
-                            return scriptExecutor != null && !scriptExecutor.isShutdown();
-                        }
-                        @Override public boolean execute(Runnable task) { return executeTask(scriptExecutor, task); }
-                    }, new HomeCustomizationController.Host() {
-                        @Override public HomePageConfig homePageConfig() { return BrowserCore.this.homePageConfig(); }
-                        @Override public boolean isNightMode() { return nightMode; }
-                        @Override public void refreshHomeIfVisible() {
-                            if (isHomeUrl(currentPageUrl)) showHome();
-                        }
-                        @Override public void toast(String message) { BrowserCore.this.toast(message); }
-                        @Override public void postAfterUiTransition(Runnable action) {
-                            BrowserCore.this.postAfterUiTransition(action);
-                        }
-                        @Override public void showActionSheet(String title, String subtitle, String[] items, int[] icons,
-                                Runnable backAction, final HomeCustomizationController.SheetHandler handler) {
-                            BrowserCore.this.showActionSheet(title, subtitle, items, icons, null, null, backAction,
-                                    new SheetHandler() {
-                                        @Override public void onItem(int which) { handler.onItem(which); }
-                                    });
-                        }
-                        @Override public String searchEngineLabel() { return search().searchEngineLabel(); }
-                        @Override public void showSearchEngineDialog(Runnable action) {
-                            search().showSearchEngineDialog(action);
-                        }
-                        @Override public void openBookmarkManager(Runnable action) {
-                            librarySheet().openBookmarkManager(action);
-                        }
-                        @Override public String homeOpenBehaviorLabel() { return BrowserCore.this.homeOpenBehaviorLabel(); }
-                        @Override public void showHomeOpenBehaviorChoice() {
-                            BrowserCore.this.showHomeOpenBehaviorChoice(true);
-                        }
-                    });
+            homeCustomizationController = new HomeCustomizationController(this);
         }
         return homeCustomizationController;
     }
@@ -4557,7 +3598,7 @@ public class BrowserCore extends Activity implements Runnable {
         int[] icons = new int[] { BrowserIconView.SPEED, BrowserIconView.HOME, BrowserIconView.SHIELD, BrowserIconView.SHIELD, BrowserIconView.STORAGE };
         int[] kinds = new int[] { SHEET_ROW_ACTION, SHEET_ROW_ACTION, SHEET_ROW_ACTION,
                 SHEET_ROW_TOGGLE_ON, SHEET_ROW_ACTION };
-        showActionSheet("性能调度", modeLabel(), modes, icons,
+        chrome().showActionSheet("性能调度", modeLabel(), modes, icons,
                 kinds, null, backAction, new SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 3) {
@@ -4784,7 +3825,7 @@ public class BrowserCore extends Activity implements Runnable {
         ArrayList<WebView> affected = new ArrayList<WebView>();
         for (BrowserTab tab : tabs().list) {
             if (tab.liveView != null && !affected.contains(tab.liveView)) {
-                updateTabForView(tab.liveView, tab.liveView.getUrl(), tab.liveView.getTitle());
+                chrome().updateTabForView(tab.liveView, tab.liveView.getUrl(), tab.liveView.getTitle());
                 affected.add(tab.liveView);
             }
             tab.liveView = null;
@@ -4793,10 +3834,10 @@ public class BrowserCore extends Activity implements Runnable {
         for (WebView view : affected) destroyWebView(view);
 
         BrowserTab active = tabs().activeIndex >= 0 && tabs().activeIndex < tabs().list.size() ? tabs().list.get(tabs().activeIndex) : null;
-        webView = createConfiguredWebView();
+        webView = chrome().createConfiguredWebView();
         applyPerformanceMode(webView);
         if (active != null) {
-            bindWebViewToTab(active, webView);
+            chrome().bindWebViewToTab(active, webView);
             active.lastActiveAt = SystemClock.uptimeMillis();
         }
         webContainer.removeAllViews();
@@ -4874,7 +3915,7 @@ public class BrowserCore extends Activity implements Runnable {
         rootFrame.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         view.requestFocus(View.FOCUS_DOWN);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setImmersiveSystemBars(true);
+        chrome().setImmersiveSystemBars(true);
         rootFrame.requestApplyInsets();
         // 全部固定竖屏：全屏视频也保持竖屏，不再强制横屏
         // setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -4888,14 +3929,14 @@ public class BrowserCore extends Activity implements Runnable {
         browserChrome.setVisibility(View.VISIBLE);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(previousSystemUi);
-        setImmersiveSystemBars(chromeHiddenByScroll);
+        chrome().setImmersiveSystemBars(chromeHiddenByScroll);
         rootFrame.requestApplyInsets();
         // 全部固定竖屏：退出全屏无需恢复方向，继续保持竖屏
         // setRequestedOrientation(previousOrientation);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         if (customViewCallback != null) customViewCallback.onCustomViewHidden();
         customViewCallback = null;
-        resetWebViewTransform(webView);
+        chrome().resetWebViewTransform(webView);
         if (webView != null) webView.requestFocus(View.FOCUS_DOWN);
     }
 
@@ -5019,7 +4060,7 @@ public class BrowserCore extends Activity implements Runnable {
                 "重新统计"
         };
         int[] icons = new int[] { BrowserIconView.RELOAD, BrowserIconView.SHIELD, BrowserIconView.CLOSE, BrowserIconView.SEARCH };
-        showActionSheet("存储与数据", subtitle, items, icons, null, null, backAction, new SheetHandler() {
+        chrome().showActionSheet("存储与数据", subtitle, items, icons, null, null, backAction, new SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) {
                     webView.clearCache(true);
@@ -5086,7 +4127,7 @@ public class BrowserCore extends Activity implements Runnable {
                         services.downloads().clear();
                         if (siteSettingsStore != null) siteSettingsStore.clearAll();
                         appliedSiteSettings.clear();
-                        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applySiteSettings(tab.liveView, pageHostFor(tab.liveView));
+                        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applySiteSettings(tab.liveView, chrome().pageHostFor(tab.liveView));
                         android.webkit.WebStorage.getInstance().deleteAllData();
                         android.webkit.GeolocationPermissions.getInstance().clearAll();
                         android.webkit.WebViewDatabase database = android.webkit.WebViewDatabase.getInstance(BrowserCore.this);
@@ -5334,7 +4375,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     void applyDesktopMode(WebView target, WebSettings settings, String currentUserAgent) {
-        SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(pageHostFor(target));
+        SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(chrome().pageHostFor(target));
         int desktop = site.get(SiteSettingsStore.DESKTOP);
         boolean enabled = desktop == SiteSettingsStore.ALLOW || (desktop == SiteSettingsStore.INHERIT && desktopMode);
         String mobile = mobileUserAgents.get(target);
@@ -5409,7 +4450,7 @@ public class BrowserCore extends Activity implements Runnable {
         for (BrowserTab tab : tabs().list) {
             if (tab.liveView == null) continue;
             appliedSiteSettings.remove(tab.liveView);
-            applySiteSettings(tab.liveView, pageHostFor(tab.liveView));
+            applySiteSettings(tab.liveView, chrome().pageHostFor(tab.liveView));
         }
         scheduleCookieFlush();
     }
@@ -5523,7 +4564,7 @@ public class BrowserCore extends Activity implements Runnable {
             }
             window.getDecorView().setSystemUiVisibility(flags);
         }
-        setImmersiveSystemBars(chromeHiddenByScroll);
+        chrome().setImmersiveSystemBars(chromeHiddenByScroll);
     }
 
     private void refreshActiveSheetTheme() {
@@ -5614,7 +4655,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     private boolean darkModeEnabled(WebView target) {
-        String host = pageHostFor(target);
+        String host = chrome().pageHostFor(target);
         SiteSettingsStore.SiteSettings site = siteSettingsStore == null
                 ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(host);
         int dark = site.get(SiteSettingsStore.DARK);
@@ -5855,7 +4896,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void performChromeUpdate() {
         if (webView == null) return;
-        updateImmersivePageLayout();
+        chrome().updateImmersivePageLayout();
         updateAddressBar();
         syncHomeSearchOverlay();
         boolean canBack = webView.canGoBack();
@@ -5922,11 +4963,11 @@ public class BrowserCore extends Activity implements Runnable {
                 if (value >= 100) {
                     // A navigation can begin while the previous 100% fade is still running.
                     // Cancel that end action before starting the new terminal fade.
-                    cancelViewAnimationIfRunning(progressBar);
+                    chrome().cancelViewAnimationIfRunning(progressBar);
                     if (renderedProgress != 100) Motion.animateProgress(progressBar, renderedProgress, 100, reduceMotion());
                     renderedProgress = 100;
                     if (progressBar.getVisibility() != View.GONE) {
-                        cancelViewAnimationIfRunning(progressBar);
+                        chrome().cancelViewAnimationIfRunning(progressBar);
                         progressBar.animate().alpha(0f).setDuration(reduceMotion() ? 70L : 130L).withEndAction(new Runnable() {
                             @Override public void run() { progressBar.setVisibility(View.GONE); progressBar.setAlpha(1f); }
                         }).start();
@@ -5937,18 +4978,18 @@ public class BrowserCore extends Activity implements Runnable {
                 int previous = renderedProgress;
                 renderedProgress = value;
                 if (immersiveGestureActive) {
-                    cancelViewAnimationIfRunning(progressBar);
-                    syncChromeProgress(immersiveGestureOffset);
+                    chrome().cancelViewAnimationIfRunning(progressBar);
+                    chrome().syncChromeProgress(immersiveGestureOffset);
                     Motion.animateProgress(progressBar, previous, value, reduceMotion());
                     return;
                 }
                 if (chromeHiddenByScroll || isInPictureInPictureMode()) {
-                    cancelViewAnimationIfRunning(progressBar);
+                    chrome().cancelViewAnimationIfRunning(progressBar);
                     progressBar.setVisibility(View.GONE);
                     return;
                 }
                 // Retire the old completion callback before exposing progress for a new load.
-                if (previous == 100) cancelViewAnimationIfRunning(progressBar);
+                if (previous == 100) chrome().cancelViewAnimationIfRunning(progressBar);
                 progressBar.setAlpha(1f);
                 if (progressBar.getVisibility() != View.VISIBLE) {
                     progressBar.setAlpha(0f);
@@ -6061,7 +5102,7 @@ public class BrowserCore extends Activity implements Runnable {
         } else if (overlayDismissInProgress) {
             return;
         } else if (activeOverlay != null) {
-            navigateOverlayBack();
+            chrome().navigateOverlayBack();
         } else if (customView != null) {
             exitFullscreen();
         } else if (webView != null && adPickerSessions.containsKey(webView)) {
@@ -6139,8 +5180,8 @@ public class BrowserCore extends Activity implements Runnable {
     void toggleImmersiveScrollChrome() {
         immersiveScrollChrome = !immersiveScrollChrome;
                             prefs.edit().putBoolean("immersive_scroll_chrome", immersiveScrollChrome).apply();
-                            updateImmersivePageLayout();
-                            if (!immersiveScrollChrome) showBrowserChrome(false);
+                            chrome().updateImmersivePageLayout();
+                            if (!immersiveScrollChrome) chrome().showBrowserChrome(false);
     }
     // from MenuSheetController.toggleClearDataOnExit
     void toggleClearDataOnExit() {
@@ -6168,7 +5209,7 @@ public class BrowserCore extends Activity implements Runnable {
         adBlockEnabled = !adBlockEnabled;
                             prefs.edit().putBoolean("adblock", adBlockEnabled).apply();
                             adBlockActiveByView.clear();
-                            dismissOverlayForNavigation();
+                            chrome().dismissOverlayForNavigation();
                             if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
     }
     // from ProtectionController.toggleSiteExceptionForHost
@@ -6178,7 +5219,7 @@ public class BrowserCore extends Activity implements Runnable {
                             siteExceptions = updated;
                             prefs.edit().putStringSet("site_exceptions", new HashSet<String>(updated)).apply();
                             adBlockActiveByView.clear();
-                            dismissOverlayForNavigation();
+                            chrome().dismissOverlayForNavigation();
                             if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
     }
     // from ProtectionController.loadNetworkUrlOnActive
@@ -6205,5 +5246,46 @@ public class BrowserCore extends Activity implements Runnable {
                                     updateAddressBar();
                                 }
                             });
+    }
+
+    // Shared Activity state read directly by controllers (Host cleanup, B6/B7).
+    boolean imageTaskExecutorAvailable() {
+        return scriptExecutor != null && !scriptExecutor.isShutdown();
+    }
+
+    void refreshHomeIfVisible() {
+        if (isHomeUrl(currentPageUrl)) showHome();
+    }
+
+    boolean isLiveCurrentPageCallback(WebView source, long sequence) {
+        return !exitDataCleared && isCurrentPageCallback(source, sequence);
+    }
+
+    boolean canConnectUserScript(String scriptId, String url, String pageUrl) {
+        return scriptStore.canConnect(scriptId, url, pageUrl);
+    }
+
+    boolean executeScriptNetworkTask(Runnable task) {
+        if (scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown())
+            throw new RejectedExecutionException("脚本网络服务不可用");
+        return executeTask(scriptNetworkExecutor, task);
+    }
+
+    boolean isCurrentScriptRequestDocument(WebView source, String token, String scriptId,
+                                           long documentGeneration) {
+        if (activityDestroyed || source == null) return false;
+        String expected = scriptBridgeTokens.get(source);
+        String current = source.getUrl();
+        Long generation = scriptDocumentGenerations.get(source);
+        return expected != null && token.equals(expected) &&
+                documentGeneration == (generation == null ? 0L : generation.longValue()) &&
+                scriptStore.matchesUrl(scriptId, current);
+    }
+
+    private BrowserChromeController browserChromeController;
+
+    protected BrowserChromeController chrome() {
+        if (browserChromeController == null) browserChromeController = new BrowserChromeController(this);
+        return browserChromeController;
     }
 }

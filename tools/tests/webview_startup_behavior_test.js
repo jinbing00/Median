@@ -32,7 +32,7 @@ const extract = signature => {
 const beginMethod = extract('    private void beginWebViewStartup()');
 const finishMethod = extract('    private void finishWebViewStartupExecutor()');
 const initialMethod = extract('    private void initializeInitialWebView()');
-const construction = initialMethod.indexOf('webView = createConfiguredWebView();');
+const construction = initialMethod.search(/webView\s*=\s*(?:chrome\(\)\.)?createConfiguredWebView\(\);/);
 if (construction < 0) throw new Error('Initial WebView construction boundary was not found');
 const initialGuard = initialMethod.slice(initialMethod.indexOf('{') + 1, construction);
 if (!initialGuard.includes('activityDestroyed') || !initialGuard.includes('isFinishing()') ||

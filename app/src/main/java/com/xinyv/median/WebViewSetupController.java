@@ -96,7 +96,7 @@ final class WebViewSetupController {
                     core.dismissHomeKeyboardOnOutsideTouch();
                 }
                 core.observeNavigationTouch(target, event);
-                core.observeImmersiveTouch(target, event);
+                core.chrome().observeImmersiveTouch(target, event);
             }
             @Override public boolean isEnabled() { return core.edgeNavigationEnabled; }
             @Override public boolean canGoBack() { return target.canGoBack(); }
@@ -108,7 +108,7 @@ final class WebViewSetupController {
             @Override public void goForward() { core.goForwardWebView(target); }
         });
         target.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View ignored) { return core.handleWebViewLongPress(target); }
+            @Override public boolean onLongClick(View ignored) { return core.chrome().handleWebViewLongPress(target); }
         });
 
         if (Build.VERSION.SDK_INT >= 29) {
@@ -212,7 +212,7 @@ final class WebViewSetupController {
                 if (gestureGuard != null) gestureGuard.onPageStarted(url);
                 core.popupSourceDocuments.remove(view);
                 core.rememberNavigationSourceDocument(view, url);
-                if (view == core.webView) core.showBrowserChrome(false);
+                if (view == core.webView) core.chrome().showBrowserChrome(false);
                 // A chooser belongs to the document that opened it. If that document
                 // navigates before Android returns a result, never deliver the selected
                 // URI to the replacement page.
@@ -239,7 +239,7 @@ final class WebViewSetupController {
                     core.prepareNavigationConnections(url);
                     core.installConnectionHintScript(view, url, true);
                 }
-                core.updateTabForView(view, url, view.getTitle());
+                core.chrome().updateTabForView(view, url, view.getTitle());
                 core.cosmeticInjected.remove(view);
                 if (url != null) rememberPageHost(view, startedHost);
                 if (view != core.webView) return;
@@ -260,10 +260,10 @@ final class WebViewSetupController {
                 // Stop the previous document's terminal fade before the new page
                 // starts reporting progress. Regular progress updates must not
                 // cancel this animation on every callback.
-                core.cancelViewAnimationIfRunning(core.progressBar);
+                core.chrome().cancelViewAnimationIfRunning(core.progressBar);
                 core.blockedAtPageStart = core.adBlock.getBlockedCount();
                 if (view == core.webView && core.refreshButton != null) {
-                    core.cancelViewAnimationIfRunning(core.refreshButton);
+                    core.chrome().cancelViewAnimationIfRunning(core.refreshButton);
                     core.refreshButton.animate().rotationBy(180f).setDuration(core.reduceMotion() ? 100L : 220L).start();
                 }
                 core.pageCommitted = false;
@@ -329,7 +329,7 @@ final class WebViewSetupController {
                 InitialNavigationGuard guard = core.initialNavigationGuards.get(view);
                 if (guard != null && guard.acknowledge(settledUrl) && view == core.webView && core.startupNavigationAt != 0L)
                     core.recordStartupNavigation("首航已完成", settledUrl);
-                core.updateTabForView(view, settledUrl, view.getTitle());
+                core.chrome().updateTabForView(view, settledUrl, view.getTitle());
                 if (settledUrl != null) {
                     String finishedHost = core.hostOf(settledUrl);
                     rememberPageHost(view, finishedHost);
@@ -372,7 +372,7 @@ final class WebViewSetupController {
                 // pushState/replaceState can change the page identity without onPageStarted.
                 // Keep this separate from startedPageUrls, which also guards page callbacks.
                 if (url != null) core.rememberNavigationSourceDocument(view, url);
-                core.updateTabForView(view, url, view.getTitle());
+                core.chrome().updateTabForView(view, url, view.getTitle());
                 if (url != null) core.pageHosts.put(view, core.hostOf(url));
                 // Cached history restoration may also skip onPageFinished. A URL alone does
                 // not grant command access: the probe checks the document's private token.
@@ -398,7 +398,7 @@ final class WebViewSetupController {
             public boolean onRenderProcessGone(final WebView view, android.webkit.RenderProcessGoneDetail detail) {
                 // A renderer callback can arrive after a tab was closed or frozen. Such a
                 // detached view must not tear down the surviving tab set during recovery.
-                if (core.activityDestroyed || view == null || core.tabForView(view) == null) return true;
+                if (core.activityDestroyed || view == null || core.chrome().tabForView(view) == null) return true;
                 if (!core.rendererRecoveryPending) {
                     core.rendererRecoveryPending = true;
                     core.uiHandler.post(new Runnable() {
@@ -492,7 +492,7 @@ final class WebViewSetupController {
 
             @Override
             public void onReceivedTitle(WebView view, String title) {
-                core.updateTabForView(view, view.getUrl(), title);
+                core.chrome().updateTabForView(view, view.getUrl(), title);
                 if (view == core.webView) core.requestChromeUpdate();
             }
 
@@ -566,7 +566,7 @@ final class WebViewSetupController {
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
                 if (core.adPickerSessions.containsKey(view)) return false;
                 SiteSettingsStore.SiteSettings site = core.siteSettingsStore == null
-                        ? new SiteSettingsStore.SiteSettings() : core.siteSettingsStore.forHost(core.pageHostFor(view));
+                        ? new SiteSettingsStore.SiteSettings() : core.siteSettingsStore.forHost(core.chrome().pageHostFor(view));
                 int popups = site.get(SiteSettingsStore.POPUPS);
                 if (popups == SiteSettingsStore.BLOCK || (!isUserGesture && popups != SiteSettingsStore.ALLOW) ||
                         resultMsg == null || !(resultMsg.obj instanceof WebView.WebViewTransport)) return false;
@@ -582,9 +582,9 @@ final class WebViewSetupController {
                     return false;
                 }
                 BrowserCore.BrowserTab tab = new BrowserCore.BrowserTab();
-                WebView popup = core.createConfiguredWebView();
+                WebView popup = core.chrome().createConfiguredWebView();
                 if (sourceDocument.length() > 0) core.popupSourceDocuments.put(popup, sourceDocument);
-                core.bindWebViewToTab(tab, popup);
+                core.chrome().bindWebViewToTab(tab, popup);
                 tab.lastActiveAt = SystemClock.uptimeMillis();
                 core.tabs().list.add(tab);
                 WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
@@ -596,7 +596,7 @@ final class WebViewSetupController {
 
             @Override
             public void onCloseWindow(WebView window) {
-                BrowserCore.BrowserTab tab = core.tabForView(window);
+                BrowserCore.BrowserTab tab = core.chrome().tabForView(window);
                 if (tab == null) return;
                 int index = core.tabs().list.indexOf(tab);
                 if (index == core.tabs().activeIndex) {

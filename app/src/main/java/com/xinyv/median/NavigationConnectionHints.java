@@ -27,15 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class NavigationConnectionHints {
     static final String PREF_CONNECTION_HINTS = "connection_hints_v1";
 
-    interface Host {
-        boolean isCurrentPageCallback(WebView source, long sequence);
-        boolean isAdBlockEnabled();
-    }
-
-    private final Handler uiHandler;
-    private final SharedPreferences prefs;
-    private final AdBlockEngine adBlock;
-    private final Host host;
+    private final BrowserCore core;
     private ConnectionHintsStore connectionHints = new ConnectionHintsStore();
     private long connectionHintSequence = -1L;
     private long connectionHintsGeneration;
@@ -45,12 +37,8 @@ final class NavigationConnectionHints {
     private final ConcurrentHashMap<WebView, String> connectionHintScriptIdentities =
             new ConcurrentHashMap<WebView, String>();
 
-    NavigationConnectionHints(Handler uiHandler, SharedPreferences prefs,
-                              AdBlockEngine adBlock, Host host) {
-        this.uiHandler = uiHandler;
-        this.prefs = prefs;
-        this.adBlock = adBlock;
-        this.host = host;
+    NavigationConnectionHints(BrowserCore core) {
+        this.core = core;
     }
 
     /** Called on the UI thread after the startup worker decodes the persisted snapshot. */
@@ -113,28 +101,28 @@ final class NavigationConnectionHints {
         final String pageHost = hostOf(url);
         return new WebViewNavigationWarmupCompat.OriginFilter() {
             @Override public boolean allow(String origin) {
-                return !host.isAdBlockEnabled() || !adBlock.shouldBlock(Uri.parse(origin + "/"), pageHost);
+                return !core.adBlockEnabled || !core.adBlock.shouldBlock(Uri.parse(origin + "/"), pageHost);
             }
         };
     }
 
     /** Waits for the actual document load event before learning completed render dependencies. */
     void collectConnectionHints(final WebView source, final String url, final long sequence) {
-        if (closed || !host.isCurrentPageCallback(source, sequence) || !isNetworkPage(url) ||
+        if (closed || !core.isLiveCurrentPageCallback(source, sequence) || !isNetworkPage(url) ||
                 connectionHintSequence == sequence) return;
         connectionHintSequence = sequence;
         final long generation = connectionHintsGeneration;
-        uiHandler.postDelayed(new Runnable() {
+        core.uiHandler.postDelayed(new Runnable() {
             private int pendingChecks;
             @Override public void run() {
-                if (closed || !host.isCurrentPageCallback(source, sequence) || generation != connectionHintsGeneration ||
+                if (closed || !core.isLiveCurrentPageCallback(source, sequence) || generation != connectionHintsGeneration ||
                         !navigationDocumentUrl(url).equals(navigationDocumentUrl(source.getUrl()))) return;
                 // Retry only the bounded readiness query; enumerate resources once after load.
                 String script = ConnectionHintsScript.collectScript();
                 final Runnable retry = this;
                 source.evaluateJavascript(script, new ValueCallback<String>() {
                     @Override public void onReceiveValue(String value) {
-                        if (closed || !host.isCurrentPageCallback(source, sequence) || generation != connectionHintsGeneration ||
+                        if (closed || !core.isLiveCurrentPageCallback(source, sequence) || generation != connectionHintsGeneration ||
                                 value == null || value.length() > 65536) return;
                         try {
                             Object decoded = new org.json.JSONTokener(value).nextValue();
@@ -143,7 +131,7 @@ final class NavigationConnectionHints {
                             if (!ConnectionHintsStore.origin(url).equals(result.optString("o"))) return;
                             if (result.optBoolean("p")) {
                                 if (++pendingChecks < 24)
-                                    uiHandler.postDelayed(retry, pendingChecks == 1 ? 500L : 2000L);
+                                    core.uiHandler.postDelayed(retry, pendingChecks == 1 ? 500L : 2000L);
                                 return;
                             }
                             JSONArray resources = result.optJSONArray("r");
@@ -158,7 +146,7 @@ final class NavigationConnectionHints {
                                 String accept = "script".equals(type) ? "application/javascript" :
                                         "stylesheet".equals(type) ? "text/css" :
                                         "image".equals(type) ? "image/*" : "font/woff2";
-                                if (host.isAdBlockEnabled() && adBlock.shouldBlock(Uri.parse(resourceUrl), pageHost, accept, false)) continue;
+                                if (core.adBlockEnabled && core.adBlock.shouldBlock(Uri.parse(resourceUrl), pageHost, accept, false)) continue;
                                 hints.add(new ConnectionHintsStore.ResourceHint(resourceUrl, type,
                                         resource.optDouble("e"), resource.optDouble("d")));
                             }
@@ -166,7 +154,7 @@ final class NavigationConnectionHints {
                             connectionHints.observe(url, hints, now);
                             // An empty observation also supersedes a still-loading disk snapshot.
                             connectionHintsGeneration++;
-                            prefs.edit().putString(PREF_CONNECTION_HINTS, connectionHints.snapshot(now)).apply();
+                            core.prefs.edit().putString(PREF_CONNECTION_HINTS, connectionHints.snapshot(now)).apply();
                         } catch (Exception ignored) {}
                     }
                 });
@@ -178,7 +166,7 @@ final class NavigationConnectionHints {
         connectionHintsGeneration++;
         connectionHints.clear();
         removeAllConnectionHintScripts();
-        prefs.edit().remove(PREF_CONNECTION_HINTS).apply();
+        core.prefs.edit().remove(PREF_CONNECTION_HINTS).apply();
     }
 
     void prepareNavigationConnections(String url) {

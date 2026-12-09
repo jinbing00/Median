@@ -100,7 +100,7 @@ final class ProtectionController {
                 SHEET_ROW_ACTION, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
                 SHEET_ROW_ACTION, SHEET_ROW_NAVIGATE
         };
-        core.showActionSheet("保护与脚本", subtitle, items, icons, kinds, null, backAction,
+        core.chrome().showActionSheet("保护与脚本", subtitle, items, icons, kinds, null, backAction,
                 new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) {
@@ -180,7 +180,7 @@ final class ProtectionController {
         }
         items[items.length - 1] = "过滤诊断 · " + stats.networkRules + " 条网络 / " + stats.cosmeticRules + " 条外观规则";
         for (int i = 0; i < icons.length; i++) icons[i] = i == 1 ? BrowserIconView.PLUS : (i == items.length - 1 ? BrowserIconView.INFO : BrowserIconView.SHIELD);
-        core.showActionSheet("过滤器中心", "HTTPS 订阅与本地规则",
+        core.chrome().showActionSheet("过滤器中心", "HTTPS 订阅与本地规则",
                 items, icons, null, null, backAction, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) {
@@ -211,11 +211,11 @@ final class ProtectionController {
                 : new int[] { item.enabled ? SHEET_ROW_TOGGLE_ON : SHEET_ROW_TOGGLE_OFF,
                         SHEET_ROW_ACTION };
         String subtitle = item.url + (item.error.length() == 0 ? "" : "\n上次错误：" + item.error);
-        core.showActionSheet(item.name, subtitle, actions, icons, kinds, null,
+        core.chrome().showActionSheet(item.name, subtitle, actions, icons, kinds, null,
                 new Runnable() { @Override public void run() { showFilterCenter(); } }, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) {
-                    core.dismissOverlayForNavigation();
+                    core.chrome().dismissOverlayForNavigation();
                     core.filters().setEnabled(item.id, !item.enabled);
                     core.rebuildAdBlockRulesAsync(true);
                     showFilterCenter();

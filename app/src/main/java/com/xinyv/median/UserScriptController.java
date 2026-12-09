@@ -629,7 +629,7 @@ final class UserScriptController {
                                     (command == null || command.optString("script", "").length() == 0 ? "" : " · " + command.optString("script", ""));
                             icons[i] = BrowserIconView.SCRIPT;
                         }
-                        core.showActionSheet("脚本命令", core.hostOf(sourceUrl), items, icons, new BrowserCore.SheetHandler() {
+                        core.chrome().showActionSheet("脚本命令", core.hostOf(sourceUrl), items, icons, null, null, null, new BrowserCore.SheetHandler() {
                             @Override public void onItem(int which) {
                                 JSONObject command = commands.optJSONObject(which);
                                 if (command == null || !core.isCurrentPageCallback(source, sequence) ||
@@ -681,7 +681,7 @@ final class UserScriptController {
         if (scripts.size() > 0) sections[actions] = "已安装 · " + scripts.size();
         String subtitle = scripts.size() == 0 ? "尚未安装脚本 · 仅安装你信任的来源" :
                 "已启用 " + enabledScriptCount() + " 个 · 无风险评分或自动隔离";
-        core.showActionSheet("用户脚本", subtitle, items, icons, kinds, sections, backAction,
+        core.chrome().showActionSheet("用户脚本", subtitle, items, icons, kinds, sections, backAction,
                 new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) core.loadNetworkUrl(core.webView, "https://greasyfork.org/zh-CN/scripts");
@@ -711,7 +711,7 @@ final class UserScriptController {
         for (int i = 0; i < kinds.length; i++) kinds[i] = BrowserCore.SHEET_ROW_ACTION;
         String subtitle = (script.enabled ? "已启用" : "已停用") +
                 (script.version.length() == 0 ? "" : " · v" + script.version) + " · " + script.runAt;
-        core.showActionSheet(script.name, subtitle, items, icons, kinds, null,
+        core.chrome().showActionSheet(script.name, subtitle, items, icons, kinds, null,
                 new Runnable() { @Override public void run() { showScriptCenter(); } },
                 new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
@@ -933,26 +933,8 @@ final class UserScriptController {
     }
     protected UserScriptNetwork userScriptNetwork() {
         if (core.userScriptNetwork == null) {
-            core.userScriptNetwork = new UserScriptNetwork(core.uiHandler, new UserScriptNetwork.Host() {
-                @Override public boolean executeNetworkTask(Runnable task) {
-                    if (core.scriptNetworkExecutor == null || core.scriptNetworkExecutor.isShutdown())
-                        throw new RejectedExecutionException("脚本网络服务不可用");
-                    return core.executeTask(core.scriptNetworkExecutor, task);
-                }
-                @Override public boolean canConnect(String scriptId, String url, String pageUrl) {
-                    return core.scriptStore.canConnect(scriptId, url, pageUrl);
-                }
-                @Override public boolean isCurrentRequestDocument(WebView source, String token,
-                        String scriptId, long documentGeneration) {
-                    if (core.activityDestroyed || source == null) return false;
-                    String expected = core.scriptBridgeTokens.get(source);
-                    String current = source.getUrl();
-                    return expected != null && token.equals(expected) &&
-                            documentGeneration == scriptDocumentGeneration(source) &&
-                            core.scriptStore.matchesUrl(scriptId, current);
-                }
-                @Override public void scheduleCookieFlush() { core.scheduleCookieFlush(); }
-            });
+            core.userScriptNetwork = new UserScriptNetwork(core);
         }
         return core.userScriptNetwork;
-    }}
+    }
+}

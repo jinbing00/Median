@@ -49,7 +49,7 @@ const methods = [
   '            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload)',
   '    private void postStaleHomeRepair(final WebView view, final boolean themeOnly)',
   '    private void rememberPageHost(WebView view, String host)'
-].map(sig => extract(sig).replace(/core\./g, '').replace(/media\(\)\./g, '')).join('\n');
+].map(sig => extract(sig).replace(/core\./g, '').replace(/chrome\(\)\./g, '').replace(/media\(\)\./g, '').replace(/chrome\(\)\./g, '')).join('\n');
 fs.mkdirSync(out, { recursive: true });
 const harness = path.join(out, 'HomeHistoryRegression.java');
 fs.writeFileSync(harness, `package com.xinyv.median;
@@ -114,7 +114,7 @@ public final class HomeHistoryRegression extends CallbackBase {
     void hideKeyboard(){keyboardHides++;}
     void showHome(){showHome(false);}
     void installAddressListener(){
-${source.slice(focusStart, focusEnd).replace(/media\(\)\./g, '')}
+${source.slice(focusStart, focusEnd).replace(/media\(\)\./g, '').replace(/chrome\(\)\./g, '')}
     }
 ${methods}
     static int cases;
