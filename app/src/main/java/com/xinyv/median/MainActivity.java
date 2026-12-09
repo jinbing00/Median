@@ -154,7 +154,7 @@ public final class MainActivity extends BrowserCore {
         }
 
         deviceProfile = DeviceProfile.detect(this);
-        migrateLegacyLogoExample();
+        startup().migrateLegacyLogoExample();
         homeImages = new HomeImageStore(this);
         favicons = new FaviconStore(this);
         searchEngines = new SearchEngineStore(prefs);
@@ -200,8 +200,8 @@ public final class MainActivity extends BrowserCore {
         // Start both disk decoders before constructing the view hierarchy and WebView. Previously
         // the synchronous Chromium startup completed first, so the advertised parallel path was
         // actually serialized on every cold launch.
-        beginStartupLoad(state, getIntent());
-        buildUi();
+        startup().beginStartupLoad(state, getIntent());
+        startup().buildUi();
         chrome().registerPredictiveBack();
     }
 
@@ -209,7 +209,7 @@ public final class MainActivity extends BrowserCore {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (isExternalHttpIntent(intent)) loadInput(intent.getData().toString());
+        if (isExternalHttpIntent(intent)) startup().loadInput(intent.getData().toString());
         else if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) toast("已拒绝非 HTTP(S) 外部地址");
         else if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction()) &&
                 intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
@@ -359,9 +359,9 @@ public final class MainActivity extends BrowserCore {
             qr().resumeQrScannerIfNeeded();
         }
         startupReadiness.set(StartupReadiness.RESUMED, true);
-        maybeStartFastStartup();
-        maybeCompleteStartup();
-        if (pageFinished && isNetworkPage(currentPageUrl)) scheduleDeferredStartupWork();
+        startup().maybeStartFastStartup();
+        startup().maybeCompleteStartup();
+        if (pageFinished && isNetworkPage(currentPageUrl)) startup().scheduleDeferredStartupWork();
     }
 
     @Override

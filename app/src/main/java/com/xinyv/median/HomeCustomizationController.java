@@ -820,7 +820,7 @@ final class HomeCustomizationController {
         return value + "°";
     }
 
-    private HomePageConfig homePageConfig() { return core.homePageConfig(); }
+    private HomePageConfig homePageConfig() { return core.startup().homePageConfig(); }
 
     private String homeOpenBehaviorLabel() { return core.nav().homeOpenBehaviorLabel(); }
 

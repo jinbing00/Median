@@ -25,7 +25,12 @@ const extract = signature => {
   let depth = 0;
   for (let i = brace; i < activity.length; i++) {
     if (activity[i] === '{') depth++;
-    else if (activity[i] === '}' && --depth === 0) return activity.slice(begin, i + 1);
+    else if (activity[i] === '}' && --depth === 0) {
+      // B10: startup methods now live in StartupController and reach BrowserCore
+      // through core.<field>/core.<method>() plus the startup() accessor. Strip those
+      // so the extracted bodies compile inside the standalone harness unchanged.
+      return activity.slice(begin, i + 1).replace(/core\./g, '').replace(/startup\(\)\./g, '');
+    }
   }
   throw new Error('Unterminated production method: ' + signature);
 };

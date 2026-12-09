@@ -93,7 +93,7 @@ final class WebViewSetupController {
                 // stray input connection), which also means it will not clear the native
                 // field's focus on its own — do it explicitly here.
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    core.dismissHomeKeyboardOnOutsideTouch();
+                    core.homeSearch().dismissKeyboardOnOutsideTouch();
                 }
                 core.nav().observeNavigationTouch(target, event);
                 core.chrome().observeImmersiveTouch(target, event);
@@ -103,7 +103,7 @@ final class WebViewSetupController {
             @Override public boolean canGoForward() { return target.canGoForward(); }
             @Override public void goBack() {
                 core.nav().goBackWebView(target);
-                core.scheduleRestoredHomeRepair(target);
+                core.startup().scheduleRestoredHomeRepair(target);
             }
             @Override public void goForward() { core.nav().goForwardWebView(target); }
         });
@@ -206,7 +206,7 @@ final class WebViewSetupController {
                     gestureGuard.onNavigationAccepted(initiatingDocument, url, true, false, startedAt);
                     core.navigationCoordinator().rememberMainFrameNavigation(view, url);
                 }
-                if (view == core.webView && !core.isHomeUrl(url)) core.hideHomeSearchOverlay();
+                if (view == core.webView && !core.isHomeUrl(url)) core.homeSearch().hide();
                 MainFrameNavigationContext navigationContext = core.mainFrameNavigationContexts.get(view);
                 if (navigationContext != null) navigationContext.onPageStarted(url);
                 if (gestureGuard != null) gestureGuard.onPageStarted(url);
@@ -246,7 +246,7 @@ final class WebViewSetupController {
                 // Cancel queued work from the previous document before arranging any early
                 // cosmetic task for this one. The old ordering could enqueue the task and then
                 // immediately clear it in advanceNavigationSequence().
-                core.advanceNavigationSequence();
+                core.startup().advanceNavigationSequence();
                 if (url != null) {
                     core.currentPageUrl = url;
                     core.currentPageHost = startedHost;
@@ -269,7 +269,7 @@ final class WebViewSetupController {
                 core.pageCommitted = false;
                 core.pageFinished = false;
                 core.preparedInjection = null;
-                core.schedulePageEnhancements(url, core.navigationSequence);
+                core.startup().schedulePageEnhancements(url, core.navigationSequence);
                 if (url != null && core.adPicker().isAdBlockActiveForHost(core.currentPageHost) &&
                         core.adBlock.requiresEarlyCosmetic(core.currentPageHost)) {
                     // Let document-start user scripts claim the navigation worker first; CSS
@@ -281,7 +281,7 @@ final class WebViewSetupController {
 
             @Override
             public void onPageCommitVisible(WebView view, String url) {
-                if (view == core.webView) core.unfreezeNavigationMargins();
+                if (view == core.webView) core.inputCoordinator().unfreezeNavigationMargins();
                 super.onPageCommitVisible(view, url);
                 core.navigationCoordinator().retireMainFrameNavigation(view, url);
                 String expectedDocument = core.startedPageUrls.get(view);
@@ -293,7 +293,7 @@ final class WebViewSetupController {
                     core.nav().recordStartupNavigation("首航已提交", url);
                 if (view != core.webView) return;
                 core.pageCommitted = true;
-                core.injectPreparedStart(core.navigationSequence);
+                core.startup().injectPreparedStart(core.navigationSequence);
                 // Cached rules compile independently of this callback. Only their network
                 // refresh waits for the completed document's idle window.
             }
@@ -306,7 +306,7 @@ final class WebViewSetupController {
                 // last started URL then still belongs to the page we just left; authenticate
                 // the restored document before that stale-callback guard returns.
                 String settledUrl = view.getUrl() == null ? url : view.getUrl();
-                if (core.isHomeUrl(settledUrl)) core.verifyTrustedHome(view);
+                if (core.isHomeUrl(settledUrl)) core.startup().verifyTrustedHome(view);
                 String expectedDocument = core.startedPageUrls.get(view);
                 if (expectedDocument != null && !expectedDocument.equals(core.navigationDocumentUrl(url))) {
                     if (view == core.webView && core.homeThemeRepairPending &&
@@ -321,7 +321,7 @@ final class WebViewSetupController {
                     // A back gesture can restore a homepage document generated before the
                     // latest theme switch. Native chrome already reflects the new mode, so
                     // replace that stale document before it becomes visible as a mixed page.
-                    if (view == core.webView && (core.homeThemeRepairPending || !core.isHomeRenderCurrent(view))) {
+                    if (view == core.webView && (core.homeThemeRepairPending || !core.startup().isHomeRenderCurrent(view))) {
                         postStaleHomeRepair(view, false);
                         return;
                     }
@@ -354,11 +354,11 @@ final class WebViewSetupController {
                 // onPageFinished can precede window load. The media scheduler verifies the
                 // actual load end, then an idle/frame boundary, before wrapping fetch/XHR.
                 core.media().scheduleLiveMediaCapture(view, settledUrl, core.navigationSequence);
-                if (view == core.webView && core.isNetworkPage(settledUrl)) core.scheduleDeferredStartupWork();
+                if (view == core.webView && core.isNetworkPage(settledUrl)) core.startup().scheduleDeferredStartupWork();
                 core.connectionHints.collectConnectionHints(view, settledUrl, core.navigationSequence);
                 if (core.refreshButton != null) core.refreshButton.animate().rotation(0f).setDuration(120L).start();
-                core.injectPreparedStart(core.navigationSequence);
-                core.injectPreparedEnd(core.navigationSequence);
+                core.startup().injectPreparedStart(core.navigationSequence);
+                core.startup().injectPreparedEnd(core.navigationSequence);
                 if (core.dataStore != null && !core.isInternalBrowserUrl(settledUrl))
                     core.dataStore.recordVisit(view.getTitle(), settledUrl);
                 core.tabs().updateCurrentTab(settledUrl, view.getTitle());
@@ -376,7 +376,7 @@ final class WebViewSetupController {
                 if (url != null) core.pageHosts.put(view, core.hostOf(url));
                 // Cached history restoration may also skip onPageFinished. A URL alone does
                 // not grant command access: the probe checks the document's private token.
-                if (core.isHomeUrl(view.getUrl())) core.verifyTrustedHome(view);
+                if (core.isHomeUrl(view.getUrl())) core.startup().verifyTrustedHome(view);
                 if (view != core.webView) return;
                 String previousUrl = core.currentPageUrl;
                 if (url != null) {
@@ -385,7 +385,7 @@ final class WebViewSetupController {
                 }
                 String historyUrl = url == null ? view.getUrl() : url;
                 if ((core.isHomeUrl(historyUrl) || core.isHomeUrl(view.getUrl())) &&
-                        (core.homeThemeRepairPending || !core.isHomeRenderCurrent(view))) {
+                        (core.homeThemeRepairPending || !core.startup().isHomeRenderCurrent(view))) {
                     // History restoration may use the provider's cached document and skip
                     // onPageFinished. Repair the stale themed homepage at the history callback.
                     postStaleHomeRepair(view, false);
@@ -668,8 +668,8 @@ final class WebViewSetupController {
             @Override public void run() {
                 if (core.activityDestroyed || core.webView != view ||
                         !core.isHomeUrl(core.currentPageUrl) || !core.isHomeUrl(view.getUrl())) return;
-                if (!(core.homeThemeRepairPending || (!themeOnly && !core.isHomeRenderCurrent(view)))) return;
-                core.showHome(true);
+                if (!(core.homeThemeRepairPending || (!themeOnly && !core.startup().isHomeRenderCurrent(view)))) return;
+                core.startup().showHome(true);
             }
         });
     }

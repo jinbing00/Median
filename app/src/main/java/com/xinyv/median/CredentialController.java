@@ -490,7 +490,7 @@ final class CredentialController {
                     @Override public void onClick(DialogInterface ignored, int which) {
                         if (which == 0) {
                             if (canFill) fillCredential(credential);
-                            else core.loadInput("https://" + originLabel(credential.host, credential.port));
+                            else core.startup().loadInput("https://" + originLabel(credential.host, credential.port));
                         } else if (which == 1) {
                             ClipboardManager clipboard = (ClipboardManager) core.getSystemService(BrowserCore.CLIPBOARD_SERVICE);
                             if (clipboard != null) {

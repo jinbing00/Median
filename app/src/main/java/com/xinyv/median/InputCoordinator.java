@@ -32,7 +32,7 @@ final class InputCoordinator {
         addressBar.clearFocus();
         prepareSubmittedNavigation(new Runnable() {
             @Override public void run() {
-                core.loadInput(input);
+                core.startup().loadInput(input);
                 core.updateAddressBar();
             }
         });
@@ -45,7 +45,7 @@ final class InputCoordinator {
      * Shared by the native address bar and the home page's in-Web search field.
      */
     void prepareSubmittedNavigation(Runnable load) {
-        core.hideHomeSearchOverlay();
+        core.homeSearch().hide();
         // Dismiss the IME no matter which field raised it. The address bar is a native
         // EditText, but the home page search field is an input inside WebView; its IME
         // can stay up while loadUrl paints the first frame, which blanks the page on the

@@ -153,7 +153,7 @@ final class TabController {
         core.chrome().resetWebViewTransform(core.webView);
         core.webView.requestFocus(View.FOCUS_DOWN);
 
-        core.advanceNavigationSequence();
+        core.startup().advanceNavigationSequence();
         core.preparedInjection = null;
         core.pageCommitted = true;
         core.pageFinished = core.webView.getProgress() >= 100;
@@ -164,7 +164,7 @@ final class TabController {
             boolean restored = core.restoreWebViewState(core.webView, targetTab.state);
             targetTab.state = null;
             if (!restored) {
-                if (core.isHomeUrl(targetTab.url)) core.showHome();
+                if (core.isHomeUrl(targetTab.url)) core.startup().showHome();
                 else if (core.isQrScannerUrl(targetTab.url)) core.qr().showQrScannerPage();
                 else core.nav().loadNetworkUrl(core.webView, targetTab.url);
             } else {
@@ -172,7 +172,7 @@ final class TabController {
                 core.currentPageHost = core.hostOf(core.currentPageUrl);
                 if (core.isHomeUrl(core.currentPageUrl)) {
                     core.renderedHomeKeys.remove(core.webView);
-                    core.showHome();
+                    core.startup().showHome();
                 } else if (core.isQrScannerUrl(core.currentPageUrl)) {
                     core.qr().showQrScannerPage();
                 } else if (core.isNetworkPage(core.currentPageUrl)) {
@@ -193,7 +193,7 @@ final class TabController {
         core.pageHosts.put(core.webView, core.currentPageHost == null ? "" : core.currentPageHost);
         if (core.addressBar != null && core.addressBar.hasFocus()) {
             core.addressBar.clearFocus();
-            core.hideKeyboard();
+            core.inputCoordinator().hideKeyboard();
         }
         core.updateAddressBar(true);
         core.qr().resumeQrScannerIfNeeded();
@@ -668,7 +668,7 @@ final class TabController {
         core.currentPageUrl = active.url;
         core.currentPageHost = core.hostOf(active.url);
         core.pageHosts.put(core.webView, core.currentPageHost);
-        if (core.isHomeUrl(active.url)) core.showHome();
+        if (core.isHomeUrl(active.url)) core.startup().showHome();
         else if (core.isQrScannerUrl(active.url)) core.qr().showQrScannerPage();
         else core.nav().loadNetworkUrl(core.webView, active.url);
         core.renderedTabCount = null;

@@ -47,6 +47,7 @@ const EXTRACTED = [
   'TabController.java',
   'UserScriptController.java',
   'WebViewSetupController.java',
+  'StartupController.java',
 ];
 
 function viewText() {

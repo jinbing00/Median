@@ -167,7 +167,7 @@ final class QrScannerController {
         };
         core.chrome().showActionSheet("二维码内容", preview, items, icons, null, null, rescan, rescan, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
-                if (link && which == 0) core.loadInput(value);
+                if (link && which == 0) core.startup().loadInput(value);
                 else if (link && which == 1) core.tabs().openUrlInNewTab(value, true);
                 else if ((link && which == 2) || (!link && which == 1)) {
                     ClipboardManager manager = (ClipboardManager) core.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
@@ -177,7 +177,7 @@ final class QrScannerController {
                 } else if (!link && which == 2) {
                     startQrScan();
                 } else {
-                    core.loadInput(value);
+                    core.startup().loadInput(value);
                 }
             }
         });
@@ -187,7 +187,7 @@ final class QrScannerController {
         if (core.webView == null) return;
         core.qrScannerViews.remove(core.webView);
         if (core.isQrScannerUrl(core.webView.getUrl()) && core.webView.canGoBack()) core.nav().goBackWebView(core.webView);
-        else if (core.isQrScannerUrl(core.webView.getUrl())) core.showHome();
+        else if (core.isQrScannerUrl(core.webView.getUrl())) core.startup().showHome();
     }
 
     void resumeQrScannerIfNeeded() {

@@ -89,7 +89,7 @@ final class HomeSearchOverlayController {
                 // Tapping outside the native field must dismiss the IME. Without this,
                 // WebView can reattach its own (English, taller) keyboard after the
                 // native field loses focus.
-                if (!hasFocus && visible) core.hideKeyboard();
+                if (!hasFocus && visible) core.inputCoordinator().hideKeyboard();
             }
         });
         overlay.addView(field, new FrameLayout.LayoutParams(0, 0));
@@ -197,7 +197,7 @@ final class HomeSearchOverlayController {
                         f.gravity = Gravity.TOP | Gravity.START;
                         field.setLayoutParams(f);
                         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f);
-                        boolean wallpaper = core.homePageConfig().hasWallpaper;
+                        boolean wallpaper = core.startup().homePageConfig().hasWallpaper;
                         int textColor = wallpaper ? Color.parseColor("#202124")
                                 : (core.nightMode ? 0xFFEDF0F2 : 0xFF202124);
                         int mutedColor = wallpaper ? Color.parseColor("#5F6368")
@@ -254,7 +254,7 @@ final class HomeSearchOverlayController {
     void dismissKeyboardOnOutsideTouch() {
         if (visible && inputFocused && field != null) {
             field.clearFocus();
-            core.hideKeyboard();
+            core.inputCoordinator().hideKeyboard();
             return;
         }
         // The home page WebView is unfocusable in native-search mode, so tapping the
@@ -262,7 +262,7 @@ final class HomeSearchOverlayController {
         EditText addressBar = core.addressBar;
         if (addressBar != null && addressBar.isFocused()) {
             addressBar.clearFocus();
-            core.hideKeyboard();
+            core.inputCoordinator().hideKeyboard();
         }
     }
 

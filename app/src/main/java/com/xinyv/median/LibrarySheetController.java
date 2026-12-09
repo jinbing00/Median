@@ -120,7 +120,7 @@ final class LibrarySheetController {
                 new Runnable() { @Override public void run() { core.siteSettings().showBookmarkFolder(returnFolder); } },
                 new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
-                        if (which == 0) core.loadInput(item.url);
+                        if (which == 0) core.startup().loadInput(item.url);
                         else if (which == 1) showBookmarkEditor(item, item.title, item.url,
                                 core.bookmarkFolders.parentForUrl(item.url));
                         else confirmDeleteBookmark(item, returnFolder);
@@ -420,7 +420,7 @@ final class LibrarySheetController {
                 root.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
                         core.chrome().dismissOverlayForNavigation();
-                        core.loadInput(item.url);
+                        core.startup().loadInput(item.url);
                     }
                 });
                 more.setOnClickListener(new View.OnClickListener() {
@@ -517,7 +517,7 @@ final class LibrarySheetController {
             @Override public void onClick(View view) {
                 activeQuery[0] = search.getText().toString().trim();
                 rebuild.run();
-                core.hideKeyboard();
+                core.inputCoordinator().hideKeyboard();
                 search.clearFocus();
             }
         };
@@ -528,7 +528,7 @@ final class LibrarySheetController {
                         (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                     activeQuery[0] = search.getText().toString().trim();
                     rebuild.run();
-                    core.hideKeyboard();
+                    core.inputCoordinator().hideKeyboard();
                     search.clearFocus();
                     return true;
                 }
@@ -553,7 +553,7 @@ final class LibrarySheetController {
                     @Override public void run() { showHistoryList(query); }
                 }, new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
-                        if (which == 0) core.loadInput(item.url);
+                        if (which == 0) core.startup().loadInput(item.url);
                         else if (which == 1) core.tabs().openUrlInNewTab(item.url, true);
                         else if (which == 2) {
                             ClipboardManager manager = (ClipboardManager) core.getSystemService(Context.CLIPBOARD_SERVICE);

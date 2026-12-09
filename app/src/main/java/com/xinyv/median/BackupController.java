@@ -325,7 +325,7 @@ final class BackupController {
         value.put("passwordAutofill", core.passwordAutofillEnabled);
         value.put("passwordSavePrompts", core.passwordSavePromptsEnabled);
         value.put("siteExceptions", new JSONArray(core.siteExceptions));
-        HomePageConfig home = core.homePageConfig();
+        HomePageConfig home = core.startup().homePageConfig();
         value.put("homeTitle", home.title);
         value.put("homeSubtitle", home.subtitle);
         value.put("homeLogoStyle", home.logoStyle);

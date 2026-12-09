@@ -201,8 +201,9 @@ assert 'isHomeUrl(view.getUrl())' in prompt and 'view.post(new Runnable()' in pr
 assert prompt.index('result.confirm("")') < prompt.index('view.post(new Runnable()'), 'Prompt must be resolved before command dispatch'
 refresh_start = text.index('refreshButton.setOnClickListener(')
 refresh_end = text.index('refreshButton.setOnLongClickListener(', refresh_start)
-refresh = text[refresh_start:refresh_end]
+refresh = text[refresh_start:refresh_end].replace('core.', '')
 assert refresh.index('renderedHomeKeys.remove(webView)') < refresh.index('showHome()'), 'Homepage refresh must bypass the rendered-page cache'
+assert 'renderedHomeKeys.put(webView, renderKey)' in plain, 'Homepage render key must be cached'
 offline_start = sidx(text, 'private void prepareOfflineDestination(')
 offline_end = sidx(text, 'private void prepareNetworkDestination(', offline_start)
 offline = text[offline_start:offline_end]
@@ -331,7 +332,7 @@ if rg -n 'filterCompileThread|new Thread\(' app/src/main/java/com/xinyv/median/P
   exit 1
 fi
 rg -Fq 'ASYNC_WEBVIEW_STARTUP_V2' app/src/main/java/androidx/webkit/WebViewStartupCompat.java
-rg -Fq 'renderedHomeKeys.put(webView, renderKey)' "$VIEW"
+rg -Fq 'renderedHomeKeys.put(' "$VIEW"
 rg -Fq 'registerPredictiveBack()' "$VIEW"
 rg -q '(private|protected) boolean isCurrentPageCallback\(WebView source, long sequence\)' "$VIEW"
 rg -Fq 'requestGeneration != speechGeneration' app/src/main/java/com/xinyv/median/PageAssistant.java
@@ -535,7 +536,7 @@ PY
 rg -Fq 'static final long INITIAL_NAVIGATION_ACK_MS = 1400L' "$VIEW"
 rg -Fq 'private static final long INITIAL_NAVIGATION_ACK_MS = 450L' app/src/main/java/com/xinyv/median/PrivateActivity.java
 rg -Fq 'applyPerformanceMode(webView);' "$VIEW"
-rg -Fq 'if (webView.isAttachedToWindow()) launch.run();' "$VIEW"
+rg -q 'if \((core\.)?webView\.isAttachedToWindow\(\)\) launch\.run\(\);' "$VIEW"
 rg -Fq 'prepareNetworkDestination(target, url, host);' "$VIEW"
 rg -Fq 'currentPageHost = startedHost;' "$VIEW"
 python3 - <<'PY'

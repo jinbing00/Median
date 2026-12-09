@@ -36,8 +36,12 @@ function extract(signature) {
   }
   throw new Error('Unterminated production method ' + signature);
 }
-const focusStart = source.indexOf('        addressBar.setOnFocusChangeListener(');
-const focusEnd = source.indexOf('        refreshButton.setOnClickListener(', focusStart);
+// B10: buildUi moved into StartupController, so field accesses now carry a core. prefix.
+// Anchor on the call itself and walk back to the line start to keep the full statements.
+const focusAnchor = source.indexOf('addressBar.setOnFocusChangeListener(');
+const focusStart = focusAnchor < 0 ? -1 : source.lastIndexOf('\n', focusAnchor) + 1;
+const refreshAnchor = focusStart < 0 ? -1 : source.indexOf('refreshButton.setOnClickListener(', focusStart);
+const focusEnd = refreshAnchor < 0 ? -1 : source.lastIndexOf('\n', refreshAnchor) + 1;
 assert.ok(focusStart >= 0 && focusEnd > focusStart, 'Missing address focus listener');
 const methods = [
   '    private void showHome(boolean resetHistory)',
@@ -48,8 +52,9 @@ const methods = [
   '            public void onPageFinished(WebView view, String url)',
   '            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload)',
   '    private void postStaleHomeRepair(final WebView view, final boolean themeOnly)',
-  '    private void rememberPageHost(WebView view, String host)'
-].map(sig => extract(sig).replace(/core\./g, '').replace(/connectionHints\./g, '').replace(/nav\(\)\./g, '').replace(/navigationCoordinator\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/media\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')).join('\n');
+  '    private void rememberPageHost(WebView view, String host)',
+  '    private void dropHomeTrust(WebView view)'
+].map(sig => extract(sig).replace(/core\./g, '').replace(/inputCoordinator\(\)\./g, '').replace(/homeSearch\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/startup\(\)\./g, '').replace(/connectionHints\./g, '').replace(/nav\(\)\./g, '').replace(/navigationCoordinator\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/media\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')).join('\n');
 fs.mkdirSync(out, { recursive: true });
 const harness = path.join(out, 'HomeHistoryRegression.java');
 fs.writeFileSync(harness, `package com.xinyv.median;
@@ -114,7 +119,7 @@ public final class HomeHistoryRegression extends CallbackBase {
     void hideKeyboard(){keyboardHides++;}
     void showHome(){showHome(false);}
     void installAddressListener(){
-${source.slice(focusStart, focusEnd).replace(/media\(\)\./g, '').replace(/nav\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')}
+${source.slice(focusStart, focusEnd).replace(/core\./g, '').replace(/inputCoordinator\(\)\./g, '').replace(/homeSearch\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/media\(\)\./g, '').replace(/nav\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')}
     }
 ${methods}
     static int cases;

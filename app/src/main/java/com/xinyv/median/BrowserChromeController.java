@@ -124,7 +124,7 @@ final class BrowserChromeController {
         // above has settled to its final no-keyboard size. It is now safe to issue the
         // pending navigation — no late inset callback can resize WebView mid-first-frame.
         if (wasKeyboardVisible && !core.keyboardVisible && core.pendingSubmittedLoad != null) {
-            core.runPendingSubmittedNavigation();
+            core.inputCoordinator().runPendingSubmittedNavigation();
         }
     }
 
@@ -149,7 +149,7 @@ final class BrowserChromeController {
         }
         updateSystemBarBackgrounds();
         updatePageMargins();
-        if (core.homeSearchController != null && core.homeSearchController.isVisible()) core.syncHomeSearchOverlay();
+        if (core.homeSearchController != null && core.homeSearchController.isVisible()) core.homeSearch().sync();
     }
 
     void updateSystemBarBackgrounds() {

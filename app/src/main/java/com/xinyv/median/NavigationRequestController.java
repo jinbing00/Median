@@ -202,7 +202,7 @@ final class NavigationRequestController {
                 if (stored && !core.activityDestroyed) core.uiHandler.post(new Runnable() {
                     @Override public void run() {
                         if (!core.activityDestroyed && core.webView != null && core.isHomeUrl(core.webView.getUrl()))
-                            core.refreshHomeFavicon(core.webView, host);
+                            core.startup().refreshHomeFavicon(core.webView, host);
                     }
                 });
             }
@@ -416,12 +416,12 @@ final class NavigationRequestController {
                 final String engine = uri.getQueryParameter("engine");
                 final String query = uri.getQueryParameter("q");
                 core.search().setSearchEngine(engine);
-                core.prepareSubmittedNavigation(new Runnable() {
-                    @Override public void run() { core.loadInput(query); }
+                core.inputCoordinator().prepareSubmittedNavigation(new Runnable() {
+                    @Override public void run() { core.startup().loadInput(query); }
                 });
             } else if ("open".equals(host)) {
-                core.prepareSubmittedNavigation(new Runnable() {
-                    @Override public void run() { core.loadInput(uri.getQueryParameter("url")); }
+                core.inputCoordinator().prepareSubmittedNavigation(new Runnable() {
+                    @Override public void run() { core.startup().loadInput(uri.getQueryParameter("url")); }
                 });
             } else if ("bookmarks".equals(host)) {
                 core.librarySheet().openBookmarkManager(null);
@@ -498,10 +498,10 @@ final class NavigationRequestController {
 
     void openConfiguredHome() {
         String target = configuredHomeUrl();
-        if (core.isHomeUrl(target)) core.showHome();
+        if (core.isHomeUrl(target)) core.startup().showHome();
         else {
             core.tabs().updateCurrentTab(target, "主页");
-            core.loadInput(target);
+            core.startup().loadInput(target);
         }
     }
 

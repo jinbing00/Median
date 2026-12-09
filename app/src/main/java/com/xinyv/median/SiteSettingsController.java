@@ -79,7 +79,7 @@ final class SiteSettingsController {
     void refreshHomeAfterLibraryChange() {
         core.cachedHomeKey = "";
         core.renderedHomeKeys.clear();
-        if (core.isHomeUrl(core.currentPageUrl)) core.showHome();
+        if (core.isHomeUrl(core.currentPageUrl)) core.startup().showHome();
     }
 
     void beginBackupExport() {

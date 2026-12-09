@@ -173,7 +173,7 @@ final class SearchController {
                 }
                 setSearchEngine(values[which]);
                 dialog.dismiss();
-                if (core.isHomeUrl(core.currentPageUrl)) core.showHome();
+                if (core.isHomeUrl(core.currentPageUrl)) core.startup().showHome();
                 core.continueSettingsPanel(returnAction);
             }
         }).setNegativeButton("取消", back).setOnCancelListener(back).show();
@@ -205,7 +205,7 @@ final class SearchController {
             @Override public void onClick(DialogInterface dialog, int which) {
                 if (which == 0) {
                     setSearchEngine(engine.id);
-                    if (core.isHomeUrl(core.currentPageUrl)) core.showHome();
+                    if (core.isHomeUrl(core.currentPageUrl)) core.startup().showHome();
                     showCustomSearchList(returnAction);
                 } else if (which == 1) {
                     showCustomSearchEditor(engine, returnAction);
@@ -227,7 +227,7 @@ final class SearchController {
                         core.searchEngines.delete(engine.id);
                         if (engine.id.equals(core.searchEngine)) setSearchEngine("google");
                         core.cachedHomeKey = "";
-                        if (core.isHomeUrl(core.currentPageUrl)) core.showHome();
+                        if (core.isHomeUrl(core.currentPageUrl)) core.startup().showHome();
                         showCustomSearchList(returnAction);
                     }
                 }).setNegativeButton("取消", new DialogInterface.OnClickListener() {
@@ -278,7 +278,7 @@ final class SearchController {
                 if (saved == null) { core.toast("无法保存搜索引擎"); return; }
                 if (existing == null) setSearchEngine(saved.id);
                 core.cachedHomeKey = "";
-                if (core.isHomeUrl(core.currentPageUrl)) core.showHome();
+                if (core.isHomeUrl(core.currentPageUrl)) core.startup().showHome();
                 dialog.dismiss();
                 showCustomSearchList(returnAction);
             }

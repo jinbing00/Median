@@ -192,7 +192,7 @@ final class PageToolsController {
                     core.nav().prepareOfflineDestination(core.webView, offlineUrl);
                     core.webView.loadUrl(offlineUrl);
                 }
-                else if (which == 1) core.loadInput(entry.url);
+                else if (which == 1) core.startup().loadInput(entry.url);
                 else if (which == 2) {
                     Intent share = new Intent(Intent.ACTION_SEND);
                     share.setType("application/x-mimearchive");
