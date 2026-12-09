@@ -309,8 +309,8 @@ final class BackupController {
         value.put("night", core.nightMode);
         value.put("httpsOnly", core.httpsOnly);
         value.put("restoreTabs", core.restoreTabs);
-        value.put("homeOpenMode", core.homeOpenMode());
-        value.put("homeCustomUrl", core.normalizeConfiguredHomeUrl(core.prefs.getString("home_custom_url", "")));
+        value.put("homeOpenMode", core.nav().homeOpenMode());
+        value.put("homeCustomUrl", core.nav().normalizeConfiguredHomeUrl(core.prefs.getString("home_custom_url", "")));
         value.put("thirdPartyCookies", core.acceptThirdPartyCookies);
         value.put("searchEngine", core.searchEngine);
         List<SearchEngineStore.Engine> customEngines = core.searchEngines.customEngines();
@@ -426,7 +426,7 @@ final class BackupController {
         JSONArray restoredCustomEngines = value.optJSONArray("customSearchEngines");
         boolean legacyRestoreTabs = value.optBoolean("restoreTabs", false);
         String restoredOpenMode = HomeOpenPolicy.normalize(value.optString("homeOpenMode", ""), legacyRestoreTabs);
-        String restoredHomeUrl = core.normalizeConfiguredHomeUrl(value.optString("homeCustomUrl", ""));
+        String restoredHomeUrl = core.nav().normalizeConfiguredHomeUrl(value.optString("homeCustomUrl", ""));
         if (HomeOpenPolicy.OPEN_CUSTOM_URL.equals(restoredOpenMode) && restoredHomeUrl.length() == 0)
             restoredOpenMode = HomeOpenPolicy.OPEN_HOME;
         String restoredCustomHtml = CustomHomeHtml.clean(value.optString("homeCustomHtml", ""));

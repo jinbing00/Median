@@ -69,12 +69,12 @@ final class UserScriptNetwork {
         int requestedTimeout = args.optInt("to", 0);
         boolean bodyShapeOkay = requestData.length() <= (SCRIPT_XHR_MAX_REQUEST_BYTES * 4 / 3 + 4096);
         boolean timeoutOkay = requestedTimeout <= SCRIPT_XHR_MAX_TIMEOUT_MS;
-        boolean allowed = !closed && callbackId.matches("[A-Za-z0-9_-]{1,96}") && isHttpUrl(url) &&
+        boolean allowed = !closed && callbackId.matches("[A-Za-z0-9_-]{1,96}") && BrowserCore.isHttpUrl(url) &&
                 bodyShapeOkay && timeoutOkay && core.canConnectUserScript(scriptId, url, pageUrl) &&
                 tryAcquireScriptRequest(token, scriptId);
         if (allowed) startScriptRequest(source, token, scriptId, callbackId, args, pageUrl,
                 documentGeneration);
-        return allowed ? bridgeOk(true) : bridgeError(bodyShapeOkay && timeoutOkay ?
+        return allowed ? BrowserCore.bridgeOk(true) : BrowserCore.bridgeError(bodyShapeOkay && timeoutOkay ?
                 "@connect denied or too many requests" : "request limits exceeded");
     }
 
@@ -127,7 +127,7 @@ final class UserScriptNetwork {
     }
 
     String handleCookie(String pageUrl, JSONObject args) {
-        if (closed) return bridgeError("cookie failed");
+        if (closed) return BrowserCore.bridgeError("cookie failed");
         try {
             URL page = NetworkSecurity.parseHttpUrl(pageUrl);
             String host = NetworkSecurity.normalizedHost(page);
@@ -155,10 +155,10 @@ final class UserScriptNetwork {
             String path = details.optString("path", "/");
             String domain = details.optString("domain", "").trim().toLowerCase(Locale.US);
             if (!name.matches("[!#$%&'*+.^_`|~0-9A-Za-z-]{1,256}") || !safeCookiePart(value, false) ||
-                    !safeCookiePart(path, true)) return bridgeError("invalid cookie");
+                    !safeCookiePart(path, true)) return BrowserCore.bridgeError("invalid cookie");
             if (domain.startsWith(".")) domain = domain.substring(1);
             if (domain.length() > 0 && !(host.equals(domain) || host.endsWith("." + domain)))
-                return bridgeError("cookie domain denied");
+                return BrowserCore.bridgeError("cookie domain denied");
             StringBuilder cookie = new StringBuilder(name).append('=');
             if (!"delete".equals(operation)) cookie.append(value);
             cookie.append("; Path=").append(path);
@@ -175,12 +175,12 @@ final class UserScriptNetwork {
                 else if ("lax".equalsIgnoreCase(sameSite)) cookie.append("; SameSite=Lax");
                 else if ("none".equalsIgnoreCase(sameSite) && details.optBoolean("secure", false)) cookie.append("; SameSite=None");
             }
-            if (!"set".equals(operation) && !"delete".equals(operation)) return bridgeError("unknown cookie action");
+            if (!"set".equals(operation) && !"delete".equals(operation)) return BrowserCore.bridgeError("unknown cookie action");
             manager.setCookie(pageUrl, cookie.toString());
             core.scheduleCookieFlush();
-            return bridgeOk(true);
+            return BrowserCore.bridgeOk(true);
         } catch (Exception error) {
-            return bridgeError("cookie failed");
+            return BrowserCore.bridgeError("cookie failed");
         }
     }
 
@@ -466,23 +466,6 @@ final class UserScriptNetwork {
             }
         }
         return out.toString();
-    }
-
-    private static String bridgeOk(boolean ok) {
-        try { return new JSONObject().put("ok", ok).toString(); }
-        catch (Exception ignored) { return ok ? "{\"ok\":true}" : "{\"ok\":false}"; }
-    }
-
-    private static String bridgeError(String error) {
-        try { return new JSONObject().put("ok", false).put("error", error).toString(); }
-        catch (Exception ignored) { return "{\"ok\":false}"; }
-    }
-
-    private static boolean isHttpUrl(String value) {
-        try {
-            URL parsed = NetworkSecurity.parseHttpUrl(value);
-            return !"median.invalid".equalsIgnoreCase(parsed.getHost());
-        } catch (Exception ignored) { return false; }
     }
 
 }

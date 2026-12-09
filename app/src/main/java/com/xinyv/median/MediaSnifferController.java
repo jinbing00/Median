@@ -135,10 +135,10 @@ final class MediaSnifferController {
     MediaSnifferController(BrowserCore core) { this.core = core; }
 
     static String mediaRequestHint(Map<String, String> headers, String accept) {
-        String destination = BrowserCore.requestHeader(headers, "Sec-Fetch-Dest");
+        String destination = NavigationRequestController.requestHeader(headers, "Sec-Fetch-Dest");
         if ("video".equalsIgnoreCase(destination)) return "video/*";
         if ("audio".equalsIgnoreCase(destination)) return "audio/*";
-        String range = BrowserCore.requestHeader(headers, "Range");
+        String range = NavigationRequestController.requestHeader(headers, "Range");
         if (range.regionMatches(true, 0, "bytes=", 0, 6) &&
                 (accept == null || accept.length() == 0 || "*/*".equals(accept.trim())))
             return "application/x-median-range";

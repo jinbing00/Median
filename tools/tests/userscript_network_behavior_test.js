@@ -51,6 +51,9 @@ class BrowserCore {
  boolean canConnectUserScript(String s, String u, String p) { return false; }
  boolean isCurrentScriptRequestDocument(WebView v, String t, String s, long g) { return false; }
  void scheduleCookieFlush() {}
+ static String bridgeOk(boolean ok) { try { return new JSONObject().put("ok", ok).toString(); } catch (Exception x) { return ok ? "{\"ok\":true}" : "{\"ok\":false}"; } }
+ static String bridgeError(String error) { try { return new JSONObject().put("ok", false).put("error", error).toString(); } catch (Exception x) { return "{\"ok\":false}"; } }
+ static boolean isHttpUrl(String value) { try { java.net.URL parsed = NetworkSecurity.parseHttpUrl(value); return !"median.invalid".equalsIgnoreCase(parsed.getHost()); } catch (Exception x) { return false; } }
 }
 public final class UserScriptNetworkRegression {
  private static final String TOKEN="0123456789abcdef0123456789abcdef",SCRIPT="test-script",PAGE="https://page.test/page#fragment",TARGET="https://one.test/data";

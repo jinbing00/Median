@@ -210,7 +210,7 @@ final class MenuSheetController {
                 "HTTPS 优先",
                 "清理跟踪参数",
                 "第三方 Cookie",
-                "启动时\n" + core.homeOpenBehaviorLabel(),
+                "启动时\n" + core.nav().homeOpenBehaviorLabel(),
                 "默认搜索\n" + core.search().searchEngineLabel(),
                 "沉浸式滚动栏\n下滑隐藏顶栏和底栏，上滑显示"
         };

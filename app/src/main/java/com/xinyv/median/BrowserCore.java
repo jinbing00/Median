@@ -118,7 +118,7 @@ public class BrowserCore extends Activity implements Runnable {
     private static final String QR_URL = "https://median.invalid/scan";
     protected static final String STATE_WEBVIEW = "median.webview.state";
     protected static final String STATE_TABS = "median.tabs.state";
-    private static final String PREF_STARTUP_DIAGNOSTIC = "startup_diagnostic_v1";
+    static final String PREF_STARTUP_DIAGNOSTIC = "startup_diagnostic_v1";
     static final int MAX_TABS = 64;
     // Via retains the current page plus three before and two after it, and drops a retained
     // page once it has been idle for five minutes. Apply the same rule to the tab list so a
@@ -129,20 +129,20 @@ public class BrowserCore extends Activity implements Runnable {
     // A cold Chromium provider can take longer than one frame to dispatch its first callback.
     // Retrying at 450 ms often opens a second socket before the original request is accepted;
     // wait long enough for the normal acknowledgement path and keep the retry one-shot.
-    private static final long INITIAL_NAVIGATION_ACK_MS = 1400L;
+    static final long INITIAL_NAVIGATION_ACK_MS = 1400L;
     static final int MAX_WEBVIEW_STATE_BYTES = 262144;
     static final int MAX_TAB_METADATA_BYTES = 262144;
     static final int MAX_SAVED_TAB_URL_CHARS = 16384;
     static final int MAX_SAVED_TAB_TITLE_CHARS = 256;
     // The bridge is transported through window.prompt. Reject oversized messages before
     // JSONObject allocates a tree on the UI thread.
-    private static final byte[] EMPTY_RESPONSE = new byte[0];
+    static final byte[] EMPTY_RESPONSE = new byte[0];
     protected static final String MODE_PERFORMANCE = "performance";
     protected static final String MODE_STANDARD = "standard";
     protected static final String MODE_POWER_SAVE = "power_save";
 
     // Track user navigation to prevent unwanted home page redirects
-    private boolean userHasNavigated = false;
+    boolean userHasNavigated = false;
     static final int SHEET_ROW_NAVIGATE = 0;
     static final int SHEET_ROW_ACTION = 1;
     protected static final int SHEET_ROW_TOGGLE_OFF = 2;
@@ -189,7 +189,7 @@ public class BrowserCore extends Activity implements Runnable {
     EditText addressBar;
     HomeSearchOverlayController homeSearchController;
     private DownloadToolkit downloadToolkit;
-    private ExternalNavigationController externalNavigation;
+    ExternalNavigationController externalNavigation;
     LibrarySheetController librarySheet;
     MenuSheetController menuSheet;
     ProtectionController protection;
@@ -215,7 +215,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected ExecutorService startupExecutor;
     protected StartupDataLoader startupDataLoader;
     private ExecutorService webViewStartupExecutor;
-    private String webViewStartupDiagnostic = "兼容初始化";
+    String webViewStartupDiagnostic = "兼容初始化";
     protected ThreadPoolExecutor navigationExecutor;
     protected ExecutorService scriptExecutor;
     protected ExecutorService scriptNetworkExecutor;
@@ -223,8 +223,8 @@ public class BrowserCore extends Activity implements Runnable {
     protected boolean activityResumed;
     protected volatile boolean activityDestroyed;
     protected boolean startupReady;
-    private final long startupStartedAt = SystemClock.elapsedRealtime();
-    private long startupReadyAt;
+    final long startupStartedAt = SystemClock.elapsedRealtime();
+    long startupReadyAt;
     long startupNavigationAt;
     protected final StartupReadiness startupReadiness = new StartupReadiness(
             StartupReadiness.VIEW | StartupReadiness.DATA | StartupReadiness.FILTERS | StartupReadiness.RESUMED);
@@ -566,8 +566,8 @@ public class BrowserCore extends Activity implements Runnable {
                     @Override public void onConnectionHintsReady(ConnectionHintsStore hints) {
                         if (activityDestroyed || exitDataCleared || !connectionHints.publishRestored(hints)) return;
                         if (webView != null && !pageFinished && isNetworkPage(currentPageUrl)) {
-                            prepareNavigationConnections(currentPageUrl);
-                            installConnectionHintScript(webView, currentPageUrl, true);
+                            connectionHints.prepareNavigationConnections(currentPageUrl);
+                            connectionHints.installConnectionHintScript(webView, currentPageUrl, true);
                         }
                     }
 
@@ -646,16 +646,16 @@ public class BrowserCore extends Activity implements Runnable {
             } else if (isNetworkPage(active.url)) {
                 currentPageUrl = active.url;
                 currentPageHost = hostOf(active.url);
-                prepareNetworkDestination(webView, active.url, currentPageHost);
-                watchInitialNetworkNavigation(webView, active.url);
-            } else if (isOfflineUrl(active.url)) {
+                nav().prepareNetworkDestination(webView, active.url, currentPageHost);
+                nav().watchInitialNetworkNavigation(webView, active.url);
+            } else if (navigationCoordinator().isOfflineUrl(active.url)) {
                 currentPageUrl = active.url;
                 currentPageHost = "";
-                prepareOfflineDestination(webView, active.url);
+                nav().prepareOfflineDestination(webView, active.url);
             } else {
                 currentPageUrl = active.url;
                 currentPageHost = "";
-                applyPageAccessPolicy(webView, active.url);
+                nav().applyPageAccessPolicy(webView, active.url);
                 appliedSiteSettings.remove(webView);
             }
         } else if (restoredTabs) {
@@ -664,13 +664,13 @@ public class BrowserCore extends Activity implements Runnable {
             startupSessionPending = false;
             if (isHomeUrl(active.url)) showHome();
             else if (isQrScannerUrl(active.url)) showQrScannerPage();
-            else loadNetworkUrl(webView, active.url);
+            else nav().loadNetworkUrl(webView, active.url);
         } else {
             startupSessionPending = restoreTabs && dataStore == null;
             if (!restoreStartupSession()) {
-                active.url = configuredHomeUrl();
+                active.url = nav().configuredHomeUrl();
                 if (isHomeUrl(active.url)) showHome();
-                else loadNetworkUrl(webView, active.url);
+                else nav().loadNetworkUrl(webView, active.url);
             }
         }
         requestChromeUpdate();
@@ -694,7 +694,7 @@ public class BrowserCore extends Activity implements Runnable {
         chrome().bindWebViewToTab(active, webView);
         active.lastActiveAt = SystemClock.uptimeMillis();
         if (isHomeUrl(active.url)) showHome();
-        else loadNetworkUrl(webView, active.url);
+        else nav().loadNetworkUrl(webView, active.url);
         return true;
     }
 
@@ -715,7 +715,7 @@ public class BrowserCore extends Activity implements Runnable {
         // Only apply settings or show home if the current page matches what WebView is actually showing
         // AND the user hasn't navigated away from the initial state
         String actualUrl = webView.getUrl();
-        if (!pageFinished && isNetworkPage(currentPageUrl)) prepareNavigationConnections(currentPageUrl);
+        if (!pageFinished && isNetworkPage(currentPageUrl)) connectionHints.prepareNavigationConnections(currentPageUrl);
         if (isNetworkPage(currentPageUrl) && isNetworkPage(actualUrl)) {
             applySiteSettings(webView, currentPageHost);
         } else if (!userHasNavigated && isHomeUrl(currentPageUrl) && isHomeUrl(actualUrl)) {
@@ -955,7 +955,7 @@ public class BrowserCore extends Activity implements Runnable {
                     renderedHomeKeys.remove(webView);
                     showHome();
                 } else if (isQrScannerUrl(currentPageUrl)) showQrScannerPage();
-                else reloadWebView(webView);
+                else nav().reloadWebView(webView);
             }
         });
         refreshButton.setOnLongClickListener(new View.OnLongClickListener() {
@@ -972,18 +972,18 @@ public class BrowserCore extends Activity implements Runnable {
         backButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (webView != null && webView.canGoBack()) {
-                    goBackWebView(webView);
+                    nav().goBackWebView(webView);
                     scheduleRestoredHomeRepair(webView);
                 }
             }
         });
         forwardButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (webView != null && webView.canGoForward()) goForwardWebView(webView);
+                if (webView != null && webView.canGoForward()) nav().goForwardWebView(webView);
             }
         });
         home.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openConfiguredHome(); }
+            @Override public void onClick(View v) { nav().openConfiguredHome(); }
         });
         home.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View v) { tabs().newTab(); return true; }
@@ -1100,710 +1100,57 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception ignored) { return false; }
     }
 
-    WebResourceResponse interceptRequest(WebView source, String requestUrl) {
-        Uri uri = null;
-        try { uri = Uri.parse(requestUrl); } catch (RuntimeException ignored) {}
-        WebResourceResponse homeAsset = interceptHomeAsset(source, uri);
-        if (homeAsset != null) return homeAsset;
-        String pageHost = chrome().pageHostFor(source);
-        if (cachedAdBlockActive(source, pageHost) &&
-                (uri == null ? adBlock.shouldBlock(requestUrl, pageHost) : adBlock.shouldBlock(uri, pageHost))) {
-            return blockedResponse();
-        }
-        media().observeMediaIfLikely(source, uri, "", pageHost);
-        return null;
-    }
 
-    WebResourceResponse interceptRequest(WebView source, Uri requestUri) {
-        WebResourceResponse homeAsset = interceptHomeAsset(source, requestUri);
-        if (homeAsset != null) return homeAsset;
-        String pageHost = chrome().pageHostFor(source);
-        if (cachedAdBlockActive(source, pageHost) && adBlock.shouldBlock(requestUri, pageHost)) {
-            return blockedResponse();
-        }
-        media().observeMediaIfLikely(source, requestUri, "", pageHost);
-        return null;
-    }
 
-    WebResourceResponse interceptRequest(WebView source, WebResourceRequest request) {
-        Uri requestUri = request.getUrl();
-        boolean mainFrame = request.isForMainFrame();
-        WebResourceResponse homeAsset = interceptHomeAsset(source, requestUri);
-        if (homeAsset != null) return homeAsset;
-        if (customHomeViews.contains(source) && !mainFrame && requestUri != null &&
-                ("http".equalsIgnoreCase(requestUri.getScheme()) || "https".equalsIgnoreCase(requestUri.getScheme())) &&
-                !"median.invalid".equalsIgnoreCase(requestUri.getHost())) return blockedResponse();
-        String pageHost = chrome().pageHostFor(source);
-        // The context only applies to the main-frame request that starts a navigation. Avoid
-        // taking its synchronized lock for every image/script/font/subframe callback; busy pages
-        // can dispatch hundreds of those while the navigation ticket remains untouched.
-        MainFrameNavigationContext navigationContext = mainFrame ? mainFrameNavigationContexts.get(source) : null;
-        MainFrameNavigationContext.Snapshot initiating = mainFrame &&
-                navigationContext != null && requestUri != null
-                ? navigationContext.take(requestUri.toString(), true) : null;
-        NavigationGestureGuard gestureGuard = mainFrame ? navigationGestureGuards.get(source) : null;
-        // Request callbacks run off the UI thread. Read only cached source state here;
-        // WebView.getUrl() is forbidden and destination settings may already be applied.
-        String sourceDocument = "";
-        long requestAt = mainFrame ? SystemClock.uptimeMillis() : 0L;
-        if (mainFrame) {
-            sourceDocument = popupSourceDocuments.get(source);
-            if (sourceDocument == null || sourceDocument.length() == 0)
-                sourceDocument = navigationSourceDocuments.get(source);
-            if (sourceDocument == null) sourceDocument = "";
-            if (gestureGuard != null)
-                sourceDocument = gestureGuard.navigationSourceDocument(sourceDocument, requestAt);
-        }
-        String sourceHost = mainFrame ? hostOf(sourceDocument) : "";
-        String ruleHost = initiating != null ? initiating.sourceHost :
-                mainFrame && sourceHost.length() > 0 ? sourceHost : pageHost;
-        boolean adBlockActive = initiating != null ? initiating.protectionEnabled && adBlockEnabled :
-                mainFrame && sourceHost.length() > 0 ? navigationProtectionActive(sourceHost) :
-                        cachedAdBlockActive(source, pageHost);
-        // Request.getRequestHeaders() crosses the WebView provider boundary. Read it for rules
-        // that need resource type and for a narrow set of extensionless media endpoints. The
-        // performance preset never changes blocking or navigation protection.
-        boolean readAccept = shouldReadAcceptHeader(requestUri, mainFrame);
-        // Only extensionless media header probes need URL classification before blocking.
-        // Reuse that result after blocking; ordinary static assets are scanned just once and
-        // blocked assets never pay for optional media discovery.
-        boolean mediaUrlClassified = source == webView && !mainFrame && requestUri != null && readAccept;
-        boolean inspectMedia = mediaUrlClassified && MediaResourceSniffer.isLikelyMediaRequest(
-                requestUri.getEncodedPath(), requestUri.getEncodedQuery(), "");
-        boolean mediaHeaderNeeded = mediaUrlClassified && MediaResourceSniffer.shouldProbeMediaHeaders(
-                requestUri.getEncodedPath(), requestUri.getEncodedQuery(), inspectMedia);
-        boolean needHeaders = mainFrame ||
-                (adBlockActive && adBlock.requiresRequestHeaders() && readAccept) ||
-                mediaHeaderNeeded;
-        Map<String, String> requestHeaders = needHeaders ? request.getRequestHeaders() : null;
-        String accept = readAccept ? requestHeader(requestHeaders, "Accept") : "";
-        if (adBlockActive && adBlock.shouldBlock(requestUri, ruleHost, accept, mainFrame)) {
-            boolean preserveDocument = mainFrame && gestureGuard != null && requestUri != null &&
-                    gestureGuard.shouldBlockNavigation(sourceDocument, requestUri.toString(), request.hasGesture(),
-                            request.isRedirect(), requestAt);
-            if (preserveDocument)
-                gestureGuard.onNavigationBlocked(sourceDocument, requestUri.toString(), requestAt);
-            return preserveDocument ? blockedNavigationResponse() : blockedResponse();
-        }
-        if (mainFrame && adBlockActive && gestureGuard != null && requestUri != null) {
-            String targetUrl = requestUri.toString();
-            if (gestureGuard.shouldBlockNavigation(sourceDocument, targetUrl, request.hasGesture(),
-                    request.isRedirect(), requestAt) &&
-                    !adBlock.isExplicitlyAllowed(requestUri, ruleHost, "text/html", true)) {
-                gestureGuard.onNavigationBlocked(sourceDocument, targetUrl, requestAt);
-                return blockedNavigationResponse();
-            }
-            gestureGuard.onNavigationAccepted(sourceDocument, targetUrl, request.hasGesture(),
-                    request.isRedirect(), requestAt);
-        }
-        if (source == webView && requestUri != null) {
-            if (!mediaUrlClassified) inspectMedia = MediaResourceSniffer.isLikelyMediaRequest(
-                    requestUri.getEncodedPath(), requestUri.getEncodedQuery(), "");
-            String mediaHint = media().mediaRequestHint(requestHeaders, accept);
-            if (inspectMedia || MediaResourceSniffer.isMediaMimeHint(mediaHint))
-                media().observeMediaCandidate(source, requestUri, mediaHint, pageHost);
-        }
-        return null;
-    }
 
-    private boolean cachedAdBlockActive(WebView source, String pageHost) {
-        if (source == null) return isAdBlockActiveForHost(pageHost);
-        Boolean cached = adBlockActiveByView.get(source);
-        if (cached != null) return cached.booleanValue();
-        boolean active = isAdBlockActiveForHost(pageHost);
-        adBlockActiveByView.put(source, Boolean.valueOf(active));
-        return active;
-    }
 
-    static String requestHeader(Map<String, String> headers, String wanted) {
-        if (headers == null || headers.size() == 0) return "";
-        String exact = headers.get(wanted);
-        if (exact != null) return exact;
-        for (Map.Entry<String, String> entry : headers.entrySet()) {
-            if (wanted.equalsIgnoreCase(entry.getKey())) return entry.getValue() == null ? "" : entry.getValue();
-        }
-        return "";
-    }
 
-    private static boolean shouldReadAcceptHeader(Uri uri, boolean mainFrame) {
-        if (mainFrame) return true;
-        if (uri == null) return false;
-        // Keep this request-interception filter allocation-free for the common static assets.
-        // Encoded paths are sufficient for suffix classification and avoid Uri's decode step.
-        String path = uri.getEncodedPath();
-        if (path == null) return true;
-        return !(endsWithIgnoreCase(path, ".png") || endsWithIgnoreCase(path, ".jpg") ||
-                endsWithIgnoreCase(path, ".jpeg") || endsWithIgnoreCase(path, ".gif") ||
-                endsWithIgnoreCase(path, ".webp") || endsWithIgnoreCase(path, ".svg") ||
-                endsWithIgnoreCase(path, ".avif") || endsWithIgnoreCase(path, ".css") ||
-                endsWithIgnoreCase(path, ".js") || endsWithIgnoreCase(path, ".mjs") ||
-                endsWithIgnoreCase(path, ".woff") || endsWithIgnoreCase(path, ".woff2") ||
-                endsWithIgnoreCase(path, ".ttf") || endsWithIgnoreCase(path, ".otf") ||
-                endsWithIgnoreCase(path, ".ico") || endsWithIgnoreCase(path, ".json") ||
-                endsWithIgnoreCase(path, ".xml") || endsWithIgnoreCase(path, ".rss") ||
-                endsWithIgnoreCase(path, ".atom") || endsWithIgnoreCase(path, ".html") ||
-                endsWithIgnoreCase(path, ".htm") || endsWithIgnoreCase(path, ".mp4") ||
-                endsWithIgnoreCase(path, ".webm") || endsWithIgnoreCase(path, ".m3u8") ||
-                endsWithIgnoreCase(path, ".mpd") || endsWithIgnoreCase(path, ".mp3") ||
-                endsWithIgnoreCase(path, ".m4a") || endsWithIgnoreCase(path, ".aac") ||
-                endsWithIgnoreCase(path, ".ogg") || endsWithIgnoreCase(path, ".opus") ||
-                endsWithIgnoreCase(path, ".wav") || endsWithIgnoreCase(path, ".m4s") ||
-                endsWithIgnoreCase(path, ".ts"));
-    }
 
-    private static boolean endsWithIgnoreCase(String value, String suffix) {
-        int start = value.length() - suffix.length();
-        return start >= 0 && value.regionMatches(true, start, suffix, 0, suffix.length());
-    }
 
-    /** Copies WebView-owned icon pixels before handing the bounded write to the worker queue. */
-    void cacheFavicon(final String host, android.graphics.Bitmap icon) {
-        if (icon == null || host == null || host.length() == 0 || favicons == null ||
-                scriptNetworkExecutor == null || scriptNetworkExecutor.isShutdown()) return;
-        final android.graphics.Bitmap copy;
-        try { copy = icon.copy(android.graphics.Bitmap.Config.ARGB_8888, false); }
-        catch (RuntimeException error) { return; }
-        if (!executeTask(scriptNetworkExecutor, new Runnable() {
-            @Override public void run() {
-                boolean stored = false;
-                try {
-                    // File metadata checks can block on cold storage; keep them off the UI
-                    // callback that receives the page favicon.
-                    if (!activityDestroyed && !favicons.has(host)) stored = favicons.put(host, copy);
-                } finally { copy.recycle(); }
-                if (stored && !activityDestroyed) uiHandler.post(new Runnable() {
-                    @Override public void run() {
-                        if (!activityDestroyed && webView != null && isHomeUrl(webView.getUrl()))
-                            refreshHomeFavicon(webView, host);
-                    }
-                });
-            }
-        })) {
-            copy.recycle();
-        }
-    }
 
-    private WebResourceResponse interceptHomeAsset(WebView source, Uri uri) {
-        if (source == null || uri == null || !trustedHomeViews.contains(source) ||
-                !"https".equalsIgnoreCase(uri.getScheme()) || !"median.invalid".equalsIgnoreCase(uri.getHost())) return null;
-        if ("/home-custom".equals(uri.getPath())) {
-            if (!customHomeViews.contains(source)) return blockedResponse();
-            String html = prefs == null ? "" : prefs.getString("home_custom_html", "");
-            if (!CustomHomeHtml.valid(html)) return blockedResponse();
-            byte[] data = CustomHomeHtml.document(html).getBytes(StandardCharsets.UTF_8);
-            return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(data));
-        }
-        if ("/favicon".equals(uri.getPath())) {
-            InputStream input = favicons == null ? null : favicons.open(uri.getQueryParameter("host"));
-            if (input == null) return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
-                    Collections.<String, String>emptyMap(), new ByteArrayInputStream(EMPTY_RESPONSE));
-            return new WebResourceResponse("image/png", null, input);
-        }
-        if (homeImages == null) return blockedResponse();
-        HomeImageStore.Kind kind;
-        if ("/home-wallpaper".equals(uri.getPath())) kind = HomeImageStore.Kind.WALLPAPER;
-        else if ("/home-logo".equals(uri.getPath())) kind = HomeImageStore.Kind.LOGO;
-        else return null;
-        try {
-            InputStream input = homeImages.open(kind);
-            return input == null ? blockedResponse() : new WebResourceResponse(homeImages.mime(kind), null, input);
-        } catch (Exception ignored) {
-            return blockedResponse();
-        }
-    }
 
-    void scheduleCosmeticInjection(final WebView source, final String pageHost) {
-        if (source == null || pageHost == null || pageHost.length() == 0) return;
-        // YouTube is intentionally excluded from cosmetic filtering because generic selectors
-        // can interfere with its player. Avoid even scheduling an empty cleanup script there.
-        if (!adBlock.cosmeticFilteringAllowed(pageHost)) return;
-        final String documentUrl = startedPageUrls.get(source);
-        if (documentUrl == null || !isNetworkPage(documentUrl)) return;
-        // Generic subscription selectors are useful after the document has painted, but a large
-        // CSS payload can compete with the first interactive frame. Explicit user selectors keep
-        // their document-start path; generic selectors yield briefly to first paint.
-        final long uiDelay = adBlock.requiresEarlyCosmetic(pageHost) ? 0L : 120L;
-        final Object ticket = new Object();
-        if (cosmeticInjected.putIfAbsent(source, ticket) != null) return;
-        if (!executeTask(navigationExecutor, new Runnable() {
-            @Override public void run() {
-                if (cosmeticInjected.get(source) != ticket || activityDestroyed ||
-                        !documentUrl.equals(startedPageUrls.get(source)) ||
-                        !pageHost.equalsIgnoreCase(chrome().pageHostFor(source))) {
-                    cosmeticInjected.remove(source, ticket);
-                    return;
-                }
-                final String css = adBlock.cosmeticCssForHost(pageHost);
-                // Quote and assemble the payload off the UI thread. JSONObject.quote scans the
-                // whole CSS string and was visible as a main-thread hitch on large subscriptions.
-                final String script = "(function(){var u=" + JSONObject.quote(documentUrl) + ",c=" + JSONObject.quote(css) +
-                        ",n=0;function f(){if(location.href.split('#')[0]!==u)return;var p=document.head||document.documentElement;" +
-                        "if(!p){if(++n<10)setTimeout(f,30);return;}var s=document.getElementById('__median_adblock');" +
-                        "if(!c){if(s)s.remove();return;}if(!s){s=document.createElement('style');s.id='__median_adblock';p.appendChild(s);}if(s.textContent!==c)s.textContent=c;}f();})();";
-                Runnable apply = new Runnable() {
-                    @Override public void run() {
-                        if (cosmeticInjected.get(source) != ticket) return;
-                        if (activityDestroyed || chrome().tabForView(source) == null ||
-                                !documentUrl.equals(startedPageUrls.get(source)) ||
-                                !documentUrl.equals(navigationDocumentUrl(source.getUrl())) ||
-                                !pageHost.equalsIgnoreCase(chrome().pageHostFor(source)) || !isAdBlockActiveForHost(pageHost)) {
-                            cosmeticInjected.remove(source, ticket);
-                            return;
-                        }
-                        try { source.evaluateJavascript(script, null); }
-                        catch (RuntimeException ignored) { cosmeticInjected.remove(source, ticket); }
-                        // Keep the ticket settled for this document so blocked subresources do not
-                        // enqueue another CSS build.
-                    }
-                };
-                if (uiDelay == 0L) uiHandler.post(apply); else uiHandler.postDelayed(apply, uiDelay);
-            }
-        })) cosmeticInjected.remove(source, ticket);
-    }
 
-    private void refreshCosmeticFilters() {
-        if (activityDestroyed) return;
-        for (BrowserTab tab : tabs().list) {
-            WebView source = tab.liveView;
-            if (source == null || !isNetworkPage(source.getUrl())) continue;
-            String host = hostOf(source.getUrl());
-            if (!isAdBlockActiveForHost(host)) continue;
-            cosmeticInjected.remove(source);
-            scheduleCosmeticInjection(source, host);
-        }
-    }
 
-    private WebResourceResponse blockedResponse() {
-        return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(EMPTY_RESPONSE));
-    }
 
-    private WebResourceResponse blockedNavigationResponse() {
-        // A 204 cancels main-frame navigation without committing an empty replacement
-        // document. This also covers POST requests that skip the override callback.
-        return new WebResourceResponse("text/plain", "UTF-8", 204, "No Content",
-                Collections.<String, String>emptyMap(), new ByteArrayInputStream(EMPTY_RESPONSE));
-    }
 
-    void observeNavigationTouch(WebView source, MotionEvent event) {
-        NavigationGestureGuard guard = navigationGestureGuards.get(source);
-        if (guard == null || event == null) return;
-        String document = navigationSourceDocument(source);
-        long now = SystemClock.uptimeMillis();
-        int action = event.getActionMasked();
-        int pointers = event.getPointerCount();
-        if (action == MotionEvent.ACTION_DOWN) {
-            guard.onDown(document, now, event.getX(), event.getY(), pointers);
-        } else if (action == MotionEvent.ACTION_MOVE) {
-            guard.onMove(document, now, event.getX(), event.getY(), pointers);
-        } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
-            guard.reset();
-        } else if (action == MotionEvent.ACTION_UP) {
-            guard.onUp(document, now, pointers);
-        } else if (action == MotionEvent.ACTION_CANCEL) {
-            guard.onCancel(document, now);
-        }
-    }
 
-    String navigationSourceDocument(WebView source) { return navigationCoordinator().navigationSourceDocument(source); }
 
-    void rememberNavigationSourceDocument(WebView source, String url) { navigationCoordinator().rememberNavigationSourceDocument(source, url); }
 
-    String protectedNavigationSourceDocument(WebView source) { return navigationCoordinator().protectedNavigationSourceDocument(source); }
 
-    String navigationSourceHost(WebView source, String document) { return navigationCoordinator().navigationSourceHost(source, document); }
 
-    boolean navigationProtectionActive(String sourceHost) { return navigationCoordinator().navigationProtectionActive(sourceHost); }
 
-    void rememberMainFrameNavigation(WebView source, String targetUrl) { navigationCoordinator().rememberMainFrameNavigation(source, targetUrl); }
 
-    void clearMainFrameRequest(WebView source) { navigationCoordinator().clearMainFrameRequest(source); }
 
-    void clearMainFrameNavigation(WebView source) { navigationCoordinator().clearMainFrameNavigation(source); }
 
-    void retireMainFrameNavigation(WebView source, String url) { navigationCoordinator().retireMainFrameNavigation(source, url); }
 
-    protected void reloadWebView(WebView target) {
-        clearMainFrameNavigation(target);
-        prepareHistoryConnectionHints(target, 0);
-        target.reload();
-    }
 
-    void goBackWebView(WebView target) {
-        clearMainFrameNavigation(target);
-        prepareHistoryConnectionHints(target, -1);
-        target.goBack();
-    }
 
-    void goForwardWebView(WebView target) {
-        clearMainFrameNavigation(target);
-        prepareHistoryConnectionHints(target, 1);
-        target.goForward();
-    }
 
-    private void prepareHistoryConnectionHints(WebView target, int offset) {
-        if (target == null) return;
-        String url = null;
-        if (offset == 0) url = target.getUrl();
-        else {
-            android.webkit.WebBackForwardList history = target.copyBackForwardList();
-            int index = history.getCurrentIndex() + offset;
-            if (index >= 0 && index < history.getSize()) url = history.getItemAtIndex(index).getUrl();
-        }
-        if (isNetworkPage(url)) {
-            prepareNavigationConnections(url);
-            installConnectionHintScript(target, url);
-        } else removeConnectionHintScript(target);
-    }
 
-    boolean shouldBlockPageNavigation(WebView source, String targetUrl, boolean hasGesture,
-                                               boolean serverRedirect) {
-        if (source == null || !isNetworkPage(targetUrl)) return false;
-        String sourceDocument = protectedNavigationSourceDocument(source);
-        String sourceHost = navigationSourceHost(source, sourceDocument);
-        if (!navigationProtectionActive(sourceHost)) return false;
-        Uri target;
-        try { target = Uri.parse(targetUrl); } catch (RuntimeException ignored) { return false; }
-        NavigationGestureGuard guard = navigationGestureGuards.get(source);
-        long navigationAt = SystemClock.uptimeMillis();
-        // Main-frame document rules are evaluated against the page that initiated the request.
-        if (adBlock.shouldBlock(target, sourceHost, "text/html", true)) {
-            if (guard != null && guard.shouldBlockNavigation(sourceDocument, targetUrl, hasGesture,
-                    serverRedirect, navigationAt))
-                guard.onNavigationBlocked(sourceDocument, targetUrl, navigationAt);
-            return true;
-        }
-        if (guard == null ||
-                !guard.shouldBlockNavigation(sourceDocument, targetUrl, hasGesture, serverRedirect,
-                        navigationAt)) return false;
-        // A navigation heuristic must also respect scoped @@ document allow rules.
-        boolean navigationAllowed = adBlock.isExplicitlyAllowed(target, sourceHost, "text/html", true);
-        if (!navigationAllowed)
-            guard.onNavigationBlocked(sourceDocument, targetUrl, navigationAt);
-        return !navigationAllowed;
-    }
 
-    boolean handleNavigation(WebView source, String url) {
-        if (url == null) return false;
-        if (!startupReady && url.startsWith("median://")) {
-            requireStartupReady();
-            return true;
-        }
-        Uri parsed;
-        try { parsed = Uri.parse(url); } catch (RuntimeException ignored) { return true; }
-        if ("median".equalsIgnoreCase(parsed.getScheme())) {
-            if (!InternalNavigationPolicy.canHandleCommand(
-                    source != null && trustedHomeViews.contains(source),
-                    source != null && customHomeViews.contains(source))) {
-                // Internal schemes from ordinary webpages are blocked silently. A legitimate
-                // homepage click must never punish the user because WebView exposed a pending URL.
-                return true;
-            }
-            Uri uri = Uri.parse(url);
-            String host = uri.getHost();
-            if ("engine".equals(host)) {
-                search().setSearchEngine(uri.getQueryParameter("name"));
-            } else if ("search".equals(host)) {
-                final String engine = uri.getQueryParameter("engine");
-                final String query = uri.getQueryParameter("q");
-                search().setSearchEngine(engine);
-                prepareSubmittedNavigation(new Runnable() {
-                    @Override public void run() { loadInput(query); }
-                });
-            } else if ("open".equals(host)) {
-                prepareSubmittedNavigation(new Runnable() {
-                    @Override public void run() { loadInput(uri.getQueryParameter("url")); }
-                });
-            } else if ("bookmarks".equals(host)) {
-                librarySheet().openBookmarkManager(null);
-            } else if ("folders".equals(host)) {
-                librarySheet().openBookmarkManager(null);
-            } else if ("folder".equals(host)) {
-                bookmarkFolderRootBackAction = null;
-                showBookmarkFolder(uri.getQueryParameter("id"));
-            }
-            return true;
-        }
-        if (isReservedInternalHost(url)) {
-            retireMainFrameNavigation(source, url);
-            // Only pages rendered by Median itself may occupy the private internal origin.
-            return !isHomeUrl(url) && !isQrScannerUrl(url);
-        }
-        if (script().looksLikeUserScript(url)) {
-            retireMainFrameNavigation(source, url);
-            script().installScriptFromUrl(url);
-            return true;
-        }
-        if (isNetworkPage(url)) {
-            String cleaned = shouldCleanTracking(hostOf(url)) ? UrlCleaner.cleanTracking(url) : url;
-            if (!url.equals(cleaned)) {
-                loadNetworkUrlFromPage(source, cleaned);
-                toast("已移除跟踪参数");
-                return true;
-            }
-        }
-        if (shouldUpgradeHttp(url)) {
-            loadNetworkUrlFromPage(source, "https://" + url.substring(7));
-            return true;
-        }
-        if (isNetworkPage(url) || "about:blank".equalsIgnoreCase(url) || isOfflineUrl(url)) return false;
-        if (url.regionMatches(true, 0, "data:", 0, 5) || url.regionMatches(true, 0, "about:", 0, 6)) { toast("已阻止网页跳转到不透明内部地址"); return true; }
-        externalNavigation().handleExternalNavigation(url);
-        return true;
-    }
 
-    boolean isOfflineUrl(String url) { return navigationCoordinator().isOfflineUrl(url); }
 
-    protected String homeOpenMode() {
-        return HomeOpenPolicy.normalize(prefs.getString("home_open_mode", ""),
-                prefs.getBoolean("restore_tabs", false));
-    }
 
-    protected String normalizeConfiguredHomeUrl(String raw) {
-        String value = raw == null ? "" : raw.trim();
-        if (value.length() == 0 || value.length() > 2048) return "";
-        if (!OmniboxInput.isExplicitHttpUrl(value)) {
-            if (!OmniboxInput.looksLikeWebAddress(value)) return "";
-            value = OmniboxInput.withDefaultHttpsScheme(value);
-        }
-        try { value = NetworkSecurity.parseHttpUrl(value).toString(); }
-        catch (Exception invalid) { return ""; }
-        if ("median.invalid".equalsIgnoreCase(Uri.parse(value).getHost())) return "";
-        if (shouldUpgradeHttp(value)) value = "https://" + value.substring(7);
-        try { return NetworkSecurity.parseHttpUrl(value).toString(); }
-        catch (Exception invalid) { return ""; }
-    }
 
-    String configuredHomeUrl() {
-        String custom = normalizeConfiguredHomeUrl(prefs.getString("home_custom_url", ""));
-        return HomeOpenPolicy.usesCustomUrl(homeOpenMode(), false, custom) ? custom : HOME_URL;
-    }
 
-    String homeOpenBehaviorLabel() {
-        String mode = homeOpenMode();
-        if (HomeOpenPolicy.KEEP_LAST.equals(mode)) return "保留上一次访问的内容";
-        if (HomeOpenPolicy.OPEN_CUSTOM_URL.equals(mode)) {
-            String custom = normalizeConfiguredHomeUrl(prefs.getString("home_custom_url", ""));
-            return custom.length() == 0 ? "自定义页面（未设置）" : "自定义页面 · " + hostOf(custom);
-        }
-        return "打开主页";
-    }
 
-    protected void openConfiguredHome() {
-        String target = configuredHomeUrl();
-        if (isHomeUrl(target)) showHome();
-        else {
-            tabs().updateCurrentTab(target, "主页");
-            loadInput(target);
-        }
-    }
 
-    /** Applies page-type access independently from performance tuning or the previously visible URL. */
-    void applyPageAccessPolicy(WebView target, String url) {
-        if (target == null) return;
-        boolean offline = isOfflineUrl(url);
-        WebSettings settings = target.getSettings();
-        settings.setAllowContentAccess(offline);
-        settings.setBlockNetworkLoads(offline);
-    }
 
-    /** Restores the trusted local homepage baseline after restrictive site or MHTML settings. */
-    void prepareHomeDestination(WebView target) {
-        if (target == null) return;
-        removeConnectionHintScript(target);
-        clearMainFrameNavigation(target);
-        applyPageAccessPolicy(target, HOME_URL);
-        appliedSiteSettings.remove(target);
-        WebSettings settings = target.getSettings();
-        target.setBackgroundColor(nightMode ? DARK_WEB : WHITE);
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            try { WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false); }
-            catch (RuntimeException ignored) {}
-        }
-        if (Build.VERSION.SDK_INT >= 29) {
-            try { settings.setForceDark(WebSettings.FORCE_DARK_OFF); }
-            catch (RuntimeException ignored) {}
-        }
-        settings.setJavaScriptEnabled(true);
-        settings.setLoadsImagesAutomatically(true);
-        settings.setBlockNetworkImage(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setTextZoom(100);
-    }
 
-    /** MHTML can read only its own provider content and cannot execute archived JavaScript. */
-    void prepareOfflineDestination(WebView target, String url) {
-        if (target == null || !isOfflineUrl(url)) return;
-        removeConnectionHintScript(target);
-        clearMainFrameNavigation(target);
-        applyPageAccessPolicy(target, url);
-        // A cached settings key must never suppress re-applying JavaScript/image policy when the
-        // user returns to the same online host.
-        appliedSiteSettings.remove(target);
-        WebSettings settings = target.getSettings();
-        settings.setJavaScriptEnabled(false);
-        settings.setLoadsImagesAutomatically(true);
-        settings.setBlockNetworkImage(false);
-    }
 
-    /** Clears any offline-page state before WebView accepts an HTTP(S) main-frame request. */
-    void prepareNetworkDestination(WebView target, String url) {
-        if (target == null || !isNetworkPage(url)) return;
-        prepareNetworkDestination(target, url, hostOf(url));
-    }
 
-    void prepareNetworkDestination(WebView target, String url, String host) {
-        trustedHomeViews.remove(target);
-        customHomeViews.remove(target);
-        applyPageAccessPolicy(target, url);
-        applySiteSettings(target, host);
-        installConnectionHintScript(target, url);
-    }
 
-    private void removeConnectionHintScript(WebView target) {
-        connectionHints.removeConnectionHintScript(target);
-    }
 
-    void installConnectionHintScript(WebView target, String url) {
-        connectionHints.installConnectionHintScript(target, url);
-    }
 
-    void installConnectionHintScript(WebView target, String url, boolean applyToCurrentDocument) {
-        connectionHints.installConnectionHintScript(target, url, applyToCurrentDocument);
-    }
 
-    void collectConnectionHints(WebView source, String url, long sequence) {
-        connectionHints.collectConnectionHints(source, url, sequence);
-    }
 
-    void clearConnectionHints() {
-        connectionHints.clearConnectionHints();
-    }
 
-    void prepareNavigationConnections(String url) {
-        connectionHints.prepareNavigationConnections(url);
-    }
 
-    /** Prepares the destination settings before issuing an HTTP(S) navigation. */
-    protected void loadNetworkUrl(WebView target, String url) {
-        clearMainFrameNavigation(target);
-        String host = hostOf(url);
-        loadNetworkUrl(target, url, host, navigationProtectionActive(host));
-    }
 
-    private void loadNetworkUrlFromPage(WebView source, String url) {
-        String sourceHost = navigationSourceHost(source, protectedNavigationSourceDocument(source));
-        navigationCoordinator().rememberAcceptedTouchNavigation(source, url, false, false);
-        loadNetworkUrl(source, url, sourceHost, navigationProtectionActive(sourceHost));
-    }
 
-    protected void loadNetworkUrl(WebView target, String url, String sourceHost, boolean protectionEnabled) {
-        if (target == null || url == null) return;
-        String host = hostOf(url);
-        if (host.length() == 0 || !(url.regionMatches(true, 0, "https://", 0, 8) ||
-                url.regionMatches(true, 0, "http://", 0, 7))) return;
 
-        // Let Chromium prepare its own reusable connection while the destination's settings and
-        // navigation bookkeeping are applied. This is an origin hint for an accepted navigation.
-        prepareNavigationConnections(url);
 
-        // Mark that user has navigated when loading a network URL
-        if (target == webView && !isHomeUrl(url)) {
-            userHasNavigated = true;
-        }
 
-        navigationCoordinator().rememberMainFrameNavigation(target, url, sourceHost, protectionEnabled);
-        prepareNetworkDestination(target, url, host);
-        watchInitialNetworkNavigation(target, url);
-        if (target == webView) {
-            currentPageUrl = url;
-            currentPageHost = host;
-        }
-        startedPageUrls.remove(target);
-        target.loadUrl(url);
-    }
-
-    void watchInitialNetworkNavigation(final WebView target, String url) {
-        if (target == null || target != webView || !startupReady) return;
-        // Every caller has already accepted an HTTP(S) main-frame destination. Re-parsing it into
-        // java.net.URL here only allocates on the first-navigation path and cannot make loadUrl safer.
-        InitialNavigationGuard guard = initialNavigationGuards.get(target);
-        if (guard == null) {
-            InitialNavigationGuard created = new InitialNavigationGuard();
-            InitialNavigationGuard existing = initialNavigationGuards.putIfAbsent(target, created);
-            guard = existing == null ? created : existing;
-        }
-        long generation = guard.arm(url);
-        if (generation != 0L) {
-            if (startupNavigationAt == 0L) startupNavigationAt = SystemClock.elapsedRealtime();
-            // A cold Chromium provider can spend a short interval before it dispatches
-            // onPageStarted. Recovery remains bounded, while startedPageUrls prevents a second
-            // socket once the provider has accepted the request.
-            scheduleInitialNavigationRetry(target, generation, INITIAL_NAVIGATION_ACK_MS);
-        }
-    }
-
-    private void scheduleInitialNavigationRetry(final WebView target, final long generation, long delayMs) {
-        if (generation == 0L) return;
-        uiHandler.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (activityDestroyed || target != webView) return;
-                InitialNavigationGuard guard = initialNavigationGuards.get(target);
-                if (guard == null || guard.pendingGeneration() != generation || !activityResumed) return;
-                // onPageStarted means the provider accepted the document, but it can remain at
-                // the initial 10% progress for a slow origin. Reloading an already-started page
-                // here creates a second connection and is the main source of cold-start stalls.
-                if (startedPageUrls.get(target) != null) return;
-                String providerUrl = target.getUrl();
-                if (target.getProgress() > 10 && providerUrl != null &&
-                        providerUrl.equals(currentPageUrl) && isNetworkPage(providerUrl)) {
-                    // Some WebView versions update getUrl() before dispatching onPageStarted.
-                    // Treat that state as an acknowledgement instead of issuing a duplicate
-                    // socket request during the cold provider window.
-                    if (guard.acknowledge(providerUrl))
-                        recordStartupNavigation("首航已接受", providerUrl);
-                    return;
-                }
-                // Several System WebView builds publish the destination URL before their first
-                // progress callback. That is already an accepted navigation; reloading it here
-                // creates a second socket and can make a cold page appear to take several
-                // seconds. Retire the watchdog and let the provider finish its queued request.
-                if (providerUrl != null && providerUrl.equals(currentPageUrl) &&
-                        isNetworkPage(providerUrl)) {
-                    if (guard.acknowledge(providerUrl))
-                        recordStartupNavigation("首航已接受", providerUrl);
-                    return;
-                }
-                if (!target.isAttachedToWindow()) {
-                    scheduleInitialNavigationRetry(target, generation, 220L);
-                    return;
-                }
-                String retryUrl = guard.claimRetry(generation);
-                if (retryUrl.length() == 0) return;
-                recordStartupNavigation("首航重载", retryUrl);
-                String retryHost = hostOf(retryUrl);
-                clearMainFrameNavigation(target);
-                prepareNetworkDestination(target, retryUrl, retryHost);
-                currentPageUrl = retryUrl;
-                currentPageHost = retryHost;
-                if (retryUrl.equals(target.getUrl())) reloadWebView(target);
-                else target.loadUrl(retryUrl);
-            }
-        }, Math.max(0L, delayMs));
-    }
-
-    /** Persists one privacy-safe cold-start record for the built-in compatibility report. */
-    void recordStartupNavigation(String result, String url) {
-        if (prefs == null || startupNavigationAt == 0L) return;
-        long now = SystemClock.elapsedRealtime();
-        PackageInfo provider = WebView.getCurrentWebViewPackage();
-        String webViewVersion = provider == null ? "未知" : provider.packageName + " " + provider.versionName;
-        String report = result + "\n就绪：" + Math.max(0L, startupReadyAt - startupStartedAt) +
-                " ms · 首次导航：" + Math.max(0L, startupNavigationAt - startupStartedAt) +
-                " ms · 当前：" + Math.max(0L, now - startupStartedAt) + " ms\n目标站点：" +
-                hostOf(url) + "\nSystem WebView：" + webViewVersion + "\n引擎准备：" + webViewStartupDiagnostic +
-                "\n连接准备：" + WebViewNavigationWarmupCompat.getDiagnosticReport();
-        prefs.edit().putString(PREF_STARTUP_DIAGNOSTIC, report).apply();
-    }
 
     // ---- download toolkit ----
     // Bookmark folder tree and history panels live in LibrarySheetController; shared
@@ -1943,7 +1290,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     // External-app policy and intent hygiene live in ExternalNavigationController;
     // the Android/state primitives it needs are read directly from this Activity.
-    private ExternalNavigationController externalNavigation() {
+    ExternalNavigationController externalNavigation() {
         if (externalNavigation == null) {
             externalNavigation = new ExternalNavigationController(this);
         }
@@ -2010,12 +1357,12 @@ public class BrowserCore extends Activity implements Runnable {
         if (explicitHttp || "about:blank".equals(text)) {
             if (explicitHttp) {
                 if (shouldCleanTracking(hostOf(text))) text = UrlCleaner.cleanTracking(text);
-                loadNetworkUrl(webView, text);
+                nav().loadNetworkUrl(webView, text);
             } else {
-                clearMainFrameNavigation(webView);
+                navigationCoordinator().clearMainFrameNavigation(webView);
                 trustedHomeViews.remove(webView);
                 customHomeViews.remove(webView);
-                applyPageAccessPolicy(webView, text);
+                nav().applyPageAccessPolicy(webView, text);
                 currentPageUrl = text;
                 currentPageHost = "";
                 webView.loadUrl(text);
@@ -2024,7 +1371,7 @@ public class BrowserCore extends Activity implements Runnable {
             String candidate;
             try { candidate = NetworkSecurity.parseHttpsUrl(OmniboxInput.withDefaultHttpsScheme(text)).toString(); }
             catch (Exception invalidUrl) { toast("网页地址无效"); return; }
-            loadNetworkUrl(webView, candidate);
+            nav().loadNetworkUrl(webView, candidate);
         } else {
             search().loadSearch(text, searchEngine);
         }
@@ -2037,7 +1384,7 @@ public class BrowserCore extends Activity implements Runnable {
     /** Renders the local home page, optionally resetting stale themed history. */
     void showHome(boolean resetHistory) {
         if (webView == null) return;
-        prepareHomeDestination(webView);
+        nav().prepareHomeDestination(webView);
         currentPageUrl = HOME_URL;
         trustedHomeViews.add(webView);
         HomePageConfig config = homePageConfig();
@@ -2130,7 +1477,7 @@ public class BrowserCore extends Activity implements Runnable {
         }
     }
 
-    private void refreshHomeFavicon(WebView target, String host) {
+    void refreshHomeFavicon(WebView target, String host) {
         if (target == null || host == null || host.length() == 0) return;
         String script = "(function(h){var a=document.querySelectorAll('img[data-favicon-host]'),i,x,f;" +
                 "for(i=0;i<a.length;i++){x=a[i];if(x.getAttribute('data-favicon-host')===h){" +
@@ -2587,11 +1934,11 @@ public class BrowserCore extends Activity implements Runnable {
             maybeStartFastStartup();
             maybeCompleteStartup();
         }
-        refreshCosmeticFilters();
+        nav().refreshCosmeticFilters();
         if (notifyUser) {
             AdBlockEngine.Stats stats = adBlock.getStats();
             toast("过滤器已编译：" + stats.networkRules + " 条网络规则、" + stats.cosmeticRules + " 条外观规则");
-            if (webView != null) reloadWebView(webView);
+            if (webView != null) nav().reloadWebView(webView);
         }
     }
 
@@ -2606,7 +1953,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     /** A compact icon dashboard for the browser menu and settings root. */
 
-    private void showBookmarkList(boolean ignored) { librarySheet().showBookmarkList(ignored); }
+    void showBookmarkList(boolean ignored) { librarySheet().showBookmarkList(ignored); }
 
     void showBookmarkFolder(String requestedId) {
         if (dataStore == null || bookmarkFolders == null) return;
@@ -2748,7 +2095,7 @@ public class BrowserCore extends Activity implements Runnable {
                     siteSettingsStore.clear(host);
                     adBlockActiveByView.clear();
                     applySiteSettings(webView, host);
-                    reloadWebView(webView);
+                    nav().reloadWebView(webView);
                     toast("已重置此网站设置");
                 } else confirmClearCurrentSiteData();
             }
@@ -2876,7 +2223,7 @@ public class BrowserCore extends Activity implements Runnable {
         siteSettingsStore.save(host, settings);
         adBlockActiveByView.clear();
         applySiteSettings(webView, host);
-        reloadWebView(webView);
+        nav().reloadWebView(webView);
         postAfterUiTransition(returnAction);
     }
 
@@ -2887,7 +2234,7 @@ public class BrowserCore extends Activity implements Runnable {
             siteSettingsStore.save(host, settings);
             adBlockActiveByView.clear();
             applySiteSettings(webView, host);
-            reloadWebView(webView);
+            nav().reloadWebView(webView);
             toast("兼容模式已关闭");
             return;
         }
@@ -2901,7 +2248,7 @@ public class BrowserCore extends Activity implements Runnable {
         siteSettingsStore.save(host, settings);
         adBlockActiveByView.clear();
         if (webView != null) applySiteSettings(webView, host);
-        if (reload && webView != null) reloadWebView(webView);
+        if (reload && webView != null) nav().reloadWebView(webView);
         toast("已为此网站启用兼容模式");
     }
 
@@ -2929,7 +2276,7 @@ public class BrowserCore extends Activity implements Runnable {
                 .setPositiveButton("兼容重试", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         enableCompatibilityForHost(host, false);
-                        if (webView != null) loadNetworkUrl(webView, failedUrl);
+                        if (webView != null) nav().loadNetworkUrl(webView, failedUrl);
                     }
                 })
                 .setNegativeButton("取消", null);
@@ -2937,7 +2284,7 @@ public class BrowserCore extends Activity implements Runnable {
             builder.setNeutralButton("HTTP 重试（不安全）", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface dialog, int which) {
                     enableCompatibilityForHost(host, false);
-                    if (webView != null) loadNetworkUrl(webView, "http://" + failedUrl.substring(8));
+                    if (webView != null) nav().loadNetworkUrl(webView, "http://" + failedUrl.substring(8));
                 }
             });
         }
@@ -2966,7 +2313,7 @@ public class BrowserCore extends Activity implements Runnable {
                 settings.textZoom(values[which]);
                 siteSettingsStore.save(host, settings);
                 applySiteSettings(webView, host);
-                reloadWebView(webView);
+                nav().reloadWebView(webView);
                 dialog.dismiss();
                 continueSettingsPanel(returnAction);
             }
@@ -3012,7 +2359,7 @@ public class BrowserCore extends Activity implements Runnable {
                             android.webkit.WebStorage.getInstance().deleteOrigin(origin);
                             android.webkit.GeolocationPermissions.getInstance().clear(origin);
                         }
-                        if (webView != null && host.equalsIgnoreCase(currentHost())) reloadWebView(webView);
+                        if (webView != null && host.equalsIgnoreCase(currentHost())) nav().reloadWebView(webView);
                         toast("此网站数据已清除");
                     }
                 }).setNegativeButton("取消", back).setOnCancelListener(back).show();
@@ -3029,7 +2376,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected void showQrScannerPage() {
         if (webView == null) return;
         WebView source = webView;
-        prepareHomeDestination(source);
+        nav().prepareHomeDestination(source);
         currentPageUrl = QR_URL;
         currentPageHost = "";
         pageHosts.put(source, "");
@@ -3182,7 +2529,7 @@ public class BrowserCore extends Activity implements Runnable {
     private void returnFromQrScanner() {
         if (webView == null) return;
         qrScannerViews.remove(webView);
-        if (isQrScannerUrl(webView.getUrl()) && webView.canGoBack()) goBackWebView(webView);
+        if (isQrScannerUrl(webView.getUrl()) && webView.canGoBack()) nav().goBackWebView(webView);
         else if (isQrScannerUrl(webView.getUrl())) showHome();
     }
 
@@ -3365,7 +2712,7 @@ public class BrowserCore extends Activity implements Runnable {
             @Override public void onItem(int which) {
                 if (which == 0) {
                     String offlineUrl = services.offlinePages().uriFor(entry).toString();
-                    prepareOfflineDestination(webView, offlineUrl);
+                    nav().prepareOfflineDestination(webView, offlineUrl);
                     webView.loadUrl(offlineUrl);
                 }
                 else if (which == 1) loadInput(entry.url);
@@ -3448,7 +2795,7 @@ public class BrowserCore extends Activity implements Runnable {
                 "恢复上次标签"
         };
         int checked = 0;
-        String current = homeOpenMode();
+        String current = nav().homeOpenMode();
         for (int i = 0; i < modes.length; i++) if (modes[i].equals(current)) checked = i;
         new AlertDialog.Builder(this).setTitle("每次打开").setSingleChoiceItems(labels, checked,
                 new DialogInterface.OnClickListener() {
@@ -3483,7 +2830,7 @@ public class BrowserCore extends Activity implements Runnable {
         dialog.setOnCancelListener(back);
         Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
             @Override public void onClick(View view) {
-                String normalized = normalizeConfiguredHomeUrl(input.getText().toString());
+                String normalized = nav().normalizeConfiguredHomeUrl(input.getText().toString());
                 if (normalized.length() == 0) { toast("请输入有效的 HTTP 或 HTTPS 网页地址"); return; }
                 boolean saved = prefs.edit().putString("home_open_mode", HomeOpenPolicy.OPEN_CUSTOM_URL)
                         .putString("home_custom_url", normalized).putBoolean("restore_tabs", false).commit();
@@ -3850,7 +3197,7 @@ public class BrowserCore extends Activity implements Runnable {
         rendererRecoveryPending = false;
         if (isHomeUrl(reloadUrl)) showHome();
         else if (isQrScannerUrl(reloadUrl)) showQrScannerPage();
-        else loadNetworkUrl(webView, reloadUrl);
+        else nav().loadNetworkUrl(webView, reloadUrl);
         requestChromeUpdate();
         toast("网页渲染进程已恢复");
     }
@@ -3867,7 +3214,7 @@ public class BrowserCore extends Activity implements Runnable {
         scriptTabIds.remove(view);
         scriptDocumentGenerations.remove(view);
         script().removeDocumentStartUserScripts(view);
-        removeConnectionHintScript(view);
+        connectionHints.removeConnectionHintScript(view);
         pageHosts.remove(view);
         adBlockActiveByView.remove(view);
         mobileUserAgents.remove(view);
@@ -4064,7 +3411,7 @@ public class BrowserCore extends Activity implements Runnable {
             @Override public void onItem(int which) {
                 if (which == 0) {
                     webView.clearCache(true);
-                    clearConnectionHints();
+                    connectionHints.clearConnectionHints();
                     toast("临时缓存已清理");
                     showStoragePanel(backAction);
                 } else if (which == 1) {
@@ -4123,7 +3470,7 @@ public class BrowserCore extends Activity implements Runnable {
                             tab.liveView.clearHistory();
                         }
                         if (dataStore != null) dataStore.clearHistory();
-                        clearConnectionHints();
+                        connectionHints.clearConnectionHints();
                         services.downloads().clear();
                         if (siteSettingsStore != null) siteSettingsStore.clearAll();
                         appliedSiteSettings.clear();
@@ -4145,7 +3492,7 @@ public class BrowserCore extends Activity implements Runnable {
     private void clearDataForExit() {
         if (exitDataCleared) return;
         exitDataCleared = true;
-        clearConnectionHints();
+        connectionHints.clearConnectionHints();
         try {
             CookieManager.getInstance().removeAllCookies(null);
             CookieManager.getInstance().flush();
@@ -4438,7 +3785,7 @@ public class BrowserCore extends Activity implements Runnable {
         appliedSiteSettings.put(target, configKey);
     }
 
-    private boolean shouldCleanTracking(String host) {
+    boolean shouldCleanTracking(String host) {
         SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? null : siteSettingsStore.forHost(host);
         if (site != null && site.compatibilityMode()) return false;
         int tracking = site == null ? SiteSettingsStore.INHERIT : site.get(SiteSettingsStore.TRACKING_PROTECTION);
@@ -4490,7 +3837,7 @@ public class BrowserCore extends Activity implements Runnable {
             showQrScannerPage();
         } else if (webView != null && isInternalBrowserUrl(activeUrl)) {
             // Reload internal pages (settings, etc.) to apply new theme
-            reloadWebView(webView);
+            nav().reloadWebView(webView);
         } else if (webView != null && isNetworkPage(activeUrl)) {
             // Re-apply the complete site policy so WebView providers that cache the darkening
             // flag do not leave a light surface behind after a live theme switch.
@@ -4684,7 +4031,7 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception ignored) { return false; }
     }
 
-    private boolean shouldUpgradeHttp(String url) {
+    boolean shouldUpgradeHttp(String url) {
         if (!httpsOnly || url == null || !url.regionMatches(true, 0, "http://", 0, 7)) return false;
         String host = hostOf(url);
         SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? null : siteSettingsStore.forHost(host);
@@ -5108,7 +4455,7 @@ public class BrowserCore extends Activity implements Runnable {
         } else if (webView != null && adPickerSessions.containsKey(webView)) {
             finishAdPickerSession(webView, adPickerSessions.get(webView));
         } else if (webView != null && webView.canGoBack()) {
-            goBackWebView(webView);
+            nav().goBackWebView(webView);
             scheduleRestoredHomeRepair(webView);
         } else if (tabs().list.size() > 1) {
             tabs().closeCurrentTab();
@@ -5146,14 +4493,14 @@ public class BrowserCore extends Activity implements Runnable {
         desktopMode = !desktopMode;
                             prefs.edit().putBoolean("desktop", desktopMode).apply();
                             applyDesktopMode();
-                            reloadWebView(webView);
+                            nav().reloadWebView(webView);
     }
     // from MenuSheetController.toggleAdBlock
     void toggleAdBlock() {
         adBlockEnabled = !adBlockEnabled;
                             prefs.edit().putBoolean("adblock", adBlockEnabled).apply();
                             adBlockActiveByView.clear();
-                            if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
+                            if (webView != null && isNetworkPage(currentPageUrl)) nav().reloadWebView(webView);
     }
     // from MenuSheetController.toggleEdgeNavigation
     void toggleEdgeNavigation() {
@@ -5210,7 +4557,7 @@ public class BrowserCore extends Activity implements Runnable {
                             prefs.edit().putBoolean("adblock", adBlockEnabled).apply();
                             adBlockActiveByView.clear();
                             chrome().dismissOverlayForNavigation();
-                            if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
+                            if (webView != null && isNetworkPage(currentPageUrl)) nav().reloadWebView(webView);
     }
     // from ProtectionController.toggleSiteExceptionForHost
     void toggleSiteExceptionForHost(String host, String matchedException) {
@@ -5220,11 +4567,11 @@ public class BrowserCore extends Activity implements Runnable {
                             prefs.edit().putStringSet("site_exceptions", new HashSet<String>(updated)).apply();
                             adBlockActiveByView.clear();
                             chrome().dismissOverlayForNavigation();
-                            if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
+                            if (webView != null && isNetworkPage(currentPageUrl)) nav().reloadWebView(webView);
     }
     // from ProtectionController.loadNetworkUrlOnActive
     void loadNetworkUrlOnActive(String url) {
-        loadNetworkUrl(webView, url);
+        nav().loadNetworkUrl(webView, url);
     }
     // from DownloadToolkit.downloadManager
     DownloadManager downloadManager() {
@@ -5287,5 +4634,12 @@ public class BrowserCore extends Activity implements Runnable {
     protected BrowserChromeController chrome() {
         if (browserChromeController == null) browserChromeController = new BrowserChromeController(this);
         return browserChromeController;
+    }
+
+    private NavigationRequestController navigationRequestController;
+
+    protected NavigationRequestController nav() {
+        if (navigationRequestController == null) navigationRequestController = new NavigationRequestController(this);
+        return navigationRequestController;
     }
 }

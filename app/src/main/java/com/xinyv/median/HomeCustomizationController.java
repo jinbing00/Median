@@ -822,7 +822,7 @@ final class HomeCustomizationController {
 
     private HomePageConfig homePageConfig() { return core.homePageConfig(); }
 
-    private String homeOpenBehaviorLabel() { return core.homeOpenBehaviorLabel(); }
+    private String homeOpenBehaviorLabel() { return core.nav().homeOpenBehaviorLabel(); }
 
     private String searchEngineLabel() { return core.search().searchEngineLabel(); }
 

@@ -48,7 +48,7 @@ if (onDestroy.includes('webViewStartupExecutor') || onDestroy.includes('finishWe
   throw new Error('Activity destruction must leave process-wide provider work for terminal callback cleanup');
 const fields = ['webViewStartupExecutor', 'webViewStartupDiagnostic', 'activityDestroyed', 'startupStatus'];
 const declarations = fields.map(name => {
-  const line = activity.split(/\r?\n/).find(line => new RegExp('^    (?:private|protected) (?:final |volatile )?[^;=]+\\b' + name + '(?: =|;)').test(line));
+  const line = activity.split(/\r?\n/).find(line => new RegExp('^    (?=\\S)(?:(?:private|protected|public|static|final|volatile)\\s+)*[^;=]+\\b' + name + '(?: =|;)').test(line));
   if (!line) throw new Error('Production field was not found: ' + name);
   return line;
 }).join('\n');

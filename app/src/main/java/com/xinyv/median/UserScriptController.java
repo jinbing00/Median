@@ -566,7 +566,7 @@ final class UserScriptController {
                         for (int i = 0; i < live.size(); i++)
                             installDocumentStartUserScripts(live.get(i), tokens[i], payloads.get(i));
                         if (reload && core.webView != null && core.isNetworkPage(core.webView.getUrl())) {
-                            core.reloadWebView(core.webView);
+                            core.nav().reloadWebView(core.webView);
                             core.toast("用户脚本权限已更新，当前页面正在重新加载");
                         }
                     }
@@ -575,7 +575,7 @@ final class UserScriptController {
         };
         if (!core.executeTask(core.scriptExecutor, prepare)) {
             for (WebView view : live) installDocumentStartUserScripts(view);
-            if (reload && core.webView != null && core.isNetworkPage(core.webView.getUrl())) core.reloadWebView(core.webView);
+            if (reload && core.webView != null && core.isNetworkPage(core.webView.getUrl())) core.nav().reloadWebView(core.webView);
         }
     }
     protected void removeDocumentStartUserScripts(WebView target) {
@@ -684,10 +684,10 @@ final class UserScriptController {
         core.chrome().showActionSheet("用户脚本", subtitle, items, icons, kinds, sections, backAction,
                 new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
-                if (which == 0) core.loadNetworkUrl(core.webView, "https://greasyfork.org/zh-CN/scripts");
+                if (which == 0) core.nav().loadNetworkUrl(core.webView, "https://greasyfork.org/zh-CN/scripts");
                 else if (which == 1) {
                     String host = core.currentHost();
-                    core.loadNetworkUrl(core.webView, host.length() == 0 || core.isHomeUrl(core.webView.getUrl()) ?
+                    core.nav().loadNetworkUrl(core.webView, host.length() == 0 || core.isHomeUrl(core.webView.getUrl()) ?
                             "https://greasyfork.org/zh-CN/scripts" :
                             "https://greasyfork.org/zh-CN/scripts/by-site/" + host);
                 } else if (which == 2) showScriptImportDialog();

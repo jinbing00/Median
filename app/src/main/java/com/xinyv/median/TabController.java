@@ -102,7 +102,7 @@ final class TabController {
         if (!core.requireStartupReady()) return;
         if (list.size() >= BrowserCore.MAX_TABS) { core.toast("最多允许 " + BrowserCore.MAX_TABS + " 个标签页"); return; }
         BrowserCore.BrowserTab tab = new BrowserCore.BrowserTab();
-        tab.url = core.configuredHomeUrl();
+        tab.url = core.nav().configuredHomeUrl();
         list.add(tab);
         activateTab(list.size() - 1);
         if (core.webView != null) core.webView.clearHistory();
@@ -166,7 +166,7 @@ final class TabController {
             if (!restored) {
                 if (core.isHomeUrl(targetTab.url)) core.showHome();
                 else if (core.isQrScannerUrl(targetTab.url)) core.showQrScannerPage();
-                else core.loadNetworkUrl(core.webView, targetTab.url);
+                else core.nav().loadNetworkUrl(core.webView, targetTab.url);
             } else {
                 core.currentPageUrl = core.webView.getUrl() == null ? targetTab.url : core.webView.getUrl();
                 core.currentPageHost = core.hostOf(core.currentPageUrl);
@@ -176,12 +176,12 @@ final class TabController {
                 } else if (core.isQrScannerUrl(core.currentPageUrl)) {
                     core.showQrScannerPage();
                 } else if (core.isNetworkPage(core.currentPageUrl)) {
-                    core.prepareNetworkDestination(core.webView, core.currentPageUrl, core.currentPageHost);
-                    core.watchInitialNetworkNavigation(core.webView, core.currentPageUrl);
-                } else if (core.isOfflineUrl(core.currentPageUrl)) {
-                    core.prepareOfflineDestination(core.webView, core.currentPageUrl);
+                    core.nav().prepareNetworkDestination(core.webView, core.currentPageUrl, core.currentPageHost);
+                    core.nav().watchInitialNetworkNavigation(core.webView, core.currentPageUrl);
+                } else if (core.navigationCoordinator().isOfflineUrl(core.currentPageUrl)) {
+                    core.nav().prepareOfflineDestination(core.webView, core.currentPageUrl);
                 } else {
-                    core.applyPageAccessPolicy(core.webView, core.currentPageUrl);
+                    core.nav().applyPageAccessPolicy(core.webView, core.currentPageUrl);
                     core.appliedSiteSettings.remove(core.webView);
                 }
             }
@@ -224,7 +224,7 @@ final class TabController {
         BrowserCore.BrowserTab tab = list.get(0);
         if (remember) rememberClosedTab(tab);
         tab.title = "新标签页";
-        final String target = core.configuredHomeUrl();
+        final String target = core.nav().configuredHomeUrl();
         tab.url = target;
         tab.state = null;
         tab.pinned = false;
@@ -232,7 +232,7 @@ final class TabController {
             try { core.webView.stopLoading(); core.webView.clearHistory(); } catch (RuntimeException ignored) {}
         }
         activeIndex = 0;
-        core.openConfiguredHome();
+        core.nav().openConfiguredHome();
         core.uiHandler.postDelayed(new Runnable() {
             @Override public void run() {
                 if (core.webView != null && (core.isHomeUrl(target) ? core.isHomeUrl(core.webView.getUrl()) : target.equals(core.webView.getUrl())))
@@ -496,7 +496,7 @@ final class TabController {
 
     private boolean isRestorableTabUrl(String url) {
         if (url == null || url.length() == 0 || url.length() > BrowserCore.MAX_SAVED_TAB_URL_CHARS) return false;
-        if (core.isHomeUrl(url) || core.isQrScannerUrl(url) || core.isOfflineUrl(url)) return true;
+        if (core.isHomeUrl(url) || core.isQrScannerUrl(url) || core.navigationCoordinator().isOfflineUrl(url)) return true;
         if (!core.isNetworkPage(url)) return false;
         try { NetworkSecurity.parseHttpUrl(url); return true; }
         catch (Exception ignored) { return false; }
@@ -655,7 +655,7 @@ final class TabController {
         }
         if (list.size() == 0) {
             BrowserCore.BrowserTab home = new BrowserCore.BrowserTab();
-            home.url = core.configuredHomeUrl();
+            home.url = core.nav().configuredHomeUrl();
             list.add(home);
         }
         activeIndex = core.restoreTabs ? Math.min(core.dataStore.restoredSessionIndex(), list.size() - 1) : 0;
@@ -670,7 +670,7 @@ final class TabController {
         core.pageHosts.put(core.webView, core.currentPageHost);
         if (core.isHomeUrl(active.url)) core.showHome();
         else if (core.isQrScannerUrl(active.url)) core.showQrScannerPage();
-        else core.loadNetworkUrl(core.webView, active.url);
+        else core.nav().loadNetworkUrl(core.webView, active.url);
         core.renderedTabCount = null;
         core.requestChromeUpdate();
     }

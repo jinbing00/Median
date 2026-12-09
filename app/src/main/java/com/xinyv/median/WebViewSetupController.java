@@ -95,17 +95,17 @@ final class WebViewSetupController {
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     core.dismissHomeKeyboardOnOutsideTouch();
                 }
-                core.observeNavigationTouch(target, event);
+                core.nav().observeNavigationTouch(target, event);
                 core.chrome().observeImmersiveTouch(target, event);
             }
             @Override public boolean isEnabled() { return core.edgeNavigationEnabled; }
             @Override public boolean canGoBack() { return target.canGoBack(); }
             @Override public boolean canGoForward() { return target.canGoForward(); }
             @Override public void goBack() {
-                core.goBackWebView(target);
+                core.nav().goBackWebView(target);
                 core.scheduleRestoredHomeRepair(target);
             }
-            @Override public void goForward() { core.goForwardWebView(target); }
+            @Override public void goForward() { core.nav().goForwardWebView(target); }
         });
         target.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View ignored) { return core.chrome().handleWebViewLongPress(target); }
@@ -138,14 +138,14 @@ final class WebViewSetupController {
         target.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                core.clearMainFrameRequest(view);
+                core.navigationCoordinator().clearMainFrameRequest(view);
                 if (core.adPickerSessions.containsKey(view)) {
-                    core.clearMainFrameNavigation(view);
+                    core.navigationCoordinator().clearMainFrameNavigation(view);
                     return true;
                 }
                 // Check using the source document before destination settings replace its host.
                 // Native touch state also protects providers using the legacy callback.
-                if (core.shouldBlockPageNavigation(view, url, false, false)) return true;
+                if (core.nav().shouldBlockPageNavigation(view, url, false, false)) return true;
                 core.navigationCoordinator().rememberAcceptedTouchNavigation(view, url, false, false);
                 core.navigationCoordinator().rememberMainFrameNavigation(view, url);
                 return finishUrlOverride(view, url);
@@ -154,16 +154,16 @@ final class WebViewSetupController {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (core.adPickerSessions.containsKey(view)) {
-                    core.clearMainFrameNavigation(view);
+                    core.navigationCoordinator().clearMainFrameNavigation(view);
                     return true;
                 }
                 if (request == null) return false;
                 // Subframe navigation must never change the active page host or its
                 // WebSettings. Doing so breaks SPA controls while scrolling still works.
                 if (!request.isForMainFrame()) return false;
-                core.clearMainFrameRequest(view);
+                core.navigationCoordinator().clearMainFrameRequest(view);
                 String url = request.getUrl().toString();
-                if (core.shouldBlockPageNavigation(view, url, request.hasGesture(), request.isRedirect())) return true;
+                if (core.nav().shouldBlockPageNavigation(view, url, request.hasGesture(), request.isRedirect())) return true;
                 core.navigationCoordinator().rememberAcceptedTouchNavigation(view, url, request.hasGesture(), request.isRedirect());
                 core.navigationCoordinator().rememberMainFrameNavigation(view, url);
                 return finishUrlOverride(view, url);
@@ -171,13 +171,13 @@ final class WebViewSetupController {
 
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
-                return core.interceptRequest(view, url);
+                return core.nav().interceptRequest(view, url);
             }
 
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (request == null) return null;
-                return core.interceptRequest(view, request);
+                return core.nav().interceptRequest(view, request);
             }
 
             @Override
@@ -197,12 +197,12 @@ final class WebViewSetupController {
                 // navigation advances it before cancelling requests from the outgoing document.
                 core.script().advanceScriptDocumentGeneration(view);
                 NavigationGestureGuard gestureGuard = core.navigationGestureGuards.get(view);
-                String initiatingDocument = core.protectedNavigationSourceDocument(view);
+                String initiatingDocument = core.navigationCoordinator().protectedNavigationSourceDocument(view);
                 long startedAt = SystemClock.uptimeMillis();
                 // POST may skip override, and some providers start the page before the
                 // request callback. Preserve a verified drag before replacing source state.
                 if (gestureGuard != null && gestureGuard.hasRecentDrag(initiatingDocument, startedAt) &&
-                        core.navigationProtectionActive(core.navigationSourceHost(view, initiatingDocument))) {
+                        core.navigationCoordinator().navigationProtectionActive(core.navigationCoordinator().navigationSourceHost(view, initiatingDocument))) {
                     gestureGuard.onNavigationAccepted(initiatingDocument, url, true, false, startedAt);
                     core.navigationCoordinator().rememberMainFrameNavigation(view, url);
                 }
@@ -211,14 +211,14 @@ final class WebViewSetupController {
                 if (navigationContext != null) navigationContext.onPageStarted(url);
                 if (gestureGuard != null) gestureGuard.onPageStarted(url);
                 core.popupSourceDocuments.remove(view);
-                core.rememberNavigationSourceDocument(view, url);
+                core.navigationCoordinator().rememberNavigationSourceDocument(view, url);
                 if (view == core.webView) core.chrome().showBrowserChrome(false);
                 // A chooser belongs to the document that opened it. If that document
                 // navigates before Android returns a result, never deliver the selected
                 // URI to the replacement page.
                 if (core.fileChooserCallback != null && core.fileChooserView == view) core.finishFileChooser(null);
                 String startedHost = core.hostOf(url);
-                core.cacheFavicon(startedHost, favicon);
+                core.nav().cacheFavicon(startedHost, favicon);
                 core.startedPageUrls.put(view, core.navigationDocumentUrl(url));
                 core.unresponsiveWebViews.remove(view);
                 core.adPickerViews.remove(view);
@@ -229,15 +229,15 @@ final class WebViewSetupController {
                     core.trustedHomeViews.remove(view);
                     core.customHomeViews.remove(view);
                 }
-                boolean offline = core.isOfflineUrl(url);
-                if (offline) core.prepareOfflineDestination(view, url);
-                else if (core.isInternalBrowserUrl(url)) core.prepareHomeDestination(view);
+                boolean offline = core.navigationCoordinator().isOfflineUrl(url);
+                if (offline) core.nav().prepareOfflineDestination(view, url);
+                else if (core.isInternalBrowserUrl(url)) core.nav().prepareHomeDestination(view);
                 else {
-                    core.applyPageAccessPolicy(view, url);
+                    core.nav().applyPageAccessPolicy(view, url);
                     core.applySiteSettings(view, startedHost);
                     // POST and history/provider navigations can bypass shouldOverrideUrlLoading.
-                    core.prepareNavigationConnections(url);
-                    core.installConnectionHintScript(view, url, true);
+                    core.connectionHints.prepareNavigationConnections(url);
+                    core.connectionHints.installConnectionHintScript(view, url, true);
                 }
                 core.chrome().updateTabForView(view, url, view.getTitle());
                 core.cosmeticInjected.remove(view);
@@ -274,7 +274,7 @@ final class WebViewSetupController {
                         core.adBlock.requiresEarlyCosmetic(core.currentPageHost)) {
                     // Let document-start user scripts claim the navigation worker first; CSS
                     // construction remains off the UI thread and can follow in the same window.
-                    core.scheduleCosmeticInjection(view, core.currentPageHost);
+                    core.nav().scheduleCosmeticInjection(view, core.currentPageHost);
                 }
                 core.requestChromeUpdate();
             }
@@ -283,14 +283,14 @@ final class WebViewSetupController {
             public void onPageCommitVisible(WebView view, String url) {
                 if (view == core.webView) core.unfreezeNavigationMargins();
                 super.onPageCommitVisible(view, url);
-                core.retireMainFrameNavigation(view, url);
+                core.navigationCoordinator().retireMainFrameNavigation(view, url);
                 String expectedDocument = core.startedPageUrls.get(view);
                 if (expectedDocument != null && !expectedDocument.equals(core.navigationDocumentUrl(url))) return;
                 NavigationGestureGuard gestureGuard = core.navigationGestureGuards.get(view);
                 if (gestureGuard != null) gestureGuard.onNavigationCommitted(url);
                 InitialNavigationGuard guard = core.initialNavigationGuards.get(view);
                 if (guard != null && guard.acknowledge(url) && view == core.webView && core.startupNavigationAt != 0L)
-                    core.recordStartupNavigation("首航已提交", url);
+                    core.nav().recordStartupNavigation("首航已提交", url);
                 if (view != core.webView) return;
                 core.pageCommitted = true;
                 core.injectPreparedStart(core.navigationSequence);
@@ -301,7 +301,7 @@ final class WebViewSetupController {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                core.retireMainFrameNavigation(view, url);
+                core.navigationCoordinator().retireMainFrameNavigation(view, url);
                 // History can restore the cached home document without onPageStarted. Its
                 // last started URL then still belongs to the page we just left; authenticate
                 // the restored document before that stale-callback guard returns.
@@ -328,7 +328,7 @@ final class WebViewSetupController {
                 }
                 InitialNavigationGuard guard = core.initialNavigationGuards.get(view);
                 if (guard != null && guard.acknowledge(settledUrl) && view == core.webView && core.startupNavigationAt != 0L)
-                    core.recordStartupNavigation("首航已完成", settledUrl);
+                    core.nav().recordStartupNavigation("首航已完成", settledUrl);
                 core.chrome().updateTabForView(view, settledUrl, view.getTitle());
                 if (settledUrl != null) {
                     String finishedHost = core.hostOf(settledUrl);
@@ -340,7 +340,7 @@ final class WebViewSetupController {
                         boolean earlyCosmetic = core.adBlock.requiresEarlyCosmetic(finishedHost);
                         if (!earlyCosmetic || core.cosmeticInjected.get(view) == null) {
                             if (!earlyCosmetic) core.cosmeticInjected.remove(view);
-                            core.scheduleCosmeticInjection(view, finishedHost);
+                            core.nav().scheduleCosmeticInjection(view, finishedHost);
                         }
                     }
                 }
@@ -355,7 +355,7 @@ final class WebViewSetupController {
                 // actual load end, then an idle/frame boundary, before wrapping fetch/XHR.
                 core.media().scheduleLiveMediaCapture(view, settledUrl, core.navigationSequence);
                 if (view == core.webView && core.isNetworkPage(settledUrl)) core.scheduleDeferredStartupWork();
-                core.collectConnectionHints(view, settledUrl, core.navigationSequence);
+                core.connectionHints.collectConnectionHints(view, settledUrl, core.navigationSequence);
                 if (core.refreshButton != null) core.refreshButton.animate().rotation(0f).setDuration(120L).start();
                 core.injectPreparedStart(core.navigationSequence);
                 core.injectPreparedEnd(core.navigationSequence);
@@ -371,7 +371,7 @@ final class WebViewSetupController {
                 super.doUpdateVisitedHistory(view, url, isReload);
                 // pushState/replaceState can change the page identity without onPageStarted.
                 // Keep this separate from startedPageUrls, which also guards page callbacks.
-                if (url != null) core.rememberNavigationSourceDocument(view, url);
+                if (url != null) core.navigationCoordinator().rememberNavigationSourceDocument(view, url);
                 core.chrome().updateTabForView(view, url, view.getTitle());
                 if (url != null) core.pageHosts.put(view, core.hostOf(url));
                 // Cached history restoration may also skip onPageFinished. A URL alone does
@@ -427,7 +427,7 @@ final class WebViewSetupController {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
                 if (request != null && request.isForMainFrame() && request.getUrl() != null)
-                    core.retireMainFrameNavigation(view, request.getUrl().toString());
+                    core.navigationCoordinator().retireMainFrameNavigation(view, request.getUrl().toString());
                 if (view == core.webView && request != null && request.isForMainFrame() &&
                         error != null && core.compatibilityRelevantError(error.getErrorCode())) {
                     String failed = request.getUrl() == null ? core.currentPageUrl : request.getUrl().toString();
@@ -484,7 +484,7 @@ final class WebViewSetupController {
                     if (newProgress > 10 && guard != null && !guard.isAcknowledged()) {
                         String url = view.getUrl();
                         if (guard.acknowledge(url) && core.startupNavigationAt != 0L)
-                            core.recordStartupNavigation("首航已响应", url);
+                            core.nav().recordStartupNavigation("首航已响应", url);
                     }
                     core.scheduleProgressUpdate(newProgress);
                 }
@@ -498,7 +498,7 @@ final class WebViewSetupController {
 
             @Override
             public void onReceivedIcon(WebView view, android.graphics.Bitmap icon) {
-                core.cacheFavicon(core.hostOf(view == null ? null : view.getUrl()), icon);
+                core.nav().cacheFavicon(core.hostOf(view == null ? null : view.getUrl()), icon);
             }
 
             @Override
@@ -522,7 +522,7 @@ final class WebViewSetupController {
                         @Override public void run() {
                             if (core.activityDestroyed || view != core.webView || !core.isHomeUrl(view.getUrl()) ||
                                     !core.trustedHomeViews.contains(view) || core.customHomeViews.contains(view)) return;
-                            core.handleNavigation(view, defaultValue);
+                            core.nav().handleNavigation(view, defaultValue);
                         }
                     });
                     return true;
@@ -573,9 +573,9 @@ final class WebViewSetupController {
                 // A drag is not an intentional request for a new window. Explicit per-site
                 // ALLOW continues to permit automatic popups as the user requested.
                 NavigationGestureGuard gestureGuard = core.navigationGestureGuards.get(view);
-                String sourceDocument = core.navigationSourceDocument(view);
+                String sourceDocument = core.navigationCoordinator().navigationSourceDocument(view);
                 if (popups != SiteSettingsStore.ALLOW && isUserGesture &&
-                        core.navigationProtectionActive(core.navigationSourceHost(view, sourceDocument)) &&
+                        core.navigationCoordinator().navigationProtectionActive(core.navigationCoordinator().navigationSourceHost(view, sourceDocument)) &&
                         gestureGuard != null && gestureGuard.hasRecentDrag(sourceDocument, SystemClock.uptimeMillis())) return false;
                 if (core.tabs().list.size() >= core.MAX_TABS) {
                     if (isUserGesture) core.toast("标签页已达到 " + core.MAX_TABS + " 个上限");
@@ -684,9 +684,9 @@ final class WebViewSetupController {
     private boolean finishUrlOverride(WebView view, String url) {
         if (view != core.webView) return false;
         if (core.isNetworkPage(url)) {
-            core.prepareNetworkDestination(view, url);
-            core.watchInitialNetworkNavigation(view, url);
+            core.nav().prepareNetworkDestination(view, url);
+            core.nav().watchInitialNetworkNavigation(view, url);
         }
-        return core.handleNavigation(view, url);
+        return core.nav().handleNavigation(view, url);
     }
 }

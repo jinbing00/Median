@@ -33,6 +33,9 @@ final class AdBlockStartupBehaviorHarness {
         boolean restoreTabMetadata(Bundle state) { return false; }
     }
     TabView tabs() { return tabView; }
+    /** Adapter so extracted Core bodies can keep using the nav() accessor. */
+    AdBlockStartupBehaviorHarness nav() { return this; }
+    AdBlockStartupBehaviorHarness navigationCoordinator() { return this; }
     final Map<WebView, String> renderedHomeKeys = new HashMap<WebView, String>();
     String configuredHome = HOME_URL, restoredSessionUrl = "", navigated = "", route = "";
     int navigations, cosmeticRefreshes, notifications, reloads, updates, publishedCallbacks, failureCallbacks;

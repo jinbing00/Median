@@ -137,7 +137,7 @@ final class SearchController {
         try {
             String q = URLEncoder.encode(query.trim(), "UTF-8");
             String url = core.searchEngines.template(engine).replace("%s", q);
-            core.loadNetworkUrl(core.webView, url);
+            core.nav().loadNetworkUrl(core.webView, url);
         } catch (Exception e) {
             core.toast("无法创建搜索地址");
         }

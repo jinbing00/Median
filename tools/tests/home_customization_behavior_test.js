@@ -335,6 +335,7 @@ class BrowserCore extends android.app.Activity {
  SearchController search() { return new SearchController(this); }
  LibrarySheetController librarySheet() { return new LibrarySheetController(this); }
  BrowserCore chrome() { return this; }
+ BrowserCore nav() { return this; }
 }
 class SearchController {
  final BrowserCore core;

@@ -170,7 +170,7 @@ final class LibrarySheetController {
         });
         Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
             @Override public void onClick(View v) {
-                String normalized = core.normalizeConfiguredHomeUrl(url.getText().toString());
+                String normalized = core.nav().normalizeConfiguredHomeUrl(url.getText().toString());
                 if (normalized.length() == 0) { url.setError("请输入有效的 HTTP(S) 网址"); return; }
                 String name = title.getText().toString().trim();
                 if (name.length() == 0) name = hostOf(normalized);
@@ -583,7 +583,7 @@ final class LibrarySheetController {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         core.dataStore.clearHistory();
                         core.webView.clearHistory();
-                        core.clearConnectionHints();
+                        core.connectionHints.clearConnectionHints();
                         toast("历史记录已清空");
                         core.continueSettingsPanel(returnAction);
                     }

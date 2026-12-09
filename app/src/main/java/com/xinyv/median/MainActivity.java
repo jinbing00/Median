@@ -213,12 +213,12 @@ public final class MainActivity extends BrowserCore {
         else if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) toast("已拒绝非 HTTP(S) 外部地址");
         else if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction()) &&
                 intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
-                !HomeOpenPolicy.KEEP_LAST.equals(homeOpenMode())) {
+                !HomeOpenPolicy.KEEP_LAST.equals(nav().homeOpenMode())) {
             // A fresh tap on the launcher follows the selected startup destination even
             // when Android reuses this task. Returning from another app keeps the page.
             chrome().dismissOverlayForNavigation();
             startupSessionPending = false;
-            if (startupReady) openConfiguredHome();
+            if (startupReady) nav().openConfiguredHome();
             else {
                 startupSavedState = null;
                 startupExternalUrl = "";

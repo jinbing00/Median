@@ -167,7 +167,7 @@ for callback in (text[legacy_start:modern_start], text[modern_start:intercept_st
     assert callback.index('rememberMainFrameNavigation(') < callback.index('finishUrlOverride(view, url)'), 'The accepted main-frame request must retain its source before destination settings change'
 override_start = sidx(text, 'private boolean finishUrlOverride(WebView view, String url)')
 override = text[override_start:override_start + 400]
-assert override.index('if (view != core.webView) return false;') < override.index('core.prepareNetworkDestination('), 'Background tabs must never take over the active page state'
+assert override.index('if (view != core.webView) return false;') < override.index('prepareNetworkDestination('), 'Background tabs must never take over the active page state'
 modern = text[modern_start:intercept_start]
 assert modern.index('!request.isForMainFrame()') < modern.index('shouldBlockPageNavigation('), 'Subframes must not enter main-frame navigation protection'
 navigation_start = sidx(text, 'private boolean shouldBlockPageNavigation(')
@@ -183,7 +183,7 @@ request_end = sidx(text, 'private boolean cachedAdBlockActive(', request_start)
 request = text[request_start:request_end]
 assert 'boolean mainFrame = request.isForMainFrame();' in request, 'Request policy must use the actual main-frame flag'
 assert 'MainFrameNavigationContext.Snapshot initiating = mainFrame &&' in request and 'navigationContext != null && requestUri != null' in request and '? navigationContext.take(requestUri.toString(), true) : null;' in request, 'Only an exact matching modern main frame may consume initiating policy'
-assert 'initiating.sourceHost' in request and 'initiating.protectionEnabled && adBlockEnabled' in request, 'Main-frame rules must retain both source domain and source filtering state'
+assert 'initiating.sourceHost' in request and 'initiating.protectionEnabled &&' in request and 'adBlockEnabled' in request, 'Main-frame rules must retain both source domain and source filtering state'
 assert 'adBlock.shouldBlock(requestUri, ruleHost, accept, mainFrame)' in request, 'Request rules must use the retained initiating host and actual main-frame flag'
 assert 'source.getUrl(' not in request and 'source.evaluateJavascript(' not in request, 'Request-thread fallback must use cached state without calling WebView UI methods'
 assert 'gestureGuard.shouldBlockNavigation(' in request and 'adBlock.isExplicitlyAllowed(requestUri, ruleHost, "text/html", true)' in request, 'Main-frame requests missing override callbacks must apply touch protection and document exceptions'
@@ -386,7 +386,7 @@ if rg -n 'pathData="M35,69V40L54,61L73,40V69"|strokeColor="#2DD4FF"|M27,73V47C27
 fi
 rg -Fq 'interceptHomeAsset(source, requestUri)' "$VIEW"
 rg -Fq 'HomeOpenPolicy.restoresLast' "$VIEW"
-rg -q 'tab\.url\s*=\s*(core\.)?configuredHomeUrl\(\)' "$VIEW"
+rg -q 'tab\.url\s*=\s*(?:(?:core\.)?nav\(\)\.)?(?:core\.)?configuredHomeUrl\(\)' "$VIEW"
 rg -Fq 'home-custom' "$VIEW"
 rg -Fq "sandbox='allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation'" app/src/main/java/com/xinyv/median/HomePage.java
 rg -Fq "connect-src 'none'" app/src/main/java/com/xinyv/median/CustomHomeHtml.java
@@ -415,7 +415,7 @@ rg -q '(private|protected) final ScriptTabStateStore scriptTabValues' "$VIEW"
 rg -Fq 'scriptTabIds.put(view, scriptTabId(tab));' "$VIEW"
 rg -Fq 'scriptTabValues.removeTab(tab.scriptTabId);' "$VIEW"
 rg -Fq 'singleRendererSwap' "$VIEW"
-rg -Fq 'private void makeRoomForRenderer()' "$VIEW"
+rg -Fq 'void makeRoomForRenderer()' "$VIEW"
 python3 - <<'PY'
 import sys
 sys.path.insert(0, 'tools/tests')
@@ -532,7 +532,7 @@ prompt = text[start:end]
 assert 'isHome(view.getUrl())' in prompt and 'view.post(new Runnable()' in prompt
 assert prompt.index('result.confirm("")') < prompt.index('view.post(new Runnable()')
 PY
-rg -Fq 'private static final long INITIAL_NAVIGATION_ACK_MS = 1400L' "$VIEW"
+rg -Fq 'static final long INITIAL_NAVIGATION_ACK_MS = 1400L' "$VIEW"
 rg -Fq 'private static final long INITIAL_NAVIGATION_ACK_MS = 450L' app/src/main/java/com/xinyv/median/PrivateActivity.java
 rg -Fq 'applyPerformanceMode(webView);' "$VIEW"
 rg -Fq 'if (webView.isAttachedToWindow()) launch.run();' "$VIEW"

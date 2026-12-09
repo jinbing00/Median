@@ -36,6 +36,7 @@ const EXTRACTED = [
   'InputCoordinator.java',
   'MediaSnifferController.java',
   'MenuSheetController.java',
+  'NavigationRequestController.java',
   'NavigationCoordinator.java',
   'ProtectionController.java',
   'SheetContentController.java',
