@@ -95,8 +95,8 @@ final class MenuSheetController {
                         toast(core.adBlockEnabled ? "广告拦截已开启" : "广告拦截已关闭");
                         showMainMenu();
                         break;
-                    case 9: core.showPageTools(); break;
-                    case 10: core.startQrScan(); break;
+                    case 9: core.pageTools().showPageTools(); break;
+                    case 10: core.qr().startQrScan(); break;
                     case 11: openPrivateWindow(); break;
                     default: break;
                 }
@@ -184,7 +184,7 @@ final class MenuSheetController {
                         showBrowserSettings();
                         return;
                     }
-                    core.startAdPicker();
+                    core.adPicker().startAdPicker();
                 } else if (which == 1) {
                     core.toggleNightMode();
                     // Keep the settings dashboard in place after a live theme switch so the
@@ -263,7 +263,7 @@ final class MenuSheetController {
                     if (!core.isNetworkPage(core.currentPageUrl)) {
                         toast("请先打开普通网页再标记广告");
                         showExtensionSettings();
-                    } else core.startAdPicker();
+                    } else core.adPicker().startAdPicker();
                 } else if (which == 2) core.protection().showFilterCenter(new Runnable() {
                     @Override public void run() { showExtensionSettings(); }
                 });
@@ -293,7 +293,7 @@ final class MenuSheetController {
         core.chrome().showActionSheet("隐私与数据", "本地优先", items, icons,
                 kinds, null, settingsBack(), new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
-                if (which == 0) core.showSiteSettings();
+                if (which == 0) core.siteSettings().showSiteSettings();
                 else if (which == 1) core.showExternalAppModeChoice();
                 else if (which == 2) core.credentials().showPasswordMenu(new Runnable() {
                     @Override public void run() { showPrivacyDataSettings(); }

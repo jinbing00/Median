@@ -165,7 +165,7 @@ final class TabController {
             targetTab.state = null;
             if (!restored) {
                 if (core.isHomeUrl(targetTab.url)) core.showHome();
-                else if (core.isQrScannerUrl(targetTab.url)) core.showQrScannerPage();
+                else if (core.isQrScannerUrl(targetTab.url)) core.qr().showQrScannerPage();
                 else core.nav().loadNetworkUrl(core.webView, targetTab.url);
             } else {
                 core.currentPageUrl = core.webView.getUrl() == null ? targetTab.url : core.webView.getUrl();
@@ -174,7 +174,7 @@ final class TabController {
                     core.renderedHomeKeys.remove(core.webView);
                     core.showHome();
                 } else if (core.isQrScannerUrl(core.currentPageUrl)) {
-                    core.showQrScannerPage();
+                    core.qr().showQrScannerPage();
                 } else if (core.isNetworkPage(core.currentPageUrl)) {
                     core.nav().prepareNetworkDestination(core.webView, core.currentPageUrl, core.currentPageHost);
                     core.nav().watchInitialNetworkNavigation(core.webView, core.currentPageUrl);
@@ -196,7 +196,7 @@ final class TabController {
             core.hideKeyboard();
         }
         core.updateAddressBar(true);
-        core.resumeQrScannerIfNeeded();
+        core.qr().resumeQrScannerIfNeeded();
         scheduleHotWebViewTrim();
         core.requestChromeUpdate();
         core.persistSession();
@@ -669,7 +669,7 @@ final class TabController {
         core.currentPageHost = core.hostOf(active.url);
         core.pageHosts.put(core.webView, core.currentPageHost);
         if (core.isHomeUrl(active.url)) core.showHome();
-        else if (core.isQrScannerUrl(active.url)) core.showQrScannerPage();
+        else if (core.isQrScannerUrl(active.url)) core.qr().showQrScannerPage();
         else core.nav().loadNetworkUrl(core.webView, active.url);
         core.renderedTabCount = null;
         core.requestChromeUpdate();

@@ -270,7 +270,7 @@ final class WebViewSetupController {
                 core.pageFinished = false;
                 core.preparedInjection = null;
                 core.schedulePageEnhancements(url, core.navigationSequence);
-                if (url != null && core.isAdBlockActiveForHost(core.currentPageHost) &&
+                if (url != null && core.adPicker().isAdBlockActiveForHost(core.currentPageHost) &&
                         core.adBlock.requiresEarlyCosmetic(core.currentPageHost)) {
                     // Let document-start user scripts claim the navigation worker first; CSS
                     // construction remains off the UI thread and can follow in the same window.
@@ -333,7 +333,7 @@ final class WebViewSetupController {
                 if (settledUrl != null) {
                     String finishedHost = core.hostOf(settledUrl);
                     rememberPageHost(view, finishedHost);
-                    if (core.isNetworkPage(settledUrl) && core.isAdBlockActiveForHost(finishedHost)) {
+                    if (core.isNetworkPage(settledUrl) && core.adPicker().isAdBlockActiveForHost(finishedHost)) {
                         // An explicit site rule may already have been scheduled at page start.
                         // Keep that ticket for the same document so the CSS is built only once;
                         // generic subscription selectors still start at page finish.
@@ -418,7 +418,7 @@ final class WebViewSetupController {
                     if (failed != null && current != null &&
                             core.sameCredentialDocument(failed, current) &&
                             core.hostOf(failed).equalsIgnoreCase(core.currentPageHost)) {
-                        core.maybeOfferCompatibilityMode(failed, "主页面证书或 HTTPS 加载失败");
+                        core.siteSettings().maybeOfferCompatibilityMode(failed, "主页面证书或 HTTPS 加载失败");
                     }
                 }
             }
@@ -433,7 +433,7 @@ final class WebViewSetupController {
                     String failed = request.getUrl() == null ? core.currentPageUrl : request.getUrl().toString();
                     String current = view.getUrl();
                     if (current != null && core.sameCredentialDocument(failed, current))
-                        core.maybeOfferCompatibilityMode(failed, "主页面加载失败（" + error.getErrorCode() + "）");
+                        core.siteSettings().maybeOfferCompatibilityMode(failed, "主页面加载失败（" + error.getErrorCode() + "）");
                 }
             }
 
@@ -504,8 +504,8 @@ final class WebViewSetupController {
             @Override
             public boolean onJsPrompt(final WebView view, String url, String message,
                                       final String defaultValue, JsPromptResult result) {
-                if (core.handleQrScannerPrompt(view, message, defaultValue, result)) return true;
-                if (core.handleAdPickerPrompt(view, message, defaultValue, result)) return true;
+                if (core.qr().handleQrScannerPrompt(view, message, defaultValue, result)) return true;
+                if (core.adPicker().handleAdPickerPrompt(view, message, defaultValue, result)) return true;
                 if (message != null && (message.startsWith("__MEDIAN_CREDENTIAL__") ||
                         message.startsWith("__MEDIAN_AUTOFILL__"))) {
                     // Legacy page-controlled password markers are inert. Do not parse them or
@@ -677,7 +677,7 @@ final class WebViewSetupController {
     /** The host of the document a view currently shows, and whether blocking is armed for it. */
     private void rememberPageHost(WebView view, String host) {
         core.pageHosts.put(view, host);
-        core.adBlockActiveByView.put(view, Boolean.valueOf(core.isAdBlockActiveForHost(host)));
+        core.adBlockActiveByView.put(view, Boolean.valueOf(core.adPicker().isAdBlockActiveForHost(host)));
     }
 
     /** Only the live tab owns page state; background views load without touching the chrome. */

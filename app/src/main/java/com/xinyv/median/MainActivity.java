@@ -257,7 +257,7 @@ public final class MainActivity extends BrowserCore {
             String scanned = data.getStringExtra(QrScannerActivity.EXTRA_RESULT);
             String value = scanned == null ? "" : scanned.trim();
             if (value.length() > 16 * 1024) toast("二维码内容异常过长");
-            else if (value.length() > 0) showQrResult(value);
+            else if (value.length() > 0) qr().showQrResult(value);
         } else if (requestCode == QR_SCAN_REQUEST) {
             String scanned = "";
             if (resultCode == RESULT_OK && data != null) {
@@ -268,9 +268,9 @@ public final class MainActivity extends BrowserCore {
             String value = scanned == null ? "" : scanned.trim();
             if (value.length() > 16 * 1024) {
                 toast("二维码内容异常过长");
-                if (webView != null && isQrScannerUrl(webView.getUrl())) showQrScannerPage();
-            } else if (value.length() > 0) showQrResult(value);
-            else if (webView != null && isQrScannerUrl(webView.getUrl())) showQrScannerPage();
+                if (webView != null && isQrScannerUrl(webView.getUrl())) qr().showQrScannerPage();
+            } else if (value.length() > 0) qr().showQrResult(value);
+            else if (webView != null && isQrScannerUrl(webView.getUrl())) qr().showQrScannerPage();
         } else if (requestCode == FILE_CHOOSER_REQUEST && fileChooserCallback != null) {
             Uri[] result = null;
             try { result = WebChromeClient.FileChooserParams.parseResult(resultCode, data); }
@@ -356,7 +356,7 @@ public final class MainActivity extends BrowserCore {
         activityResumed = true;
         if (webView != null) {
             webView.onResume();
-            resumeQrScannerIfNeeded();
+            qr().resumeQrScannerIfNeeded();
         }
         startupReadiness.set(StartupReadiness.RESUMED, true);
         maybeStartFastStartup();

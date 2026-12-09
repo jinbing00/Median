@@ -63,7 +63,7 @@ final class NavigationCoordinator {
     }
 
     boolean navigationProtectionActive(String sourceHost) {
-        return sourceHost != null && sourceHost.length() > 0 && core.isAdBlockActiveForHost(sourceHost);
+        return sourceHost != null && sourceHost.length() > 0 && core.adPicker().isAdBlockActiveForHost(sourceHost);
     }
 
     void rememberMainFrameNavigation(WebView source, String targetUrl) {

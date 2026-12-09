@@ -136,10 +136,10 @@ final class NavigationRequestController {
     }
 
     boolean cachedAdBlockActive(WebView source, String pageHost) {
-        if (source == null) return core.isAdBlockActiveForHost(pageHost);
+        if (source == null) return core.adPicker().isAdBlockActiveForHost(pageHost);
         Boolean cached = core.adBlockActiveByView.get(source);
         if (cached != null) return cached.booleanValue();
-        boolean active = core.isAdBlockActiveForHost(pageHost);
+        boolean active = core.adPicker().isAdBlockActiveForHost(pageHost);
         core.adBlockActiveByView.put(source, Boolean.valueOf(active));
         return active;
     }
@@ -274,7 +274,7 @@ final class NavigationRequestController {
                         if (core.activityDestroyed || core.chrome().tabForView(source) == null ||
                                 !documentUrl.equals(core.startedPageUrls.get(source)) ||
                                 !documentUrl.equals(core.navigationDocumentUrl(source.getUrl())) ||
-                                !pageHost.equalsIgnoreCase(core.chrome().pageHostFor(source)) || !core.isAdBlockActiveForHost(pageHost)) {
+                                !pageHost.equalsIgnoreCase(core.chrome().pageHostFor(source)) || !core.adPicker().isAdBlockActiveForHost(pageHost)) {
                             core.cosmeticInjected.remove(source, ticket);
                             return;
                         }
@@ -295,7 +295,7 @@ final class NavigationRequestController {
             WebView source = tab.liveView;
             if (source == null || !core.isNetworkPage(source.getUrl())) continue;
             String host = core.hostOf(source.getUrl());
-            if (!core.isAdBlockActiveForHost(host)) continue;
+            if (!core.adPicker().isAdBlockActiveForHost(host)) continue;
             core.cosmeticInjected.remove(source);
             scheduleCosmeticInjection(source, host);
         }
@@ -429,7 +429,7 @@ final class NavigationRequestController {
                 core.librarySheet().openBookmarkManager(null);
             } else if ("folder".equals(host)) {
                 core.bookmarkFolderRootBackAction = null;
-                core.showBookmarkFolder(uri.getQueryParameter("id"));
+                core.siteSettings().showBookmarkFolder(uri.getQueryParameter("id"));
             }
             return true;
         }

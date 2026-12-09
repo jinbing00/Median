@@ -36,6 +36,11 @@ final class AdBlockStartupBehaviorHarness {
     /** Adapter so extracted Core bodies can keep using the nav() accessor. */
     AdBlockStartupBehaviorHarness nav() { return this; }
     AdBlockStartupBehaviorHarness navigationCoordinator() { return this; }
+    /** Adapters so extracted Core bodies can keep using the B9 panel accessors. */
+    AdBlockStartupBehaviorHarness qr() { return this; }
+    AdBlockStartupBehaviorHarness siteSettings() { return this; }
+    AdBlockStartupBehaviorHarness pageTools() { return this; }
+    AdBlockStartupBehaviorHarness adPicker() { return this; }
     final Map<WebView, String> renderedHomeKeys = new HashMap<WebView, String>();
     String configuredHome = HOME_URL, restoredSessionUrl = "", navigated = "", route = "";
     int navigations, cosmeticRefreshes, notifications, reloads, updates, publishedCallbacks, failureCallbacks;

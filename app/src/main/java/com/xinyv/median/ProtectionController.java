@@ -72,7 +72,7 @@ final class ProtectionController {
     void showProtectionPanel(final Runnable backAction) {
         if (!core.requireStartupReady()) return;
         final String hostName = core.currentHost();
-        final String matchedException = core.matchingSiteException(hostName);
+        final String matchedException = core.adPicker().matchingSiteException(hostName);
         final boolean sitePaused = hostName.length() > 0 && matchedException != null;
         final boolean blockingActive = core.adBlockEnabled;
         int pageBlocked = core.pageBlockedCount();
@@ -116,7 +116,7 @@ final class ProtectionController {
                     if (hostName.length() == 0) {
                         toast("请先打开普通网页再标记广告");
                         showProtectionPanel(backAction);
-                    } else core.startAdPicker();
+                    } else core.adPicker().startAdPicker();
                 } else if (which == 3) {
                     showFilterCenter(new Runnable() {
                         @Override public void run() { showProtectionPanel(backAction); }

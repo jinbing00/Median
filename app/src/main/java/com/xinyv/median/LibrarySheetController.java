@@ -91,11 +91,11 @@ final class LibrarySheetController {
                     @Override public void run() { showBrowserLibrary(); }
                 });
                 else if (which == 1) showHistoryList("");
-                else if (which == 2) core.showOfflinePages();
-                else if (which == 3) core.beginBackupExport();
-                else if (which == 4) core.beginBackupImport();
-                else if (which == 5) core.beginFullBackupExport();
-                else core.beginFullBackupImport();
+                else if (which == 2) core.pageTools().showOfflinePages();
+                else if (which == 3) core.siteSettings().beginBackupExport();
+                else if (which == 4) core.siteSettings().beginBackupImport();
+                else if (which == 5) core.siteSettings().beginFullBackupExport();
+                else core.siteSettings().beginFullBackupImport();
             }
         });
     }
@@ -109,7 +109,7 @@ final class LibrarySheetController {
 
     void openBookmarkManager(Runnable rootBackAction) {
         core.bookmarkFolderRootBackAction = rootBackAction;
-        core.showBookmarkFolder(BookmarkFolderStore.ROOT);
+        core.siteSettings().showBookmarkFolder(BookmarkFolderStore.ROOT);
     }
 
     void showBookmarkActions(final BrowserDataStore.Bookmark item, final String returnFolder) {
@@ -117,7 +117,7 @@ final class LibrarySheetController {
                 new String[] { "打开网站", "编辑名称、网址与文件夹", "删除收藏" },
                 new int[] { BrowserIconView.SEARCH, BrowserIconView.SETTINGS, BrowserIconView.CLOSE },
                 new int[] { SHEET_ROW_ACTION, SHEET_ROW_NAVIGATE, SHEET_ROW_ACTION }, null,
-                new Runnable() { @Override public void run() { core.showBookmarkFolder(returnFolder); } },
+                new Runnable() { @Override public void run() { core.siteSettings().showBookmarkFolder(returnFolder); } },
                 new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) core.loadInput(item.url);
@@ -134,8 +134,8 @@ final class LibrarySheetController {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         core.dataStore.removeBookmark(item.url);
                         core.bookmarkFolders.removeUrl(item.url);
-                        core.refreshHomeAfterLibraryChange();
-                        core.showBookmarkFolder(returnFolder);
+                        core.siteSettings().refreshHomeAfterLibraryChange();
+                        core.siteSettings().showBookmarkFolder(returnFolder);
                     }
                 }).setNegativeButton("取消", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) { showBookmarkActions(item, returnFolder); }
@@ -163,10 +163,10 @@ final class LibrarySheetController {
                 .setTitle(existing == null ? "新建收藏网站" : "编辑收藏")
                 .setView(fields).setPositiveButton("保存", null)
                 .setNegativeButton("取消", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int which) { core.showBookmarkFolder(initialFolder); }
+                    @Override public void onClick(DialogInterface d, int which) { core.siteSettings().showBookmarkFolder(initialFolder); }
                 }).create();
         dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
-            @Override public void onCancel(DialogInterface ignored) { core.showBookmarkFolder(initialFolder); }
+            @Override public void onCancel(DialogInterface ignored) { core.siteSettings().showBookmarkFolder(initialFolder); }
         });
         Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -186,8 +186,8 @@ final class LibrarySheetController {
                     core.bookmarkFolders.setParentForUrl(normalized, selectedFolder[0]);
                 }
                 dialog.dismiss();
-                core.refreshHomeAfterLibraryChange();
-                core.showBookmarkFolder(selectedFolder[0]);
+                core.siteSettings().refreshHomeAfterLibraryChange();
+                core.siteSettings().showBookmarkFolder(selectedFolder[0]);
             }
         });
         dialog.show();
@@ -228,10 +228,10 @@ final class LibrarySheetController {
         final AlertDialog dialog = new AlertDialog.Builder(core).setTitle(existing == null ? "新建子文件夹" : "编辑文件夹")
                 .setView(fields).setPositiveButton("保存", null)
                 .setNegativeButton("取消", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int which) { core.showBookmarkFolder(parentId); }
+                    @Override public void onClick(DialogInterface d, int which) { core.siteSettings().showBookmarkFolder(parentId); }
                 }).create();
         dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
-            @Override public void onCancel(DialogInterface ignored) { core.showBookmarkFolder(parentId); }
+            @Override public void onCancel(DialogInterface ignored) { core.siteSettings().showBookmarkFolder(parentId); }
         });
         Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -241,7 +241,7 @@ final class LibrarySheetController {
                         ? core.bookmarkFolders.create(title, parentId, home.isChecked()) != null
                         : core.bookmarkFolders.update(existing.id, title, existing.parentId, home.isChecked());
                 if (!saved) { name.setError("无法保存文件夹"); return; }
-                dialog.dismiss(); core.refreshHomeAfterLibraryChange(); core.showBookmarkFolder(parentId);
+                dialog.dismiss(); core.siteSettings().refreshHomeAfterLibraryChange(); core.siteSettings().showBookmarkFolder(parentId);
             }
         });
         dialog.show();
@@ -252,7 +252,7 @@ final class LibrarySheetController {
                 new String[] { "重命名与主页显示", "删除文件夹\n子文件夹会删除，网站移回全部收藏" },
                 new int[] { BrowserIconView.SETTINGS, BrowserIconView.CLOSE },
                 new int[] { SHEET_ROW_NAVIGATE, SHEET_ROW_ACTION }, null,
-                new Runnable() { @Override public void run() { core.showBookmarkFolder(folder.id); } },
+                new Runnable() { @Override public void run() { core.siteSettings().showBookmarkFolder(folder.id); } },
                 new BrowserCore.SheetHandler() {
                     @Override public void onItem(int which) {
                         if (which == 0) showBookmarkFolderEditor(folder, folder.parentId);
@@ -264,7 +264,7 @@ final class LibrarySheetController {
     void confirmDeleteBookmarkFolder(final BookmarkFolderStore.Folder folder, final boolean returnToActions) {
         if (folder == null || core.bookmarkFolders.folder(folder.id) == null) {
             toast("文件夹已经不存在");
-            core.showBookmarkFolder(folder == null ? BookmarkFolderStore.ROOT : folder.parentId);
+            core.siteSettings().showBookmarkFolder(folder == null ? BookmarkFolderStore.ROOT : folder.parentId);
             return;
         }
         int nested = core.bookmarkFolders.descendantFolderCount(folder.id);
@@ -279,18 +279,18 @@ final class LibrarySheetController {
                         if (!core.bookmarkFolders.remove(folder.id)) {
                             toast("删除失败：文件夹已经不存在");
                         } else {
-                            core.refreshHomeAfterLibraryChange();
+                            core.siteSettings().refreshHomeAfterLibraryChange();
                             toast("文件夹已删除");
                         }
-                        core.showBookmarkFolder(folder.parentId);
+                        core.siteSettings().showBookmarkFolder(folder.parentId);
                     }
                 }).setNegativeButton("取消", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
-                        if (returnToActions) showBookmarkFolderActions(folder); else core.showBookmarkFolder(folder.id);
+                        if (returnToActions) showBookmarkFolderActions(folder); else core.siteSettings().showBookmarkFolder(folder.id);
                     }
                 }).setOnCancelListener(new DialogInterface.OnCancelListener() {
                     @Override public void onCancel(DialogInterface dialog) {
-                        if (returnToActions) showBookmarkFolderActions(folder); else core.showBookmarkFolder(folder.id);
+                        if (returnToActions) showBookmarkFolderActions(folder); else core.siteSettings().showBookmarkFolder(folder.id);
                     }
                 }).show();
     }

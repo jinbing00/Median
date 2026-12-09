@@ -203,7 +203,7 @@ final class BackupController {
                 final int count = imported;
                 final Exception error = failure;
                 core.uiHandler.post(new Runnable() { @Override public void run() {
-                    if (error == null) core.refreshHomeAfterLibraryChange();
+                    if (error == null) core.siteSettings().refreshHomeAfterLibraryChange();
                     core.toast(error == null ? "已导入 " + count + " 个新书签" : "导入失败：" + core.safeMessage(error));
                 } });
             }

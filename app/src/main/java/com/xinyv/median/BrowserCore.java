@@ -115,7 +115,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected static final int DOWNLOAD_DIRECTORY_REQUEST = 412;
     protected static final String PREFS = "median_browser_v2";
     static final String HOME_URL = "https://median.invalid/";
-    private static final String QR_URL = "https://median.invalid/scan";
+    static final String QR_URL = "https://median.invalid/scan";
     protected static final String STATE_WEBVIEW = "median.webview.state";
     protected static final String STATE_TABS = "median.tabs.state";
     static final String PREF_STARTUP_DIAGNOSTIC = "startup_diagnostic_v1";
@@ -173,7 +173,7 @@ public class BrowserCore extends Activity implements Runnable {
     private static final int LIGHT_OVERLAY = 0x4D000000;
     static final int DARK_BACKGROUND = 0xFF0A0D12;
     static final int DARK_CARD = 0xFF161D2B;
-    private static final int DARK_SURFACE = 0xFF1E2636;
+    static final int DARK_SURFACE = 0xFF1E2636;
     static final int DARK_TEXT = 0xFFF0F1F3;
     static final int DARK_MUTED = 0xFF9CA3AF;
     static final int DARK_ACCENT = 0xFF60A5FA;
@@ -209,8 +209,8 @@ public class BrowserCore extends Activity implements Runnable {
     protected WebView fileChooserView;
     protected String fileChooserDocumentUrl = "";
     String homeToken;
-    private String adPickToken;
-    private String qrToken;
+    String adPickToken;
+    String qrToken;
     protected final Handler uiHandler = new Handler(Looper.getMainLooper());
     protected ExecutorService startupExecutor;
     protected StartupDataLoader startupDataLoader;
@@ -345,9 +345,9 @@ public class BrowserCore extends Activity implements Runnable {
     protected boolean passwordAutofillEnabled;
     protected boolean passwordSavePromptsEnabled;
     private final CookieFlushScheduler cookieFlushScheduler = new CookieFlushScheduler();
-    private boolean compatibilityDialogShowing;
-    private String lastCompatibilityOfferHost = "";
-    private long lastCompatibilityOfferAt;
+    boolean compatibilityDialogShowing;
+    String lastCompatibilityOfferHost = "";
+    long lastCompatibilityOfferAt;
     boolean rendererRecoveryPending;
     // WebView request callbacks run off the UI thread. Never call WebView methods there.
     protected volatile String currentPageUrl = HOME_URL;
@@ -371,7 +371,7 @@ public class BrowserCore extends Activity implements Runnable {
     final Set<WebView> trustedHomeViews = ConcurrentHashMap.newKeySet();
     final Set<WebView> customHomeViews = ConcurrentHashMap.newKeySet();
     final Set<WebView> adPickerViews = ConcurrentHashMap.newKeySet();
-    private static final class AdPickerSession {
+    static final class AdPickerSession {
         final String documentUrl;
         AdPickerSession(String url) { documentUrl = navigationDocumentUrl(url); }
     }
@@ -642,7 +642,7 @@ public class BrowserCore extends Activity implements Runnable {
                 renderedHomeKeys.remove(webView);
                 showHome();
             } else if (isQrScannerUrl(active.url)) {
-                showQrScannerPage();
+                qr().showQrScannerPage();
             } else if (isNetworkPage(active.url)) {
                 currentPageUrl = active.url;
                 currentPageHost = hostOf(active.url);
@@ -663,7 +663,7 @@ public class BrowserCore extends Activity implements Runnable {
             // Metadata also retains the selected URL if Chromium could not save its history.
             startupSessionPending = false;
             if (isHomeUrl(active.url)) showHome();
-            else if (isQrScannerUrl(active.url)) showQrScannerPage();
+            else if (isQrScannerUrl(active.url)) qr().showQrScannerPage();
             else nav().loadNetworkUrl(webView, active.url);
         } else {
             startupSessionPending = restoreTabs && dataStore == null;
@@ -763,12 +763,12 @@ public class BrowserCore extends Activity implements Runnable {
         return homeToken;
     }
 
-    private String adPickToken() {
+    String adPickToken() {
         if (adPickToken == null) adPickToken = UrlCleaner.randomToken();
         return adPickToken;
     }
 
-    private String qrToken() {
+    String qrToken() {
         if (qrToken == null) qrToken = UrlCleaner.randomToken();
         return qrToken;
     }
@@ -954,7 +954,7 @@ public class BrowserCore extends Activity implements Runnable {
                 if (isHomeUrl(currentPageUrl)) {
                     renderedHomeKeys.remove(webView);
                     showHome();
-                } else if (isQrScannerUrl(currentPageUrl)) showQrScannerPage();
+                } else if (isQrScannerUrl(currentPageUrl)) qr().showQrScannerPage();
                 else nav().reloadWebView(webView);
             }
         });
@@ -1673,254 +1673,17 @@ public class BrowserCore extends Activity implements Runnable {
         if (MODE_POWER_SAVE.equals(performanceMode)) uiHandler.postDelayed(inject, 160L); else inject.run();
     }
 
-    private boolean isAdBlockActive(String url) {
-        return isAdBlockActiveForHost(hostOf(url));
-    }
 
-    boolean isAdBlockActiveForHost(String host) {
-        if (!adBlockEnabled) return false;
-        SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? null : siteSettingsStore.forHost(host);
-        if (site != null && site.compatibilityMode()) return false;
-        return matchingSiteException(host) == null;
-    }
 
-    String matchingSiteException(String host) {
-        Set<String> exceptions = siteExceptions;
-        if (host == null || host.length() == 0) return null;
-        String candidate = host.toLowerCase(Locale.US);
-        while (candidate.length() > 0) {
-            if (exceptions.contains(candidate)) return candidate;
-            int dot = candidate.indexOf('.');
-            if (dot < 0) break;
-            candidate = candidate.substring(dot + 1);
-        }
-        return null;
-    }
 
-    void startAdPicker() {
-        if (webView == null || !isNetworkPage(currentPageUrl) || currentHost().length() == 0) {
-            toast("请先打开要标记广告的网页");
-            return;
-        }
-        if (!validAdPickerHost(currentHost())) {
-            toast("当前地址无法创建仅限本站的广告规则");
-            return;
-        }
-        if (!isAdBlockActiveForHost(currentHost())) {
-            toast("请先开启当前网站的广告拦截");
-            return;
-        }
-        chrome().dismissOverlayForNavigation();
-        final WebView source = webView;
-        final AdPickerSession session = new AdPickerSession(source.getUrl());
-        adPickerSessions.put(source, session);
-        adPickerViews.add(source);
-        try {
-            source.evaluateJavascript(AdPickerScript.build(adPickToken()), new ValueCallback<String>() {
-                @Override public void onReceiveValue(String result) {
-                    if (adPickerSessions.get(source) != session) return;
-                    if (!"true".equals(result)) {
-                        finishAdPickerSession(source, session);
-                        if (!"false".equals(result)) toast("当前页面无法进入广告标记模式");
-                    }
-                }
-            });
-            source.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-        } catch (RuntimeException error) {
-            finishAdPickerSession(source, session);
-            toast("当前页面无法进入广告标记模式");
-        }
-    }
 
-    private boolean isAdPickerSessionCurrent(WebView source, AdPickerSession session) {
-        return !activityDestroyed && source != null && source == webView && session != null &&
-                adPickerSessions.get(source) == session &&
-                session.documentUrl.equals(navigationDocumentUrl(source.getUrl()));
-    }
 
-    private void finishAdPickerSession(WebView source, AdPickerSession session) {
-        if (source == null || session == null || !adPickerSessions.remove(source, session)) return;
-        adPickerViews.remove(source);
-        try { source.evaluateJavascript("if(window.__medianAdPicker)window.__medianAdPicker.cancel();delete window.__medianAdSelection;", null); }
-        catch (RuntimeException ignored) {}
-    }
 
-    boolean handleAdPickerPrompt(final WebView source, String message, String value,
-                                         JsPromptResult result) {
-        if (!adPickToken().equals(message)) return false;
-        final AdPickerSession session = source == null ? null : adPickerSessions.get(source);
-        boolean accepted = result != null && isAdPickerSessionCurrent(source, session) &&
-                adPickerViews.remove(source) && isNetworkPage(source.getUrl());
-        if (result != null) result.confirm("");
-        if (!accepted) { finishAdPickerSession(source, session); return true; }
-        try {
-            JSONObject picked = new JSONObject(value == null ? "{}" : value);
-            if (picked.optBoolean("cancel", false)) { finishAdPickerSession(source, session); return true; }
-            final String selector = picked.optString("selector", "").trim();
-            final String label = picked.optString("text", "").trim();
-            final String host = hostOf(source.getUrl());
-            if (!validAdPickerHost(host)) {
-                toast("无法为这个元素生成稳定规则");
-                finishAdPickerSession(source, session);
-                return true;
-            }
-            if (picked.optBoolean("manual", false)) {
-                showManualAdPickerDialog(source, host, session);
-                return true;
-            }
-            if (selector.length() == 0 || selector.length() > 512 ||
-                    selector.indexOf('\n') >= 0 || selector.indexOf('\r') >= 0) {
-                toast("无法为这个元素生成稳定规则");
-                finishAdPickerSession(source, session);
-                return true;
-            }
-            validateAdPickerSelector(source, host, selector, label, true, session);
-        } catch (Exception error) {
-            finishAdPickerSession(source, session);
-            toast("无法读取广告标记结果");
-        }
-        return true;
-    }
 
-    private void showManualAdPickerDialog(final WebView source, final String host, final AdPickerSession session) {
-        if (!isAdPickerSessionCurrent(source, session)) { finishAdPickerSession(source, session); return; }
-        final boolean[] advancing = { false };
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setTextSize(15f);
-        input.setHint("例如：.ad-banner 或 #sponsor");
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        input.setPadding(dp(14), dp(10), dp(14), dp(10));
-        input.setTextColor(nightMode ? DARK_TEXT : TEXT);
-        input.setHintTextColor(nightMode ? DARK_MUTED : MUTED);
-        input.setBackground(roundRect(nightMode ? DARK_SURFACE : SURFACE, 10));
-        final AlertDialog dialog = new AlertDialog.Builder(this,
-                nightMode ? R.style.MedianAlertDialogDark : R.style.MedianAlertDialogLight)
-                .setTitle("手动输入 CSS 选择器")
-                .setMessage("适用于选择器无法自动生成的页面。先检查匹配数量，再保存为本站规则。")
-                .setView(input)
-                .setPositiveButton("检查并继续", null)
-                .setNegativeButton("取消", null)
-                .create();
-        Dialogs.onPositiveClick(dialog, new View.OnClickListener() {
-            @Override public void onClick(View ignored) {
-                String selector = input.getText().toString().trim();
-                if (selector.length() == 0 || selector.length() > 512 ||
-                        selector.indexOf('\n') >= 0 || selector.indexOf('\r') >= 0) {
-                    input.setError("请输入 1-512 个字符的一行 CSS 选择器");
-                    return;
-                }
-                advancing[0] = true;
-                dialog.dismiss();
-                validateAdPickerSelector(source, host, selector, "手动选择器", false, session);
-            }
-        });
-        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override public void onDismiss(DialogInterface ignored) {
-                if (!advancing[0]) finishAdPickerSession(source, session);
-            }
-        });
-        dialog.show();
-    }
 
-    private void validateAdPickerSelector(final WebView source, final String host,
-                                          final String selector, final String label,
-                                          final boolean requirePickedIdentity, final AdPickerSession session) {
-        if (!isAdPickerSessionCurrent(source, session)) { finishAdPickerSession(source, session); return; }
-        try {
-            source.evaluateJavascript(AdPickerScript.validate(selector, requirePickedIdentity), new ValueCallback<String>() {
-                @Override public void onReceiveValue(String rawCount) {
-                    if (!isAdPickerSessionCurrent(source, session)) { finishAdPickerSession(source, session); return; }
-                    int count = script().parseJavascriptInt(rawCount);
-                    if (count < 1) {
-                        finishAdPickerSession(source, session);
-                        toast(count < 0 ? "CSS 选择器无效，请重新输入" :
-                                (requirePickedIdentity ? "页面元素已经变化，请重新选择" : "没有匹配元素或匹配超过 200 个，请输入更具体的规则"));
-                        return;
-                    }
-                    // A broad manual selector is useful, but cap it so an accidental `div` or
-                    // `*` cannot turn one tap into a page-wide blank screen.
-                    if (count > 200) {
-                        finishAdPickerSession(source, session);
-                        toast("选择器匹配了 " + count + " 个元素，请输入更具体的规则");
-                        return;
-                    }
-                    confirmAdPickerRule(source, host, selector, label, count, requirePickedIdentity, session);
-                }
-            });
-        } catch (RuntimeException error) {
-            finishAdPickerSession(source, session);
-            toast("当前页面无法检查这个选择器");
-        }
-    }
 
-    private boolean validAdPickerHost(String host) {
-        if (host == null || host.length() == 0 || host.length() > 253 ||
-                "median.invalid".equalsIgnoreCase(host)) return false;
-        for (int i = 0; i < host.length(); i++) {
-            char c = host.charAt(i);
-            if (!(Character.isLetterOrDigit(c) || c == '.' || c == '-' || c == '_' || c == ':')) return false;
-        }
-        return true;
-    }
 
-    private void confirmAdPickerRule(final WebView source, final String host, final String selector,
-                                     String label, int matchCount, final boolean requirePickedIdentity,
-                                     final AdPickerSession session) {
-        String preview = label.length() == 0 ? "已选中的页面元素" : label;
-        preview = UiText.ellipsize(preview, 80);
-        final boolean[] saving = { false };
-        AlertDialog confirmation = new AlertDialog.Builder(this,
-                nightMode ? R.style.MedianAlertDialogDark : R.style.MedianAlertDialogLight)
-                .setTitle("将此元素标记为广告？")
-                .setMessage(preview + "\n\n规则：" + host + "##" + selector +
-                        "\n\n当前匹配 " + matchCount + " 个元素。规则只作用于当前网站，可随时在过滤器中心编辑。")
-                .setPositiveButton("标记并隐藏", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        if (!isAdPickerSessionCurrent(source, session)) {
-                            toast("页面已经变化，请重新选择广告元素");
-                            finishAdPickerSession(source, session);
-                            return;
-                        }
-                        saving[0] = true;
-                        try {
-                            source.evaluateJavascript(AdPickerScript.hide(selector, requirePickedIdentity), new ValueCallback<String>() {
-                                @Override public void onReceiveValue(String rawCount) {
-                                    boolean current = isAdPickerSessionCurrent(source, session);
-                                    finishAdPickerSession(source, session);
-                                    if (!current) return;
-                                    int hidden = script().parseJavascriptInt(rawCount);
-                                    if (hidden < 1 || hidden > 200) {
-                                        toast("页面元素已经变化，请重新选择广告元素");
-                                        return;
-                                    }
-                                    if (!appendCustomFilterRule(host + "##" + selector)) {
-                                        toast("当前已隐藏，但规则未保存，请清理过多的自定义规则后重试");
-                                        return;
-                                    }
-                                    rebuildAdBlockRulesAsync(false);
-                                    toast("已隐藏 " + hidden + " 个元素，本站规则已保存");
-                                }
-                            });
-                        } catch (RuntimeException error) {
-                            finishAdPickerSession(source, session);
-                            toast("当前页面无法执行隐藏，请重新选择");
-                        }
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .create();
-        confirmation.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override public void onDismiss(DialogInterface ignored) {
-                if (!saving[0]) finishAdPickerSession(source, session);
-            }
-        });
-        confirmation.show();
-    }
 
-    private boolean appendCustomFilterRule(String rule) {
-        return protection().appendCustomFilterRule(rule);
-    }
 
     protected void rebuildAdBlockRulesAsync(final boolean notifyUser) {
         if (!activityDestroyed) adBlockRuleLoader.request(!startupReady, notifyUser);
@@ -1953,304 +1716,22 @@ public class BrowserCore extends Activity implements Runnable {
 
     /** A compact icon dashboard for the browser menu and settings root. */
 
-    void showBookmarkList(boolean ignored) { librarySheet().showBookmarkList(ignored); }
 
-    void showBookmarkFolder(String requestedId) {
-        if (dataStore == null || bookmarkFolders == null) return;
-        final BookmarkFolderStore.Folder current = bookmarkFolders.folder(requestedId);
-        final String folderId = current == null ? BookmarkFolderStore.ROOT : current.id;
-        final List<BookmarkFolderStore.Folder> childFolders = bookmarkFolders.foldersIn(folderId);
-        final ArrayList<BrowserDataStore.Bookmark> childBookmarks = new ArrayList<BrowserDataStore.Bookmark>();
-        for (BrowserDataStore.Bookmark item : dataStore.bookmarks())
-            if (folderId.equals(bookmarkFolders.parentForUrl(item.url))) childBookmarks.add(item);
 
-        ArrayList<String> labels = new ArrayList<String>();
-        ArrayList<Integer> iconList = new ArrayList<Integer>();
-        ArrayList<Integer> kindList = new ArrayList<Integer>();
-        labels.add("新建收藏网站\n无需先打开网页"); iconList.add(BrowserIconView.PLUS); kindList.add(SHEET_ROW_ACTION);
-        labels.add("新建子文件夹"); iconList.add(BrowserIconView.STORAGE); kindList.add(SHEET_ROW_ACTION);
-        if (current != null) {
-            labels.add("当前文件夹设置\n重命名与主页显示"); iconList.add(BrowserIconView.SETTINGS); kindList.add(SHEET_ROW_ACTION);
-            labels.add("删除当前文件夹\n子文件夹一并删除，网站移回全部收藏"); iconList.add(BrowserIconView.CLOSE); kindList.add(SHEET_ROW_ACTION);
-        }
-        final int actionCount = labels.size();
-        for (BookmarkFolderStore.Folder folder : childFolders) {
-            labels.add(folder.name + "\n文件夹" + (folder.showOnHome ? " · 已显示在主页" : ""));
-            iconList.add(BrowserIconView.STORAGE); kindList.add(SHEET_ROW_NAVIGATE);
-        }
-        for (BrowserDataStore.Bookmark item : childBookmarks) {
-            labels.add(item.title + "\n" + hostOf(item.url));
-            iconList.add(BrowserIconView.BOOKMARK); kindList.add(SHEET_ROW_NAVIGATE);
-        }
-        String[] items = labels.toArray(new String[labels.size()]);
-        int[] icons = new int[iconList.size()];
-        int[] kinds = new int[kindList.size()];
-        String[] sections = new String[items.length];
-        for (int i = 0; i < icons.length; i++) { icons[i] = iconList.get(i).intValue(); kinds[i] = kindList.get(i).intValue(); }
-        if (items.length > 0) sections[0] = "操作";
-        if (!childFolders.isEmpty()) sections[actionCount] = "文件夹";
-        if (!childBookmarks.isEmpty()) sections[actionCount + childFolders.size()] = "网站";
-        Runnable back = current == null ? bookmarkFolderRootBackAction : new Runnable() {
-            @Override public void run() { showBookmarkFolder(current.parentId); }
-        };
-        chrome().showActionSheet(current == null ? "收藏与文件夹" : current.name,
-                bookmarkFolders.path(folderId), items, icons, kinds, sections, back, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) librarySheet().showBookmarkEditor(null, "", "", folderId);
-                else if (which == 1) librarySheet().showBookmarkFolderEditor(null, folderId);
-                else if (current != null && which == 2) librarySheet().showBookmarkFolderEditor(current, current.parentId);
-                else if (current != null && which == 3) librarySheet().confirmDeleteBookmarkFolder(current, false);
-                else {
-                    int index = which - actionCount;
-                    if (index < childFolders.size()) showBookmarkFolder(childFolders.get(index).id);
-                    else librarySheet().showBookmarkActions(childBookmarks.get(index - childFolders.size()), folderId);
-                }
-            }
-        });
-    }
 
-    protected void refreshHomeAfterLibraryChange() {
-        cachedHomeKey = "";
-        renderedHomeKeys.clear();
-        if (isHomeUrl(currentPageUrl)) showHome();
-    }
 
-    void beginBackupExport() {
-        try {
-            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("application/json");
-            intent.putExtra(Intent.EXTRA_TITLE, "Median-bookmarks.json");
-            startActivityForResult(intent, BACKUP_EXPORT_REQUEST);
-        } catch (Exception e) { toast("没有可用的文件保存器"); }
-    }
 
-    void beginBackupImport() {
-        try {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
-                    "application/json", "text/html", "application/xhtml+xml",
-                    "application/x-netscape-bookmark", "text/plain"
-            });
-            startActivityForResult(intent, BACKUP_IMPORT_REQUEST);
-        } catch (Exception e) { toast("没有可用的文件选择器"); }
-    }
 
-    void beginFullBackupExport() {
-        persistSession();
-        try {
-            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("application/json");
-            intent.putExtra(Intent.EXTRA_TITLE, "Median-encrypted-backup.json");
-            startActivityForResult(intent, FULL_BACKUP_EXPORT_REQUEST);
-        } catch (Exception e) { toast("没有可用的文件保存器"); }
-    }
 
-    void beginFullBackupImport() {
-        if (filterUpdateInProgress || scriptDownloadInProgress) { toast("请等待过滤器或脚本任务完成后再恢复"); return; }
-        try {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("application/json");
-            startActivityForResult(intent, FULL_BACKUP_IMPORT_REQUEST);
-        } catch (Exception e) { toast("没有可用的文件选择器"); }
-    }
 
-    void showSiteSettings() {
-        final String host = currentHost();
-        if (host.length() == 0) { toast("当前页面没有网站设置"); return; }
-        final SiteSettingsStore.SiteSettings settings = siteSettingsStore.forHost(host);
-        String[] items = new String[] {
-                "兼容模式\n放宽兼容限制并暂停本站过滤",
-                "内容与隐私\nJavaScript、图片、Cookie、弹窗与跟踪清理",
-                "网站权限\n位置、摄像头与麦克风",
-                "显示方式\n桌面模式、深色模式与文字缩放",
-                "重置此网站设置",
-                "清除此网站 Cookie 与存储"
-        };
-        int[] icons = new int[] { BrowserIconView.SPEED, BrowserIconView.SHIELD,
-                BrowserIconView.KEY, BrowserIconView.APPEARANCE, BrowserIconView.RELOAD, BrowserIconView.CLOSE };
-        int[] kinds = new int[] {
-                settings.compatibilityMode() ? SHEET_ROW_TOGGLE_ON : SHEET_ROW_TOGGLE_OFF,
-                SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
-                SHEET_ROW_ACTION, SHEET_ROW_ACTION
-        };
-        chrome().showActionSheet("网站设置", host + " · 仅影响当前网站", items, icons,
-                kinds, null, null, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (!siteStillCurrent(host)) return;
-                if (which == 0) {
-                    toggleCompatibilityMode(host, settings);
-                    postAfterUiTransition(new Runnable() {
-                        @Override public void run() { showSiteSettings(); }
-                    });
-                }
-                else if (which == 1) showSiteContentSettings(host);
-                else if (which == 2) showSitePermissionSettings(host);
-                else if (which == 3) showSiteDisplaySettings(host);
-                else if (which == 4) {
-                    siteSettingsStore.clear(host);
-                    adBlockActiveByView.clear();
-                    applySiteSettings(webView, host);
-                    nav().reloadWebView(webView);
-                    toast("已重置此网站设置");
-                } else confirmClearCurrentSiteData();
-            }
-        });
-    }
 
-    /** 面板回调可能在导航之后才到达；站点变了就丢弃这次操作。 */
-    private boolean siteStillCurrent(final String host) {
-        if (host.equalsIgnoreCase(currentHost())) return true;
-        chrome().dismissOverlayForNavigation();
-        toast("页面已经变化，请重新打开网站设置");
-        return false;
-    }
 
-    /** 二级面板的「返回」与手势返回都回到网站设置首页。 */
-    Runnable backToSiteSettings() {
-        return new Runnable() {
-            @Override public void run() { showSiteSettings(); }
-        };
-    }
 
-    private void showSiteContentSettings(final String host) {
-        final SiteSettingsStore.SiteSettings settings = siteSettingsStore.forHost(host);
-        String[] items = new String[] {
-                "JavaScript：" + triStateLabel(settings.get(SiteSettingsStore.JAVASCRIPT), "跟随全局"),
-                "图片加载：" + triStateLabel(settings.get(SiteSettingsStore.IMAGES), "跟随全局"),
-                "第三方 Cookie：" + triStateLabel(settings.get(SiteSettingsStore.THIRD_PARTY_COOKIES), "跟随全局"),
-                "弹窗：" + triStateLabel(settings.get(SiteSettingsStore.POPUPS), "仅允许用户触发"),
-                "媒体自动播放：" + triStateLabel(settings.get(SiteSettingsStore.AUTOPLAY), "需要用户操作"),
-                "跟踪参数清理：" + triStateLabel(settings.get(SiteSettingsStore.TRACKING_PROTECTION),
-                        cleanTrackingParameters ? "跟随全局开启" : "跟随全局关闭")
-        };
-        int[] icons = new int[] { BrowserIconView.SCRIPT, BrowserIconView.INFO, BrowserIconView.COOKIE,
-                BrowserIconView.SHIELD, BrowserIconView.SPEED, BrowserIconView.CLEAN };
-        int[] kinds = actionKinds(items.length);
-        chrome().showActionSheet("内容与隐私", host + " · 轻触依次切换：跟随、允许、阻止", items, icons,
-                kinds, null, backToSiteSettings(), new SheetHandler() {
-                    @Override public void onItem(int which) {
-                        if (!siteStillCurrent(host)) return;
-                        int key = which == 0 ? SiteSettingsStore.JAVASCRIPT :
-                                which == 1 ? SiteSettingsStore.IMAGES :
-                                which == 2 ? SiteSettingsStore.THIRD_PARTY_COOKIES :
-                                which == 3 ? SiteSettingsStore.POPUPS :
-                                which == 4 ? SiteSettingsStore.AUTOPLAY : SiteSettingsStore.TRACKING_PROTECTION;
-                        settings.set(key, nextTriState(settings.get(key)));
-                        saveSiteSettingsAndReturn(host, settings, new Runnable() {
-                            @Override public void run() { showSiteContentSettings(host); }
-                        });
-                    }
-                });
-    }
 
-    private void showSitePermissionSettings(final String host) {
-        final SiteSettingsStore.SiteSettings settings = siteSettingsStore.forHost(host);
-        String[] items = new String[] {
-                "位置：" + triStateLabel(settings.get(SiteSettingsStore.LOCATION), "每次询问"),
-                "摄像头：" + triStateLabel(settings.get(SiteSettingsStore.CAMERA), "每次询问"),
-                "麦克风：" + triStateLabel(settings.get(SiteSettingsStore.MICROPHONE), "每次询问")
-        };
-        int[] icons = new int[] { BrowserIconView.SHIELD, BrowserIconView.SHIELD, BrowserIconView.SHIELD };
-        chrome().showActionSheet("网站权限", host + " · 跟随表示每次询问", items, icons,
-                actionKinds(items.length), null, backToSiteSettings(), new SheetHandler() {
-                    @Override public void onItem(int which) {
-                        if (!siteStillCurrent(host)) return;
-                        int key = which == 0 ? SiteSettingsStore.LOCATION :
-                                which == 1 ? SiteSettingsStore.CAMERA : SiteSettingsStore.MICROPHONE;
-                        settings.set(key, nextTriState(settings.get(key)));
-                        saveSiteSettingsAndReturn(host, settings, new Runnable() {
-                            @Override public void run() { showSitePermissionSettings(host); }
-                        });
-                    }
-                });
-    }
 
-    private void showSiteDisplaySettings(final String host) {
-        final SiteSettingsStore.SiteSettings settings = siteSettingsStore.forHost(host);
-        String[] items = new String[] {
-                "桌面模式：" + triStateLabel(settings.get(SiteSettingsStore.DESKTOP), "跟随全局"),
-                "深色模式：" + triStateLabel(settings.get(SiteSettingsStore.DARK), "跟随全局"),
-                "文字缩放：" + settings.textZoom() + "%"
-        };
-        int[] icons = new int[] { BrowserIconView.DESKTOP, BrowserIconView.APPEARANCE, BrowserIconView.SEARCH };
-        chrome().showActionSheet("显示方式", host, items, icons, actionKinds(items.length), null,
-                backToSiteSettings(), new SheetHandler() {
-                    @Override public void onItem(int which) {
-                        if (!siteStillCurrent(host)) return;
-                        if (which < 2) {
-                            int key = which == 0 ? SiteSettingsStore.DESKTOP : SiteSettingsStore.DARK;
-                            settings.set(key, nextTriState(settings.get(key)));
-                        }
-                        else {
-                            showTextZoomDialog(host, settings, new Runnable() {
-                                @Override public void run() { showSiteDisplaySettings(host); }
-                            });
-                            return;
-                        }
-                        if (which == 1) {
-                            siteSettingsStore.save(host, settings);
-                            appliedSiteSettings.remove(webView);
-                            applySiteSettings(webView, host);
-                            postAfterUiTransition(new Runnable() {
-                                @Override public void run() { showSiteDisplaySettings(host); }
-                            });
-                            return;
-                        }
-                        saveSiteSettingsAndReturn(host, settings, new Runnable() {
-                            @Override public void run() { showSiteDisplaySettings(host); }
-                        });
-                    }
-                });
-    }
 
-    private static int[] actionKinds(int count) {
-        int[] result = new int[Math.max(0, count)];
-        java.util.Arrays.fill(result, SHEET_ROW_ACTION);
-        return result;
-    }
 
-    void saveSiteSettingsAndReturn(String host, SiteSettingsStore.SiteSettings settings,
-                                           Runnable returnAction) {
-        if (!host.equalsIgnoreCase(currentHost())) {
-            toast("页面已经变化，请重新打开网站设置");
-            return;
-        }
-        siteSettingsStore.save(host, settings);
-        adBlockActiveByView.clear();
-        applySiteSettings(webView, host);
-        nav().reloadWebView(webView);
-        postAfterUiTransition(returnAction);
-    }
 
-    private void toggleCompatibilityMode(String host, SiteSettingsStore.SiteSettings settings) {
-        if (host == null || host.length() == 0 || settings == null) return;
-        if (settings.compatibilityMode()) {
-            settings.compatibilityMode(false);
-            siteSettingsStore.save(host, settings);
-            adBlockActiveByView.clear();
-            applySiteSettings(webView, host);
-            nav().reloadWebView(webView);
-            toast("兼容模式已关闭");
-            return;
-        }
-        enableCompatibilityForHost(host, true);
-    }
-
-    private void enableCompatibilityForHost(String host, boolean reload) {
-        if (host == null || host.length() == 0 || siteSettingsStore == null) return;
-        SiteSettingsStore.SiteSettings settings = siteSettingsStore.forHost(host);
-        settings.compatibilityMode(true);
-        siteSettingsStore.save(host, settings);
-        adBlockActiveByView.clear();
-        if (webView != null) applySiteSettings(webView, host);
-        if (reload && webView != null) nav().reloadWebView(webView);
-        toast("已为此网站启用兼容模式");
-    }
 
     static boolean compatibilityRelevantError(int errorCode) {
         return errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE ||
@@ -2259,501 +1740,28 @@ public class BrowserCore extends Activity implements Runnable {
                 errorCode == WebViewClient.ERROR_UNKNOWN;
     }
 
-    void maybeOfferCompatibilityMode(final String failedUrl, String reason) {
-        if (isFinishing() || !activityResumed || compatibilityDialogShowing ||
-                failedUrl == null || failedUrl.length() == 0 || !isNetworkPage(failedUrl)) return;
-        final String host = hostOf(failedUrl);
-        if (host.length() == 0 || siteSettingsStore == null) return;
-        SiteSettingsStore.SiteSettings existing = siteSettingsStore.forHost(host);
-        if (existing.compatibilityMode()) return;
-        long now = SystemClock.uptimeMillis();
-        if (host.equals(lastCompatibilityOfferHost) && now - lastCompatibilityOfferAt < 15000L) return;
-        lastCompatibilityOfferHost = host;
-        lastCompatibilityOfferAt = now;
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle("启用兼容模式重试？")
-                .setMessage(reason + "：" + host + "\n\n将仅对这个网站放宽第三方 Cookie、用户触发弹窗和混合内容，并暂停本站广告/跟踪过滤。")
-                .setPositiveButton("兼容重试", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        enableCompatibilityForHost(host, false);
-                        if (webView != null) nav().loadNetworkUrl(webView, failedUrl);
-                    }
-                })
-                .setNegativeButton("取消", null);
-        if (failedUrl.regionMatches(true, 0, "https://", 0, 8)) {
-            builder.setNeutralButton("HTTP 重试（不安全）", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface dialog, int which) {
-                    enableCompatibilityForHost(host, false);
-                    if (webView != null) nav().loadNetworkUrl(webView, "http://" + failedUrl.substring(8));
-                }
-            });
-        }
-        AlertDialog dialog = builder.create();
-        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override public void onDismiss(DialogInterface dialog) { compatibilityDialogShowing = false; }
-        });
-        compatibilityDialogShowing = true;
-        dialog.show();
-    }
 
-    void showTextZoomDialog(final String host, final SiteSettingsStore.SiteSettings settings,
-                                    final Runnable returnAction) {
-        DialogReturn back = new DialogReturn(BrowserCore.this, returnAction);
-        final int[] values = new int[] { 80, 90, 100, 110, 125, 150, 175, 200 };
-        String[] labels = new String[values.length];
-        int checked = 2;
-        for (int i = 0; i < values.length; i++) { labels[i] = values[i] + "%"; if (values[i] == settings.textZoom()) checked = i; }
-        new AlertDialog.Builder(this).setTitle("文字缩放").setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) {
-                if (!host.equalsIgnoreCase(currentHost())) {
-                    dialog.dismiss();
-                    toast("页面已经变化，请重新打开网站设置");
-                    return;
-                }
-                settings.textZoom(values[which]);
-                siteSettingsStore.save(host, settings);
-                applySiteSettings(webView, host);
-                nav().reloadWebView(webView);
-                dialog.dismiss();
-                continueSettingsPanel(returnAction);
-            }
-        }).setNegativeButton("取消", back).setOnCancelListener(back).show();
-    }
 
-    private void confirmClearCurrentSiteData() {
-        final String url = currentPageUrl;
-        final String host = currentHost();
-        if (url == null || host.length() == 0) return;
-        DialogReturn back = new DialogReturn(BrowserCore.this, new Runnable() {
-            @Override public void run() { showSiteSettings(); }
-        });
-        new AlertDialog.Builder(this).setTitle("清除此网站数据？").setMessage("将尝试删除 " + host + " 的 Cookie 和本地存储，网站可能会退出登录。")
-                .setPositiveButton("清除", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        CookieManager cookies = CookieManager.getInstance();
-                        String raw = cookies.getCookie(url);
-                        if (raw != null) {
-                            String[] pairs = raw.split(";");
-                            for (String pair : pairs) {
-                                int equals = pair.indexOf('=');
-                                String name = (equals < 0 ? pair : pair.substring(0, equals)).trim();
-                                if (name.length() > 0) {
-                                    String expired = name + "=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/";
-                                    cookies.setCookie(url, expired);
-                                    cookies.setCookie(url, expired + "; Secure");
-                                    String domain = host;
-                                    while (domain.indexOf('.') > 0) {
-                                        cookies.setCookie(url, expired + "; Domain=" + domain);
-                                        cookies.setCookie(url, expired + "; Domain=." + domain);
-                                        cookies.setCookie(url, expired + "; Secure; Domain=." + domain);
-                                        domain = domain.substring(domain.indexOf('.') + 1);
-                                    }
-                                }
-                            }
-                            cookies.flush();
-                        }
-                        Uri uri = null;
-                        try { uri = Uri.parse(url); } catch (RuntimeException ignored) {}
-                        if (uri != null) {
-                            String origin = uri.getScheme() + "://" + uri.getAuthority();
-                            android.webkit.WebStorage.getInstance().deleteOrigin(origin);
-                            android.webkit.GeolocationPermissions.getInstance().clear(origin);
-                        }
-                        if (webView != null && host.equalsIgnoreCase(currentHost())) nav().reloadWebView(webView);
-                        toast("此网站数据已清除");
-                    }
-                }).setNegativeButton("取消", back).setOnCancelListener(back).show();
-    }
 
-    void startQrScan() {
-        if (!requireStartupReady()) return;
-        chrome().dismissOverlayForNavigation();
-        Intent intent = new Intent(this, QrScannerActivity.class);
-        intent.putExtra(QrScannerActivity.EXTRA_DARK, nightMode);
-        startActivityForResult(intent, QR_SCANNER_ACTIVITY_REQUEST);
-    }
 
-    protected void showQrScannerPage() {
-        if (webView == null) return;
-        WebView source = webView;
-        nav().prepareHomeDestination(source);
-        currentPageUrl = QR_URL;
-        currentPageHost = "";
-        pageHosts.put(source, "");
-        qrScannerViews.add(source);
-        trustedHomeViews.remove(source);
-        customHomeViews.remove(source);
-        renderedHomeKeys.remove(source);
-        // Keep the WebView on a trivial local QR document so the existing tab/back state machine
-        // stays intact; the native Camera2 + ZXing overlay does the actual scanning.
-        source.loadDataWithBaseURL(QR_URL, "<!doctype html><html><body></body></html>",
-                "text/html", "UTF-8", QR_URL);
-        tabs().updateCurrentTab(QR_URL, "扫描二维码");
-        requestChromeUpdate();
-        showNativeScannerOverlay();
-    }
 
-    private void showNativeScannerOverlay() {
-        // WebView callbacks can re-enter the QR destination while the native layer is already
-        // visible. Rebuilding it here races Camera2 configure/close callbacks, so keep the live one.
-        if (nativeQrScanner != null && nativeQrScanner.isActive()
-                && nativeQrScanner.getParent() == rootFrame) return;
-        dismissNativeScannerOverlay();
-        if (rootFrame == null) return;
-        nativeQrScanner = new NativeQrScanner(this, new NativeQrScanner.Callback() {
-            @Override public void onResult(String value) {
-                dismissNativeScannerOverlay();
-                showQrResult(value);
-            }
-            @Override public void onCancel() {
-                dismissNativeScannerOverlay();
-                returnFromQrScanner();
-            }
-            @Override public void onUseSystemScanner() {
-                dismissNativeScannerOverlay();
-                if (!launchExternalQrScanner()) {
-                    toast("没有可返回扫码结果的系统应用，已切回内置扫码");
-                    showQrScannerPage();
-                }
-            }
-        }, nightMode, dp(24));
-        rootFrame.addView(nativeQrScanner, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        nativeQrScanner.start();
-    }
 
-    private void dismissNativeScannerOverlay() {
-        if (nativeQrScanner == null) return;
-        nativeQrScanner.destroy();
-        if (nativeQrScanner.getParent() != null && rootFrame != null)
-            rootFrame.removeView(nativeQrScanner);
-        nativeQrScanner = null;
-    }
 
-    boolean handleQrScannerPrompt(final WebView source, String message, String value,
-                                          JsPromptResult result) {
-        if (!qrToken().equals(message)) return false;
-        boolean accepted = result != null && source != null && source == webView &&
-                isQrScannerUrl(source.getUrl()) && qrScannerViews.contains(source);
-        if (result != null) result.confirm("");
-        if (!accepted) return true;
-        try {
-            JSONObject payload = new JSONObject(value == null ? "{}" : value);
-            if (payload.optBoolean("cancel", false)) {
-                qrScannerViews.remove(source);
-                source.post(new Runnable() {
-                    @Override public void run() { returnFromQrScanner(); }
-                });
-            } else if (payload.optBoolean("external", false)) {
-                qrScannerViews.remove(source);
-                source.post(new Runnable() {
-                    @Override public void run() {
-                        if (!launchExternalQrScanner()) {
-                            toast("没有可返回扫码结果的系统应用，已切回内置扫码");
-                            showQrScannerPage();
-                        }
-                    }
-                });
-            } else {
-                final String scanned = payload.optString("value", "").trim();
-                if (scanned.length() == 0 || scanned.length() > 16 * 1024) {
-                    toast("二维码内容为空或异常过长");
-                    source.post(new Runnable() {
-                        @Override public void run() { if (source == webView) showQrScannerPage(); }
-                    });
-                } else {
-                    qrScannerViews.remove(source);
-                    source.post(new Runnable() {
-                        @Override public void run() { showQrResult(scanned); }
-                    });
-                }
-            }
-        } catch (Exception error) {
-            toast("无法读取扫码结果");
-            if (source != null) source.post(new Runnable() {
-                @Override public void run() { if (source == webView) showQrScannerPage(); }
-            });
-        }
-        return true;
-    }
 
-    private boolean launchExternalQrScanner() {
-        String[] actions = new String[] {
-                "com.google.zxing.client.android.SCAN",
-                "com.srowen.bs.android.SCAN"
-        };
-        for (String action : actions) {
-            Intent scan = new Intent(action);
-            scan.putExtra("SCAN_MODE", "QR_CODE_MODE");
-            scan.putExtra("PROMPT_MESSAGE", "扫描二维码");
-            try {
-                startActivityForResult(scan, QR_SCAN_REQUEST);
-                return true;
-            } catch (Exception ignored) {}
-        }
-        return false;
-    }
 
-    protected void showQrResult(final String value) {
-        String preview = value.replace('\n', ' ').replace('\r', ' ');
-        preview = UiText.ellipsize(preview, 180);
-        final boolean link = isHttpUrl(value);
-        String[] items = link
-                ? new String[] { "打开链接", "在新标签页打开", "复制内容", "使用搜索引擎搜索" }
-                : new String[] { "使用搜索引擎搜索", "复制内容", "重新扫描" };
-        int[] icons = link
-                ? new int[] { BrowserIconView.SEARCH, BrowserIconView.PLUS,
-                        BrowserIconView.SHARE, BrowserIconView.SEARCH }
-                : new int[] { BrowserIconView.SEARCH, BrowserIconView.SHARE, BrowserIconView.QR };
-        final Runnable rescan = new Runnable() {
-            @Override public void run() { startQrScan(); }
-        };
-        chrome().showActionSheet("二维码内容", preview, items, icons, null, null, rescan, rescan, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (link && which == 0) loadInput(value);
-                else if (link && which == 1) tabs().openUrlInNewTab(value, true);
-                else if ((link && which == 2) || (!link && which == 1)) {
-                    ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("二维码内容", value));
-                    toast("二维码内容已复制");
-                    returnFromQrScanner();
-                } else if (!link && which == 2) {
-                    startQrScan();
-                } else {
-                    loadInput(value);
-                }
-            }
-        });
-    }
 
-    private void returnFromQrScanner() {
-        if (webView == null) return;
-        qrScannerViews.remove(webView);
-        if (isQrScannerUrl(webView.getUrl()) && webView.canGoBack()) nav().goBackWebView(webView);
-        else if (isQrScannerUrl(webView.getUrl())) showHome();
-    }
 
-    protected void resumeQrScannerIfNeeded() {
-        if (nativeQrScanner != null) {
-            nativeQrScanner.start();
-            return;
-        }
-        if (webView == null || !isQrScannerUrl(webView.getUrl()) || !qrScannerViews.contains(webView)) return;
-        try { webView.evaluateJavascript("window.__medianRestartScanner&&window.__medianRestartScanner();", null); }
-        catch (RuntimeException ignored) {}
-    }
 
-    void showPageTools() {
-        if (isInternalBrowserUrl(currentPageUrl)) { toast("当前页面没有网页工具"); return; }
-        int offlineCount = services.offlinePages().getAll().size();
-        PageAssistant assistant = services.assistant();
-        String[] items = new String[] {
-                "页面内查找", "切换沉浸阅读模式", assistant.isSpeaking() ? "停止朗读" : "朗读正文",
-                "页面结构与统计", "TLS 证书与 SHA-256", "保存完整离线页面", "离线页面库 · " + offlineCount + " 页",
-                "分享当前页面", "复制页面地址", "复制无跟踪参数地址", "翻译为简体中文",
-                "打印或另存为 PDF", "媒体中心 · 已发现 " + mediaSniffer.size() + " 项", "当前页脚本命令",
-                "使用系统浏览器打开\n可用于 Passkey 等系统凭据登录",
-                "收起工具栏\n全屏浏览，向下轻滑恢复"
-        };
-        int[] icons = new int[] { BrowserIconView.SEARCH, BrowserIconView.INFO, BrowserIconView.SPEED, BrowserIconView.INFO,
-                BrowserIconView.SHIELD, BrowserIconView.STORAGE, BrowserIconView.STORAGE, BrowserIconView.SHARE, BrowserIconView.PLUS,
-                BrowserIconView.SHIELD, BrowserIconView.INFO, BrowserIconView.STORAGE,
-                BrowserIconView.SPEED, BrowserIconView.SCRIPT, BrowserIconView.PLUS, BrowserIconView.APPEARANCE };
-        chrome().showActionSheet("页面工具", currentHost(), items, icons, null, null, null, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) showFindDialog();
-                else if (which == 1) toggleReaderMode();
-                else if (which == 2) toggleReadAloud();
-                else if (which == 3) showPageInfo();
-                else if (which == 4) showTlsInfo();
-                else if (which == 5) saveOfflinePage();
-                else if (which == 6) showOfflinePages();
-                else if (which == 7) sharePage();
-                else if (which == 8) copyPageUrl();
-                else if (which == 9) copyCleanPageUrl();
-                else if (which == 10) translatePage();
-                else if (which == 11) printPage();
-                else if (which == 12) media().probeAndShowMediaCenter();
-                else if (which == 13) script().showPageScriptCommands();
-                else if (which == 14) openCurrentPageInSystemBrowser();
-                else {
-                    immersiveScrollChrome = true;
-                    prefs.edit().putBoolean("immersive_scroll_chrome", true).apply();
-                    chrome().updateImmersivePageLayout();
-                    chrome().settleImmersiveChrome(true, false);
-                }
-            }
-        });
-    }
 
-    private void openCurrentPageInSystemBrowser() {
-        if (!isNetworkPage(currentPageUrl)) { toast("当前页面没有可打开的网页"); return; }
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(currentPageUrl));
-            intent.addCategory(Intent.CATEGORY_BROWSABLE);
-            startActivity(intent);
-        } catch (Exception e) { toast("没有可用的系统浏览器"); }
-    }
 
-    private void toggleReaderMode() {
-        if (webView == null || !isNetworkPage(currentPageUrl)) { toast("当前页面不支持阅读模式"); return; }
-        final WebView source = webView;
-        final long sequence = navigationSequence;
-        services.assistant().toggleReader(source, nightMode, new PageAssistant.Callback<String>() {
-            @Override public void onResult(String value, Exception error) {
-                if (!isCurrentPageCallback(source, sequence)) return;
-                if (error != null) toast("阅读模式失败：" + safeMessage(error));
-                else if ("none".equals(value)) toast("没有识别到足够长的正文");
-                else toast("on".equals(value) ? "阅读模式已开启" : "阅读模式已关闭");
-            }
-        });
-    }
 
-    private void toggleReadAloud() {
-        final PageAssistant assistant = services.assistant();
-        if (assistant.isSpeaking()) { assistant.stop(); toast("朗读已停止"); return; }
-        final WebView source = webView;
-        final long sequence = navigationSequence;
-        assistant.speak(source, new PageAssistant.Callback<Boolean>() {
-            @Override public void onResult(Boolean value, Exception error) {
-                if (!isCurrentPageCallback(source, sequence)) {
-                    assistant.stop();
-                    return;
-                }
-                if (error == null && Boolean.TRUE.equals(value)) toast("开始朗读正文");
-                else toast(error == null ? "无法开始朗读" : "朗读失败：" + safeMessage(error));
-            }
-        });
-    }
 
-    private void showPageInfo() {
-        if (webView == null) return;
-        final WebView source = webView;
-        final long sequence = navigationSequence;
-        services.assistant().pageInfo(source, new PageAssistant.Callback<JSONObject>() {
-            @Override public void onResult(JSONObject info, Exception error) {
-                if (!isCurrentPageCallback(source, sequence)) return;
-                if (error != null || info == null) { toast("无法分析页面"); return; }
-                Dialogs.prompt(BrowserCore.this, "页面信息", "标题：" + info.optString("title", "") +
-                                "\n语言：" + info.optString("lang", "未声明") +
-                                "\n编码：" + info.optString("charset", "") +
-                                "\n字符：" + info.optLong("characters", 0L) +
-                                "\n词语估算：" + info.optLong("words", 0L) +
-                                "\n链接：" + info.optInt("links", 0) +
-                                "\n图片：" + info.optInt("images", 0) +
-                                "\n表单：" + info.optInt("forms", 0) +
-                                "\n脚本：" + info.optInt("scripts", 0) + "\n\n" + info.optString("url", ""));
-            }
-        });
-    }
 
-    private void showTlsInfo() {
-        final String url = currentPageUrl;
-        final WebView source = webView;
-        final long sequence = navigationSequence;
-        if (url == null || !url.regionMatches(true, 0, "https://", 0, 8) ||
-                scriptExecutor == null || scriptExecutor.isShutdown()) {
-            toast("当前页面不是可检查的 HTTPS 页面");
-            return;
-        }
-        final String userAgent = source == null ? null : source.getSettings().getUserAgentString();
-        toast("正在独立探测服务器证书（结果不代表当前页面加载响应）…");
-        executeTask(scriptExecutor, new Runnable() {
-            @Override public void run() {
-                TlsInspector.Result value = null;
-                Exception failure = null;
-                try { value = TlsInspector.inspect(url, userAgent); } catch (Exception e) { failure = e; }
-                final TlsInspector.Result result = value;
-                final Exception error = failure;
-                uiHandler.post(new Runnable() {
-                    @Override public void run() {
-                        if (!isCurrentPageCallback(source, sequence) || !url.equals(currentPageUrl)) return;
-                        if (error != null) { toast("证书检查失败：" + safeMessage(error)); return; }
-                        Dialogs.prompt(BrowserCore.this, "TLS 证书", result.summary());
-                    }
-                });
-            }
-        });
-    }
 
-    private void saveOfflinePage() {
-        if (webView == null || !isNetworkPage(currentPageUrl)) { toast("仅支持保存 HTTP(S) 页面"); return; }
-        toast("正在保存完整离线页面…");
-        services.offlinePages().save(webView, webView.getTitle(), currentPageUrl, new OfflinePageStore.Callback() {
-            @Override public void onComplete(OfflinePageStore.Entry entry, Exception error) {
-                if (activityDestroyed) return;
-                toast(error == null ? "离线页面已保存 · " + humanBytes(entry.size) : "保存失败：" + safeMessage(error));
-            }
-        });
-    }
 
-    void showOfflinePages() {
-        final List<OfflinePageStore.Entry> entries = services.offlinePages().getAll();
-        if (entries.size() == 0) { toast("还没有离线页面"); return; }
-        String[] labels = new String[entries.size()];
-        for (int i = 0; i < entries.size(); i++) {
-            OfflinePageStore.Entry entry = entries.get(i);
-            labels[i] = safeTitle(entry.title, entry.url) + " · " + humanBytes(entry.size) + "\n" + hostOf(entry.url);
-        }
-        new AlertDialog.Builder(this).setTitle("离线页面").setItems(labels, new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) { showOfflineActions(entries.get(which)); }
-        }).setNegativeButton("返回", new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) { librarySheet().showBrowserLibrary(); }
-        }).setOnCancelListener(new DialogInterface.OnCancelListener() {
-            @Override public void onCancel(DialogInterface dialog) { librarySheet().showBrowserLibrary(); }
-        }).show();
-    }
 
-    private void showOfflineActions(final OfflinePageStore.Entry entry) {
-        String[] items = new String[] { "离线打开", "打开原网页", "分享归档文件", "删除离线页面" };
-        chrome().showActionSheet(entry.title, entry.url, items, new int[] { BrowserIconView.PLUS, BrowserIconView.RELOAD,
-                BrowserIconView.SHARE, BrowserIconView.CLOSE }, null, null,
-                new Runnable() { @Override public void run() { showOfflinePages(); } }, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) {
-                    String offlineUrl = services.offlinePages().uriFor(entry).toString();
-                    nav().prepareOfflineDestination(webView, offlineUrl);
-                    webView.loadUrl(offlineUrl);
-                }
-                else if (which == 1) loadInput(entry.url);
-                else if (which == 2) {
-                    Intent share = new Intent(Intent.ACTION_SEND);
-                    share.setType("application/x-mimearchive");
-                    share.putExtra(Intent.EXTRA_STREAM, services.offlinePages().uriFor(entry));
-                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    try { startActivity(Intent.createChooser(share, "分享离线页面")); }
-                    catch (Exception e) { toast("没有可用的分享应用"); }
-                } else {
-                    confirmDeleteOfflinePage(entry);
-                }
-            }
-        });
-    }
 
-    private void confirmDeleteOfflinePage(final OfflinePageStore.Entry entry) {
-        new AlertDialog.Builder(this).setTitle("删除离线页面？").setMessage(entry.title)
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        services.offlinePages().remove(entry.file);
-                        toast("离线页面已删除");
-                        if (services.offlinePages().getAll().isEmpty()) librarySheet().showBrowserLibrary();
-                        else showOfflinePages();
-                    }
-                }).setNegativeButton("取消", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) { showOfflineActions(entry); }
-                }).setOnCancelListener(new DialogInterface.OnCancelListener() {
-                    @Override public void onCancel(DialogInterface dialog) { showOfflineActions(entry); }
-                }).show();
-    }
 
-    private void copyCleanPageUrl() {
-        String url = currentPageUrl;
-        if (url == null || !isNetworkPage(url)) return;
-        String cleaned = UrlCleaner.cleanTracking(url);
-        android.content.ClipboardManager manager = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (manager != null) manager.setPrimaryClip(android.content.ClipData.newPlainText("无跟踪参数地址", cleaned));
-        toast(url.equals(cleaned) ? "地址中没有已知跟踪参数" : "已复制清理后的地址");
-    }
 
     @Override public void run() { menuSheet().showBrowserSettings(); }
 
@@ -2888,22 +1896,20 @@ public class BrowserCore extends Activity implements Runnable {
         toast(confirmation == null || confirmation.length() == 0 ? "已复制" : confirmation);
     }
 
-    private void copyPageUrl() {
+    void copyPageUrl() {
         String url = webView == null ? null : webView.getUrl();
         if (!isNetworkPage(url)) return;
-        android.content.ClipboardManager manager = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (manager != null) manager.setPrimaryClip(android.content.ClipData.newPlainText("页面地址", url));
-        toast("页面地址已复制");
+        copyText("页面地址", url, "页面地址已复制");
     }
 
-    private void translatePage() {
+    void translatePage() {
         String url = webView == null ? null : webView.getUrl();
         if (!isNetworkPage(url)) return;
         try { loadInput("https://translate.google.com/translate?sl=auto&tl=zh-CN&u=" + URLEncoder.encode(url, "UTF-8")); }
         catch (Exception e) { toast("无法创建翻译地址"); }
     }
 
-    private void printPage() {
+    void printPage() {
         if (webView == null || !isNetworkPage(webView.getUrl())) return;
         try {
             PrintManager manager = (PrintManager) getSystemService(PRINT_SERVICE);
@@ -2920,11 +1926,11 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception e) { toast("画中画不可用：" + safeMessage(e)); }
     }
 
-    private String triStateLabel(int value, String inherit) {
+    String triStateLabel(int value, String inherit) {
         return value == SiteSettingsStore.ALLOW ? "允许" : (value == SiteSettingsStore.BLOCK ? "阻止" : inherit);
     }
 
-    private int nextTriState(int value) {
+    int nextTriState(int value) {
         if (value == SiteSettingsStore.INHERIT) return SiteSettingsStore.ALLOW;
         if (value == SiteSettingsStore.ALLOW) return SiteSettingsStore.BLOCK;
         return SiteSettingsStore.INHERIT;
@@ -3193,10 +2199,10 @@ public class BrowserCore extends Activity implements Runnable {
         currentPageUrl = reloadUrl;
         currentPageHost = hostOf(reloadUrl);
         pageHosts.put(webView, currentPageHost);
-        adBlockActiveByView.put(webView, Boolean.valueOf(isAdBlockActiveForHost(currentPageHost)));
+        adBlockActiveByView.put(webView, Boolean.valueOf(adPicker().isAdBlockActiveForHost(currentPageHost)));
         rendererRecoveryPending = false;
         if (isHomeUrl(reloadUrl)) showHome();
-        else if (isQrScannerUrl(reloadUrl)) showQrScannerPage();
+        else if (isQrScannerUrl(reloadUrl)) qr().showQrScannerPage();
         else nav().loadNetworkUrl(webView, reloadUrl);
         requestChromeUpdate();
         toast("网页渲染进程已恢复");
@@ -3334,7 +2340,7 @@ public class BrowserCore extends Activity implements Runnable {
             dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 
-    private void showFindDialog() {
+    void showFindDialog() {
         final WebView target = webView;
         if (target == null) return;
         final EditText input = new EditText(this);
@@ -3375,7 +2381,7 @@ public class BrowserCore extends Activity implements Runnable {
         dialog.show();
     }
 
-    private void sharePage() {
+    void sharePage() {
         String url = webView.getUrl();
         if (!isNetworkPage(url)) return;
         Intent share = new Intent(Intent.ACTION_SEND);
@@ -3757,7 +2763,7 @@ public class BrowserCore extends Activity implements Runnable {
         String normalized = host == null ? "" : host;
         pageHosts.put(target, normalized);
         if (target == webView) currentPageHost = normalized;
-        adBlockActiveByView.put(target, Boolean.valueOf(isAdBlockActiveForHost(normalized)));
+        adBlockActiveByView.put(target, Boolean.valueOf(adPicker().isAdBlockActiveForHost(normalized)));
         SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(normalized);
         String configKey = normalized + '|' + site.packedStates() +
                 '|' + desktopMode + '|' + nightMode + '|' + acceptThirdPartyCookies;
@@ -3834,7 +2840,7 @@ public class BrowserCore extends Activity implements Runnable {
             // WebView back stack as a stale page.
             showHome(true);
         } else if (isQrScannerUrl(activeUrl)) {
-            showQrScannerPage();
+            qr().showQrScannerPage();
         } else if (webView != null && isInternalBrowserUrl(activeUrl)) {
             // Reload internal pages (settings, etc.) to apply new theme
             nav().reloadWebView(webView);
@@ -4265,7 +3271,7 @@ public class BrowserCore extends Activity implements Runnable {
             renderedTabCount = Integer.valueOf(tabCount);
             tabButton.setCount(tabCount);
         }
-        boolean shieldActive = isAdBlockActiveForHost(currentPageHost);
+        boolean shieldActive = adPicker().isAdBlockActiveForHost(currentPageHost);
         if (renderedShieldActive == null || renderedShieldActive.booleanValue() != shieldActive) {
             renderedShieldActive = Boolean.valueOf(shieldActive);
             shieldButton.setActive(shieldActive);
@@ -4444,8 +3450,8 @@ public class BrowserCore extends Activity implements Runnable {
 
     protected void handleBrowserBack() {
         if (nativeQrScanner != null) {
-            dismissNativeScannerOverlay();
-            returnFromQrScanner();
+            qr().dismissNativeScannerOverlay();
+            qr().returnFromQrScanner();
         } else if (overlayDismissInProgress) {
             return;
         } else if (activeOverlay != null) {
@@ -4453,7 +3459,7 @@ public class BrowserCore extends Activity implements Runnable {
         } else if (customView != null) {
             exitFullscreen();
         } else if (webView != null && adPickerSessions.containsKey(webView)) {
-            finishAdPickerSession(webView, adPickerSessions.get(webView));
+            adPicker().finishAdPickerSession(webView, adPickerSessions.get(webView));
         } else if (webView != null && webView.canGoBack()) {
             nav().goBackWebView(webView);
             scheduleRestoredHomeRepair(webView);
@@ -4641,5 +3647,36 @@ public class BrowserCore extends Activity implements Runnable {
     protected NavigationRequestController nav() {
         if (navigationRequestController == null) navigationRequestController = new NavigationRequestController(this);
         return navigationRequestController;
+    }
+
+    private AdPickerController adPickerController;
+
+    protected AdPickerController adPicker() {
+        if (adPickerController == null) adPickerController = new AdPickerController(this);
+        return adPickerController;
+    }
+
+
+    private SiteSettingsController siteSettingsController;
+
+    protected SiteSettingsController siteSettings() {
+        if (siteSettingsController == null) siteSettingsController = new SiteSettingsController(this);
+        return siteSettingsController;
+    }
+
+
+    private QrScannerController qrController;
+
+    protected QrScannerController qr() {
+        if (qrController == null) qrController = new QrScannerController(this);
+        return qrController;
+    }
+
+
+    private PageToolsController pageToolsController;
+
+    protected PageToolsController pageTools() {
+        if (pageToolsController == null) pageToolsController = new PageToolsController(this);
+        return pageToolsController;
     }
 }
