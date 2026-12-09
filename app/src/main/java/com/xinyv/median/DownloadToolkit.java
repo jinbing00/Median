@@ -22,21 +22,15 @@ import static com.xinyv.median.ByteFormat.humanBytes;
  * Download request-header, filename and status formatting helpers.
  *
  * Extracted from MainActivity (phase 2 / restrained split). All state it needs
- * is exposed through {@link Host}; the rest are same-package static utilities
+ * is exposed through BrowserCore; the rest are same-package static utilities
  * (NetworkSecurity, DownloadStore, DownloadCenterPolicy, ByteFormat, ...).
  * MainActivity keeps one-line delegates so existing call sites are unchanged.
  */
 final class DownloadToolkit {
-    interface Host {
-        DownloadStore downloads();
-        SharedPreferences prefs();
-        DownloadManager downloadManager();
-    }
+    private final BrowserCore core;
 
-    private final Host host;
-
-    DownloadToolkit(Host host) {
-        this.host = host;
+    DownloadToolkit(BrowserCore core) {
+        this.core = core;
     }
 
     Map<String, String> downloadContextHeaders(WebView source, String downloadUrl) {
@@ -60,7 +54,7 @@ final class DownloadToolkit {
         String name = DownloadFileTypes.sanitize(requested);
         if (name.length() == 0) name = "download.bin";
         HashSet<String> used = new HashSet<String>();
-        for (DownloadStore.Item item : host.downloads().getAll()) used.add(item.filename.toLowerCase(Locale.US));
+        for (DownloadStore.Item item : core.services.downloads().getAll()) used.add(item.filename.toLowerCase(Locale.US));
         if (!used.contains(name.toLowerCase(Locale.US))) return name;
         int dot = name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name;
@@ -87,9 +81,9 @@ final class DownloadToolkit {
 
     String downloadPolicySummary() {
         ArrayList<String> parts = new ArrayList<String>();
-        if (host.prefs().getBoolean("download_wifi_only", false)) parts.add("仅非计费网络"); else parts.add("允许移动网络");
-        if (host.prefs().getBoolean("download_allow_roaming", false)) parts.add("允许漫游");
-        if (host.prefs().getBoolean("download_charging_only", false)) parts.add("仅充电时");
+        if (core.prefs.getBoolean("download_wifi_only", false)) parts.add("仅非计费网络"); else parts.add("允许移动网络");
+        if (core.prefs.getBoolean("download_allow_roaming", false)) parts.add("允许漫游");
+        if (core.prefs.getBoolean("download_charging_only", false)) parts.add("仅充电时");
         parts.add("Median 单连接下载");
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < parts.size(); i++) { if (i > 0) out.append(" · "); out.append(parts.get(i)); }
@@ -97,9 +91,9 @@ final class DownloadToolkit {
     }
 
     String downloadStatusSummary(long id) {
-        DownloadStore.Item item = host.downloads().get(id);
+        DownloadStore.Item item = core.services.downloads().get(id);
         if (item != null && item.isAdaptive()) return adaptiveDownloadStatus(item);
-        DownloadManager manager = host.downloadManager();
+        DownloadManager manager = core.downloadManager();
         if (manager == null) return "状态未知";
         Cursor cursor = null;
         try {
@@ -142,7 +136,7 @@ final class DownloadToolkit {
         if (systemIds.size() == 0) return result;
         long[] ids = new long[systemIds.size()];
         for (int i = 0; i < systemIds.size(); i++) ids[i] = systemIds.get(i).longValue();
-        DownloadManager manager = host.downloadManager();
+        DownloadManager manager = core.downloadManager();
         if (manager == null) return result;
         Cursor cursor = null;
         try {
@@ -172,7 +166,7 @@ final class DownloadToolkit {
             if (!DownloadStore.STATUS_COMPLETED.equals(item.status) || item.localUri.length() == 0) return null;
             try { return Uri.parse(item.localUri); } catch (RuntimeException ignored) { return null; }
         }
-        DownloadManager manager = host.downloadManager();
+        DownloadManager manager = core.downloadManager();
         return manager == null ? null : manager.getUriForDownloadedFile(item.id);
     }
 

@@ -19,39 +19,21 @@ import android.widget.EditText;
  * same fields; the host exposes narrow accessors for them.
  */
 final class InputCoordinator {
-    interface Host {
-        Context context();
-        WebView webView();
-        EditText addressBar();
-        Handler uiHandler();
-        View currentFocus();
-        boolean keyboardVisible();
-        boolean navigationMarginFrozen();
-        void setNavigationMarginFrozen(boolean frozen);
-        Runnable pendingSubmittedLoad();
-        void setPendingSubmittedLoad(Runnable load);
-        void setAppliedKeyboardInset(int inset);
-        void hideHomeSearchOverlay();
-        void loadInput(String input);
-        void updateAddressBar();
-        void updatePageMargins();
-    }
+    private final BrowserCore core;
 
-    private final Host host;
-
-    InputCoordinator(Host host) { this.host = host; }
+    InputCoordinator(BrowserCore core) { this.core = core; }
 
     /** Shared submit path for the address bar: IME action and the on-screen arrow button. */
     void submitAddressBar() {
-        EditText addressBar = host.addressBar();
+        EditText addressBar = core.addressBar;
         if (addressBar == null) return;
         final String input = addressBar.getText().toString();
         hideKeyboard();
         addressBar.clearFocus();
         prepareSubmittedNavigation(new Runnable() {
             @Override public void run() {
-                host.loadInput(input);
-                host.updateAddressBar();
+                core.loadInput(input);
+                core.updateAddressBar();
             }
         });
     }
@@ -63,70 +45,70 @@ final class InputCoordinator {
      * Shared by the native address bar and the home page's in-Web search field.
      */
     void prepareSubmittedNavigation(Runnable load) {
-        host.hideHomeSearchOverlay();
+        core.hideHomeSearchOverlay();
         // Dismiss the IME no matter which field raised it. The address bar is a native
         // EditText, but the home page search field is an input inside WebView; its IME
         // can stay up while loadUrl paints the first frame, which blanks the page on the
         // first attempt and only works on a second search once the IME is already gone.
         dismissNavigationKeyboard();
-        host.setNavigationMarginFrozen(true);
-        if (host.keyboardVisible()) {
+        core.navigationMarginFrozen = true;
+        if (core.keyboardVisible) {
             // Event-gated submit: hold the navigation until the IME actually reports
             // itself gone. applyPageInsets() will call runPendingSubmittedNavigation()
             // on that transition, once the viewport has settled to its final size.
-            host.setPendingSubmittedLoad(load);
+            core.pendingSubmittedLoad = load;
             // Safety net for devices that never deliver the IME-hidden inset callback.
-            host.uiHandler().postDelayed(new Runnable() {
+            core.uiHandler.postDelayed(new Runnable() {
                 @Override public void run() { runPendingSubmittedNavigation(); }
             }, 400L);
         } else {
-            host.setAppliedKeyboardInset(0);
-            host.updatePageMargins();
-            host.uiHandler().post(load);
+            core.appliedKeyboardInset = 0;
+            core.updatePageMargins();
+            core.uiHandler.post(load);
         }
         // Never stay frozen if a provider never reports a commit.
-        host.uiHandler().postDelayed(new Runnable() {
+        core.uiHandler.postDelayed(new Runnable() {
             @Override public void run() { unfreezeNavigationMargins(); }
         }, 1200L);
     }
 
     /** Issues a held submit after the keyboard viewport has actually settled. */
     void runPendingSubmittedNavigation() {
-        Runnable load = host.pendingSubmittedLoad();
+        Runnable load = core.pendingSubmittedLoad;
         if (load == null) return;
-        host.setPendingSubmittedLoad(null);
+        core.pendingSubmittedLoad = null;
         // updatePageMargins() is guarded while frozen; briefly lift the guard so the
         // viewport is committed to its final no-keyboard size, then re-freeze so no
         // late callback can resize WebView between loadUrl and the first painted frame.
-        host.setNavigationMarginFrozen(false);
-        host.setAppliedKeyboardInset(0);
-        host.updatePageMargins();
-        host.setNavigationMarginFrozen(true);
-        host.uiHandler().post(load);
+        core.navigationMarginFrozen = false;
+        core.appliedKeyboardInset = 0;
+        core.updatePageMargins();
+        core.navigationMarginFrozen = true;
+        core.uiHandler.post(load);
     }
 
     void dismissNavigationKeyboard() {
-        InputMethodManager manager = (InputMethodManager) host.context()
+        InputMethodManager manager = (InputMethodManager) core
                 .getSystemService(Context.INPUT_METHOD_SERVICE);
         if (manager == null) return;
-        View focus = host.currentFocus();
+        View focus = core.getCurrentFocus();
         android.os.IBinder token = focus != null ? focus.getWindowToken() : null;
-        WebView webView = host.webView();
+        WebView webView = core.webView;
         if (token == null && webView != null) token = webView.getWindowToken();
         if (token != null) manager.hideSoftInputFromWindow(token, 0);
         if (webView != null) webView.clearFocus();
     }
 
     void unfreezeNavigationMargins() {
-        if (!host.navigationMarginFrozen()) return;
-        host.setNavigationMarginFrozen(false);
-        host.updatePageMargins();
+        if (!core.navigationMarginFrozen) return;
+        core.navigationMarginFrozen = false;
+        core.updatePageMargins();
     }
 
     void hideKeyboard() {
-        EditText addressBar = host.addressBar();
+        EditText addressBar = core.addressBar;
         if (addressBar == null) return;
-        InputMethodManager manager = (InputMethodManager) host.context()
+        InputMethodManager manager = (InputMethodManager) core
                 .getSystemService(Context.INPUT_METHOD_SERVICE);
         if (manager != null) manager.hideSoftInputFromWindow(addressBar.getWindowToken(), 0);
     }

@@ -28,25 +28,11 @@ import org.json.JSONObject;
  * EditText. That keeps the IME attached to a native view: dismissing and measuring
  * the keyboard is deterministic, and submission never waits on a JS prompt bridge.</p>
  *
- * <p>All access to browser state goes through {@link Host} so this class owns only
+ * <p>All access to browser state goes through the shared BrowserCore instance so this class owns only
  * the overlay's own state. The host keeps the eligibility and submit decisions,
  * which are shared with the address bar and must not be duplicated here.</p>
  */
 final class HomeSearchOverlayController {
-    interface Host {
-        Context context();
-        WebView webView();
-        ViewGroup webContainer();
-        EditText addressBar();
-        boolean isNightMode();
-        boolean hasWallpaper();
-        boolean isDestroyed();
-        boolean isEligible();
-        int dp(int value);
-        void hideKeyboard();
-        void submitSearch(String value);
-    }
-
     private static final String MEASURE_JS =
             "(function(){var b=document.querySelector('.search'),q=document.getElementById('q')," +
             "g=document.querySelector('.go'),m=document.querySelector('.mag');if(!b||!q||!g||!m)return '';" +
@@ -55,7 +41,7 @@ final class HomeSearchOverlayController {
 
     private static final String CSS_ID = "median-native-search-style";
 
-    private final Host host;
+    private final BrowserCore core;
     private FrameLayout overlay;
     private EditText field;
     private BrowserIconView icon;
@@ -65,16 +51,16 @@ final class HomeSearchOverlayController {
     private boolean visible;
     private boolean inputFocused;
 
-    HomeSearchOverlayController(Host host) { this.host = host; }
+    HomeSearchOverlayController(BrowserCore core) { this.core = core; }
 
     boolean isVisible() { return visible; }
 
     void build() {
-        if (overlay != null || host.webContainer() == null) return;
-        Context context = host.context();
+        if (overlay != null || core.webContainer == null) return;
+        Context context = core;
         overlay = new FrameLayout(context);
         overlay.setVisibility(View.GONE);
-        overlay.setElevation(host.dp(2));
+        overlay.setElevation(core.dp(2));
 
         field = new EditText(context);
         field.setBackground(null);
@@ -103,7 +89,7 @@ final class HomeSearchOverlayController {
                 // Tapping outside the native field must dismiss the IME. Without this,
                 // WebView can reattach its own (English, taller) keyboard after the
                 // native field loses focus.
-                if (!hasFocus && visible) host.hideKeyboard();
+                if (!hasFocus && visible) core.hideKeyboard();
             }
         });
         overlay.addView(field, new FrameLayout.LayoutParams(0, 0));
@@ -127,7 +113,7 @@ final class HomeSearchOverlayController {
         overlay.addView(go, new FrameLayout.LayoutParams(0, 0));
 
         applyCardStyle();
-        host.webContainer().addView(overlay, new FrameLayout.LayoutParams(
+        core.webContainer.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ready = true;
     }
@@ -137,11 +123,11 @@ final class HomeSearchOverlayController {
         if (overlay == null) return;
         GradientDrawable card = new GradientDrawable();
         card.setShape(GradientDrawable.RECTANGLE);
-        card.setColor(host.isNightMode() ? Color.parseColor("#202327") : Color.WHITE);
-        card.setCornerRadius(host.dp(28));
-        card.setStroke(1, host.isNightMode() ? Color.parseColor("#34383D") : Color.parseColor("#DFE1E5"));
+        card.setColor(core.nightMode ? Color.parseColor("#202327") : Color.WHITE);
+        card.setCornerRadius(core.dp(28));
+        card.setStroke(1, core.nightMode ? Color.parseColor("#34383D") : Color.parseColor("#DFE1E5"));
         overlay.setBackground(card);
-        int muted = host.isNightMode() ? 0xFFAEB4BA : 0xFF5F6368;
+        int muted = core.nightMode ? 0xFFAEB4BA : 0xFF5F6368;
         if (icon != null) icon.setTintColor(muted);
         if (go != null) go.setTintColor(muted);
     }
@@ -149,19 +135,19 @@ final class HomeSearchOverlayController {
     /** Show the native field only over the trusted built-in home page's search box. */
     void sync() {
         applyCardStyle();
-        WebView webView = host.webView();
-        if (!ready || webView == null || host.isDestroyed()) {
+        WebView webView = core.webView;
+        if (!ready || webView == null || core.activityDestroyed) {
             hide();
             return;
         }
-        if (!host.isEligible()) {
+        if (!core.isEligible()) {
             hide();
             return;
         }
         webView.evaluateJavascript(MEASURE_JS, new ValueCallback<String>() {
             @Override public void onReceiveValue(String value) {
-                WebView view = host.webView();
-                if (host.isDestroyed() || view == null || value == null || value.length() < 3 ||
+                WebView view = core.webView;
+                if (core.activityDestroyed || view == null || value == null || value.length() < 3 ||
                         "null".equals(value)) return;
                 String raw = value;
                 if (raw.charAt(0) == '"') raw = raw.substring(1, raw.length() - 1).replace("\\\"", "\"");
@@ -172,7 +158,7 @@ final class HomeSearchOverlayController {
                     JSONArray i = o.getJSONArray("i");
                     JSONArray g = o.getJSONArray("g");
                     JSONArray m = o.getJSONArray("m");
-                    float density = host.context().getResources().getDisplayMetrics().density;
+                    float density = core.getResources().getDisplayMetrics().density;
                     int bx = (int) Math.round(b.getDouble(0) * density);
                     int by = (int) Math.round(b.getDouble(1) * density);
                     int bw = (int) Math.round(b.getDouble(2) * density);
@@ -211,11 +197,11 @@ final class HomeSearchOverlayController {
                         f.gravity = Gravity.TOP | Gravity.START;
                         field.setLayoutParams(f);
                         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f);
-                        boolean wallpaper = host.hasWallpaper();
+                        boolean wallpaper = core.homePageConfig().hasWallpaper;
                         int textColor = wallpaper ? Color.parseColor("#202124")
-                                : (host.isNightMode() ? 0xFFEDF0F2 : 0xFF202124);
+                                : (core.nightMode ? 0xFFEDF0F2 : 0xFF202124);
                         int mutedColor = wallpaper ? Color.parseColor("#5F6368")
-                                : (host.isNightMode() ? 0xFFAEB4BA : 0xFF5F6368);
+                                : (core.nightMode ? 0xFFAEB4BA : 0xFF5F6368);
                         field.setTextColor(textColor);
                         field.setHintTextColor(mutedColor);
 
@@ -252,7 +238,7 @@ final class HomeSearchOverlayController {
 
     /** Hide the HTML input's glyphs so the native field is the only visible text. */
     private void setTextHidden(boolean hidden) {
-        WebView webView = host.webView();
+        WebView webView = core.webView;
         if (webView == null) return;
         String script = hidden
                 ? "(function(){var id='" + CSS_ID + "',q=document.getElementById('q');" +
@@ -268,15 +254,15 @@ final class HomeSearchOverlayController {
     void dismissKeyboardOnOutsideTouch() {
         if (visible && inputFocused && field != null) {
             field.clearFocus();
-            host.hideKeyboard();
+            core.hideKeyboard();
             return;
         }
         // The home page WebView is unfocusable in native-search mode, so tapping the
         // page cannot clear the address bar's focus by itself. Do it explicitly.
-        EditText addressBar = host.addressBar();
+        EditText addressBar = core.addressBar;
         if (addressBar != null && addressBar.isFocused()) {
             addressBar.clearFocus();
-            host.hideKeyboard();
+            core.hideKeyboard();
         }
     }
 
@@ -295,7 +281,7 @@ final class HomeSearchOverlayController {
         // focus chain. Otherwise tapping outside the field lets the WebView attach an
         // empty input connection (inputType=0), which flips Gboard from Chinese pinyin
         // to its English PasswordIme and grows the keyboard by ~90px.
-        WebView webView = host.webView();
+        WebView webView = core.webView;
         if (webView != null) {
             webView.setFocusable(!next);
             webView.setFocusableInTouchMode(!next);
@@ -315,6 +301,6 @@ final class HomeSearchOverlayController {
         if (field == null) return;
         final String value = field.getText().toString();
         field.setText("");
-        host.submitSearch(value);
+        core.submitSearch(value);
     }
 }

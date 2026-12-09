@@ -271,18 +271,18 @@ if rg -n 'selectableItemBackground|selectableBorderless' "$VIEW"; then
   exit 1
 fi
 rg -Fq 'showHomeCustomization()' "$VIEW"
-rg -Fq 'private void showBrowsingSettings()' "$VIEW"
-rg -Fq 'private void showExtensionSettings()' "$VIEW"
-rg -Fq 'private void showPrivacyDataSettings()' "$VIEW"
+rg -Fq 'void showBrowsingSettings()' "$VIEW"
+rg -Fq 'void showExtensionSettings()' "$VIEW"
+rg -Fq 'void showPrivacyDataSettings()' "$VIEW"
 rg -Fq '"主页与外观\n主页、布局和主题"' "$VIEW"
-rg -Fq 'private void toggleNightMode()' "$VIEW"
-rg -Fq 'private void startAdPicker()' "$VIEW"
+rg -Fq 'void toggleNightMode()' "$VIEW"
+rg -Fq 'void startAdPicker()' "$VIEW"
 rg -Fq "listen('touchstart',touchStart)" app/src/main/java/com/xinyv/median/AdPickerScript.java
 rg -Fq "listen('touchend',touchEnd)" app/src/main/java/com/xinyv/median/AdPickerScript.java
 rg -Fq 'AdPickerScript.validate(selector, requirePickedIdentity)' "$VIEW"
 rg -Fq 'confirmButton.onclick' app/src/main/java/com/xinyv/median/AdPickerScript.java
 rg -Fq '手动输入' app/src/main/java/com/xinyv/median/AdPickerScript.java
-rg -Fq 'private void startQrScan()' "$VIEW"
+rg -Fq 'void startQrScan()' "$VIEW"
 if rg -n 'int riskScore|String riskSummary|analyzeRisk|boolean quarantined|String disabledReason' app/src/main/java/com/xinyv/median; then
   echo 'Obsolete userscript risk scoring or quarantine code found.' >&2
   exit 1
@@ -353,7 +353,7 @@ if rg -n 'WifiManager|WifiLock|ACCESS_WIFI_STATE' "$VIEW" app/src/main/AndroidMa
 fi
 rg -Fq 'handler.postDelayed(writer, WRITE_DELAY_MS)' app/src/main/java/com/xinyv/median/SiteSettingsStore.java
 rg -Fq 'bar.setProgress(to, true)' app/src/main/java/com/xinyv/median/Motion.java
-rg -Fq 'homeCustomization().show(backAction)' "$VIEW"
+rg -Fq 'core.homeCustomization().show(' app/src/main/java/com/xinyv/median/MenuSheetController.java
 rg -Fq 'showHomeCustomizationPanel()' app/src/main/java/com/xinyv/median/HomeCustomizationController.java
 if rg -Fq 'if (!isHomeUrl(currentPageUrl)) showHome();' "$VIEW"; then
   echo 'Opening homepage settings must not replace the current browsing page.' >&2

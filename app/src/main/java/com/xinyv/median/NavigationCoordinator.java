@@ -19,47 +19,37 @@ import java.util.concurrent.ConcurrentHashMap;
  * source-document/host resolution logic lives here.
  */
 final class NavigationCoordinator {
-    interface Host {
-        ConcurrentHashMap<WebView, NavigationGestureGuard> gestureGuards();
-        ConcurrentHashMap<WebView, String> sourceDocuments();
-        ConcurrentHashMap<WebView, String> popupDocuments();
-        ConcurrentHashMap<WebView, MainFrameNavigationContext> frameContexts();
-        String pageHostFor(WebView view);
-        String documentUrlOf(String url);
-        boolean adBlockActiveForHost(String host);
-    }
+    private final BrowserCore core;
 
-    private final Host host;
-
-    NavigationCoordinator(Host host) { this.host = host; }
+    NavigationCoordinator(BrowserCore core) { this.core = core; }
 
     String navigationSourceDocument(WebView source) {
         if (source == null) return "";
-        String opener = host.popupDocuments().get(source);
+        String opener = core.popupSourceDocuments.get(source);
         if (opener != null && opener.length() > 0) return opener;
-        String remembered = host.sourceDocuments().get(source);
+        String remembered = core.navigationSourceDocuments.get(source);
         if (remembered != null && remembered.length() > 0) return remembered;
         String current = source.getUrl();
-        return current == null ? "" : host.documentUrlOf(current);
+        return current == null ? "" : core.navigationDocumentUrl(current);
     }
 
     void rememberNavigationSourceDocument(WebView source, String url) {
-        String document = host.documentUrlOf(url);
-        String previous = host.sourceDocuments().put(source, document);
+        String document = core.navigationDocumentUrl(url);
+        String previous = core.navigationSourceDocuments.put(source, document);
         if (document.equals(previous)) return;
-        NavigationGestureGuard guard = host.gestureGuards().get(source);
+        NavigationGestureGuard guard = core.navigationGestureGuards.get(source);
         if (guard != null) guard.migrateDocument(previous, document);
     }
 
     String protectedNavigationSourceDocument(WebView source) {
         String document = navigationSourceDocument(source);
-        NavigationGestureGuard guard = host.gestureGuards().get(source);
+        NavigationGestureGuard guard = core.navigationGestureGuards.get(source);
         return guard == null ? document : guard.navigationSourceDocument(document, SystemClock.uptimeMillis());
     }
 
     void rememberAcceptedTouchNavigation(WebView source, String targetUrl,
                                          boolean hasGesture, boolean serverRedirect) {
-        NavigationGestureGuard guard = host.gestureGuards().get(source);
+        NavigationGestureGuard guard = core.navigationGestureGuards.get(source);
         if (guard == null) return;
         String document = protectedNavigationSourceDocument(source);
         if (navigationProtectionActive(navigationSourceHost(source, document)))
@@ -69,11 +59,11 @@ final class NavigationCoordinator {
     String navigationSourceHost(WebView source, String document) {
         String hostName = hostOf(document);
         if (hostName.length() > 0) return hostName;
-        return host.pageHostFor(source);
+        return core.pageHostFor(source);
     }
 
     boolean navigationProtectionActive(String sourceHost) {
-        return sourceHost != null && sourceHost.length() > 0 && host.adBlockActiveForHost(sourceHost);
+        return sourceHost != null && sourceHost.length() > 0 && core.isAdBlockActiveForHost(sourceHost);
     }
 
     void rememberMainFrameNavigation(WebView source, String targetUrl) {
@@ -83,23 +73,23 @@ final class NavigationCoordinator {
 
     void rememberMainFrameNavigation(WebView source, String targetUrl, String sourceHost,
                                      boolean protectionEnabled) {
-        MainFrameNavigationContext context = host.frameContexts().get(source);
+        MainFrameNavigationContext context = core.mainFrameNavigationContexts.get(source);
         if (context != null) context.arm(targetUrl, sourceHost, protectionEnabled);
     }
 
     void clearMainFrameRequest(WebView source) {
-        MainFrameNavigationContext context = host.frameContexts().get(source);
+        MainFrameNavigationContext context = core.mainFrameNavigationContexts.get(source);
         if (context != null) context.clear();
     }
 
     void clearMainFrameNavigation(WebView source) {
         clearMainFrameRequest(source);
-        NavigationGestureGuard guard = host.gestureGuards().get(source);
+        NavigationGestureGuard guard = core.navigationGestureGuards.get(source);
         if (guard != null) guard.reset();
     }
 
     void retireMainFrameNavigation(WebView source, String url) {
-        MainFrameNavigationContext context = host.frameContexts().get(source);
+        MainFrameNavigationContext context = core.mainFrameNavigationContexts.get(source);
         if (context != null) context.clearForUrl(url);
     }
 

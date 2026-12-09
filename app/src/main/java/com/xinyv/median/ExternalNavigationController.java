@@ -17,20 +17,13 @@ import android.os.SystemClock;
  * primitives; the policy decision and intent hygiene stay here.
  */
 final class ExternalNavigationController {
-    interface Host {
-        Context context();
-        SharedPreferences prefs();
-        void toast(String message);
-        void startActivity(Intent intent);
-    }
-
-    private final Host host;
+    private final BrowserCore core;
     private long lastBlockToastAt;
 
-    ExternalNavigationController(Host host) { this.host = host; }
+    ExternalNavigationController(BrowserCore core) { this.core = core; }
 
     String externalAppMode() {
-        SharedPreferences prefs = host.prefs();
+        SharedPreferences prefs = core.prefs;
         if (prefs == null) return ExternalAppPolicy.DEFAULT;
         return ExternalAppPolicy.normalize(prefs.getString(ExternalAppPolicy.KEY, ExternalAppPolicy.DEFAULT));
     }
@@ -44,7 +37,7 @@ final class ExternalNavigationController {
             long now = SystemClock.uptimeMillis();
             if (now - lastBlockToastAt > 4000L) {
                 lastBlockToastAt = now;
-                host.toast("已阻止打开外部应用");
+                core.toast("已阻止打开外部应用");
             }
         } else confirmExternalNavigation(url);
     }
@@ -52,7 +45,7 @@ final class ExternalNavigationController {
     void confirmExternalNavigation(final String url) {
         String scheme;
         try { scheme = Uri.parse(url).getScheme(); } catch (Exception e) { scheme = "外部应用"; }
-        new AlertDialog.Builder(host.context()).setTitle("打开外部应用？")
+        new AlertDialog.Builder(core).setTitle("打开外部应用？")
                 .setMessage("网页请求打开 “" + (scheme == null ? "未知" : scheme) + "” 链接。仅在你信任当前网站时继续。")
                 .setPositiveButton("继续", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) { startExternalNavigation(url); }
@@ -75,7 +68,7 @@ final class ExternalNavigationController {
                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION;
             external.setFlags(external.getFlags() & ~unsafeGrants);
             external.setClipData(null);
-            host.startActivity(external);
-        } catch (Exception e) { host.toast("无法打开此链接"); }
+            core.startActivity(external);
+        } catch (Exception e) { core.toast("无法打开此链接"); }
     }
 }

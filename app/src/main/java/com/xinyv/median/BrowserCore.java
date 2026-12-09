@@ -190,9 +190,9 @@ public class BrowserCore extends Activity implements Runnable {
     private HomeSearchOverlayController homeSearchController;
     private DownloadToolkit downloadToolkit;
     private ExternalNavigationController externalNavigation;
-    private LibrarySheetController librarySheet;
-    private MenuSheetController menuSheet;
-    private ProtectionController protection;
+    LibrarySheetController librarySheet;
+    MenuSheetController menuSheet;
+    ProtectionController protection;
     private InputCoordinator inputCoordinator;
     protected NavigationCoordinator navigationCoordinator;
     private LinearLayout addressPill;
@@ -265,7 +265,7 @@ public class BrowserCore extends Activity implements Runnable {
     private View dismissingOverlay;
     protected Runnable activeOverlayBackAction ;
     protected Runnable activeOverlayDismissAction ;
-    private final Runnable pendingOverlayFallbackDismiss = new Runnable() {
+    final Runnable pendingOverlayFallbackDismiss = new Runnable() {
         @Override public void run() {
             if (!overlayReplacementPending) return;
             overlayReplacementPending = false;
@@ -274,7 +274,7 @@ public class BrowserCore extends Activity implements Runnable {
     };
     private Object predictiveBackCallback;
     protected HomeCustomizationController homeCustomizationController;
-    private Runnable bookmarkFolderRootBackAction;
+    Runnable bookmarkFolderRootBackAction;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private int previousOrientation;
     private int previousSystemUi;
@@ -313,7 +313,7 @@ public class BrowserCore extends Activity implements Runnable {
     protected final ScriptTabStateStore scriptTabValues = new ScriptTabStateStore();
     protected long scriptTabSequence;
     protected final Set<WebView> documentStartScriptViews = ConcurrentHashMap.newKeySet();
-    private volatile boolean filterUpdateInProgress;
+    volatile boolean filterUpdateInProgress;
     protected boolean autoPictureInPicture;
     protected boolean immersiveScrollChrome;
     protected boolean clearDataOnExit;
@@ -328,14 +328,14 @@ public class BrowserCore extends Activity implements Runnable {
     private float immersiveGestureY;
     private float immersiveGestureOffset;
     private boolean immersiveGestureStartHidden;
-    private boolean keyboardVisible;
+    boolean keyboardVisible;
     private int legacyKeyboardOverlap;
     private int systemKeyboardBottom;
     private int systemKeyboardMaxBottom;
-    private int appliedKeyboardInset;
+    int appliedKeyboardInset;
     private boolean pageMarginKeyboardActive;
-    private boolean navigationMarginFrozen;
-    private Runnable pendingSubmittedLoad;
+    boolean navigationMarginFrozen;
+    Runnable pendingSubmittedLoad;
     private boolean systemKeyboardVisible;
     private int systemInsetLeft;
     protected int systemInsetTop ;
@@ -362,7 +362,7 @@ public class BrowserCore extends Activity implements Runnable {
             new ConcurrentHashMap<WebView, InitialNavigationGuard>();
     final ConcurrentHashMap<WebView, NavigationGestureGuard> navigationGestureGuards =
             new ConcurrentHashMap<WebView, NavigationGestureGuard>();
-    private final ConcurrentHashMap<WebView, String> navigationSourceDocuments = new ConcurrentHashMap<WebView, String>();
+    final ConcurrentHashMap<WebView, String> navigationSourceDocuments = new ConcurrentHashMap<WebView, String>();
     final ConcurrentHashMap<WebView, MainFrameNavigationContext> mainFrameNavigationContexts =
             new ConcurrentHashMap<WebView, MainFrameNavigationContext>();
     final ConcurrentHashMap<WebView, String> popupSourceDocuments = new ConcurrentHashMap<WebView, String>();
@@ -1171,7 +1171,7 @@ public class BrowserCore extends Activity implements Runnable {
         webContainer.setLayoutParams(params);
     }
 
-    private void updateImmersivePageLayout() {
+    void updateImmersivePageLayout() {
         if (webContainer == null || rootFrame == null) return;
         boolean next = immersiveScrollChrome && isNetworkPage(currentPageUrl);
         if (next == immersivePageLayout) return;
@@ -2503,7 +2503,7 @@ public class BrowserCore extends Activity implements Runnable {
         return HomeOpenPolicy.usesCustomUrl(homeOpenMode(), false, custom) ? custom : HOME_URL;
     }
 
-    private String homeOpenBehaviorLabel() {
+    String homeOpenBehaviorLabel() {
         String mode = homeOpenMode();
         if (HomeOpenPolicy.KEEP_LAST.equals(mode)) return "保留上一次访问的内容";
         if (HomeOpenPolicy.OPEN_CUSTOM_URL.equals(mode)) {
@@ -2600,7 +2600,7 @@ public class BrowserCore extends Activity implements Runnable {
         connectionHints.collectConnectionHints(source, url, sequence);
     }
 
-    private void clearConnectionHints() {
+    void clearConnectionHints() {
         connectionHints.clearConnectionHints();
     }
 
@@ -2732,219 +2732,19 @@ public class BrowserCore extends Activity implements Runnable {
 
     // ---- download toolkit ----
     // Bookmark folder tree and history panels live in LibrarySheetController; shared
-    // browser state and UI primitives are exposed here through a thin Host.
+    // browser state and UI primitives are read directly from this Activity.
     protected LibrarySheetController librarySheet() {
         if (librarySheet == null) {
-            librarySheet = new LibrarySheetController(new LibrarySheetController.Host() {
-                @Override public android.content.Context context() { return BrowserCore.this; }
-                @Override public BrowserDataStore dataStore() { return dataStore; }
-                @Override public BookmarkFolderStore bookmarkFolders() { return bookmarkFolders; }
-                @Override public WebView webView() { return webView; }
-                @Override public boolean isNightMode() { return nightMode; }
-                @Override public int dp(int value) { return BrowserCore.this.dp(value); }
-                @Override public void toast(String message) { BrowserCore.this.toast(message); }
-                @Override public String hostOf(String url) { return BrowserCore.this.hostOf(url); }
-                @Override public android.graphics.drawable.GradientDrawable roundRect(int color, int radiusDp) {
-                    return BrowserCore.this.roundRect(color, radiusDp);
-                }
-                @Override public BrowserIconView iconButton(int icon, String description) {
-                    return BrowserCore.this.iconButton(icon, description);
-                }
-                @Override public FrameLayout obtainOverlay(int backgroundColor) {
-                    return BrowserCore.this.obtainOverlay(backgroundColor);
-                }
-                @Override public boolean reduceMotion() { return BrowserCore.this.reduceMotion(); }
-                @Override public boolean overlayScrimReused() { return overlayScrimReused; }
-                @Override public void dismissOverlayForNavigation() { BrowserCore.this.dismissOverlayForNavigation(); }
-                @Override public void dismissOverlay() { BrowserCore.this.dismissOverlay(); }
-                @Override public void navigateOverlayBack() { BrowserCore.this.navigateOverlayBack(); }
-                @Override public void hideKeyboard() { BrowserCore.this.hideKeyboard(); }
-                @Override public void setOverlayState(View panel, boolean sheet, Runnable backAction, Runnable dismissAction) {
-                    activeOverlayPanel = panel;
-                    activeOverlaySheet = sheet;
-                    activeOverlayBackAction = backAction;
-                    activeOverlayDismissAction = dismissAction;
-                }
-                @Override public void showActionSheet(String title, String subtitle, String[] items, int[] icons,
-                                                      final LibrarySheetController.SheetHandler handler) {
-                    BrowserCore.this.showActionSheet(title, subtitle, items, icons, new SheetHandler() {
-                        @Override public void onItem(int index) { handler.onItem(index); }
-                    });
-                }
-                @Override public void showActionSheet(String title, String subtitle, String[] items, int[] icons,
-                                                      int[] rowKinds, String[] sectionHeaders, final Runnable backAction,
-                                                      final LibrarySheetController.SheetHandler handler) {
-                    BrowserCore.this.showActionSheet(title, subtitle, items, icons, rowKinds, sectionHeaders,
-                            backAction, new SheetHandler() {
-                                @Override public void onItem(int index) { handler.onItem(index); }
-                            });
-                }
-                @Override public void loadInput(String url) { BrowserCore.this.loadInput(url); }
-                @Override public void openUrlInNewTab(String url, boolean foreground) {
-                    tabs().openUrlInNewTab(url, foreground);
-                }
-                @Override public void showBookmarkFolder(String id) { BrowserCore.this.showBookmarkFolder(id); }
-                @Override public void refreshHomeAfterLibraryChange() { BrowserCore.this.refreshHomeAfterLibraryChange(); }
-                @Override public void clearConnectionHints() { BrowserCore.this.clearConnectionHints(); }
-                @Override public void continueSettingsPanel(Runnable action) { BrowserCore.this.continueSettingsPanel(action); }
-                @Override public void showOfflinePages() { BrowserCore.this.showOfflinePages(); }
-                @Override public int offlinePageCount() {
-                    return services == null || services.offlinePages() == null ? 0 : services.offlinePages().getAll().size();
-                }
-                @Override public void setBookmarkFolderRootBackAction(Runnable action) { bookmarkFolderRootBackAction = action; }
-                @Override public void beginBackupExport() { BrowserCore.this.beginBackupExport(); }
-                @Override public void beginBackupImport() { BrowserCore.this.beginBackupImport(); }
-                @Override public void beginFullBackupExport() { BrowserCore.this.beginFullBackupExport(); }
-                @Override public void beginFullBackupImport() { BrowserCore.this.beginFullBackupImport(); }
-                @Override public boolean isNetworkPage(String url) { return BrowserCore.this.isNetworkPage(url); }
-                @Override public boolean isHomeUrl(String url) { return BrowserCore.this.isHomeUrl(url); }
-                @Override public String currentPageUrl() { return currentPageUrl; }
-                @Override public String normalizeConfiguredHomeUrl(String raw) {
-                    return BrowserCore.this.normalizeConfiguredHomeUrl(raw);
-                }
-            });
+            librarySheet = new LibrarySheetController(this);
         }
         return librarySheet;
     }
 
     // The browser menu dashboard and settings root panels live in MenuSheetController;
-    // shared browser state and UI primitives are exposed here through a thin Host.
-    private MenuSheetController menuSheet() {
+    // shared browser state and UI primitives are read directly from this Activity.
+    MenuSheetController menuSheet() {
         if (menuSheet == null) {
-            menuSheet = new MenuSheetController(new MenuSheetController.Host() {
-                @Override public boolean requireStartupReady() { return BrowserCore.this.requireStartupReady(); }
-                @Override public void clearStartupSessionPending() { startupSessionPending = false; }
-                @Override public String currentHost() { return BrowserCore.this.currentHost(); }
-                @Override public String modeLabel() { return BrowserCore.this.modeLabel(); }
-                @Override public String currentPageUrl() { return currentPageUrl; }
-                @Override public WebView webView() { return webView; }
-                @Override public boolean isNetworkPage(String url) { return BrowserCore.this.isNetworkPage(url); }
-                @Override public boolean isCurrentPageBookmarked() {
-                    return dataStore != null && dataStore.isBookmarked(currentPageUrl);
-                }
-                @Override public boolean desktopMode() { return desktopMode; }
-                @Override public boolean nightMode() { return nightMode; }
-                @Override public boolean adBlockEnabled() { return adBlockEnabled; }
-                @Override public boolean edgeNavigationEnabled() { return edgeNavigationEnabled; }
-                @Override public boolean httpsOnly() { return httpsOnly; }
-                @Override public boolean cleanTrackingParameters() { return cleanTrackingParameters; }
-                @Override public boolean acceptThirdPartyCookies() { return acceptThirdPartyCookies; }
-                @Override public boolean immersiveScrollChrome() { return immersiveScrollChrome; }
-                @Override public boolean clearDataOnExit() { return clearDataOnExit; }
-                @Override public String externalAppMode() { return BrowserCore.this.externalAppMode(); }
-                @Override public int customSearchEngineCount() { return searchEngines.customEngines().size(); }
-                @Override public String homeOpenBehaviorLabel() { return BrowserCore.this.homeOpenBehaviorLabel(); }
-                @Override public String searchEngineLabel() { return search().searchEngineLabel(); }
-                @Override public void toggleDesktopMode() {
-                    desktopMode = !desktopMode;
-                    prefs.edit().putBoolean("desktop", desktopMode).apply();
-                    applyDesktopMode();
-                    reloadWebView(webView);
-                }
-                @Override public void toggleAdBlock() {
-                    adBlockEnabled = !adBlockEnabled;
-                    prefs.edit().putBoolean("adblock", adBlockEnabled).apply();
-                    adBlockActiveByView.clear();
-                    if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
-                }
-                @Override public void toggleEdgeNavigation() {
-                    edgeNavigationEnabled = !edgeNavigationEnabled;
-                    prefs.edit().putBoolean("edge_navigation", edgeNavigationEnabled).apply();
-                }
-                @Override public void toggleHttpsOnly() {
-                    httpsOnly = !httpsOnly;
-                    prefs.edit().putBoolean("https_only", httpsOnly).apply();
-                }
-                @Override public void toggleCleanTrackingParameters() {
-                    cleanTrackingParameters = !cleanTrackingParameters;
-                    prefs.edit().putBoolean("clean_tracking_parameters", cleanTrackingParameters).apply();
-                }
-                @Override public void toggleAcceptThirdPartyCookies() {
-                    acceptThirdPartyCookies = !acceptThirdPartyCookies;
-                    prefs.edit().putBoolean("accept_third_party_cookies", acceptThirdPartyCookies).apply();
-                    applyCookiePolicyToAll();
-                }
-                @Override public void toggleImmersiveScrollChrome() {
-                    immersiveScrollChrome = !immersiveScrollChrome;
-                    prefs.edit().putBoolean("immersive_scroll_chrome", immersiveScrollChrome).apply();
-                    updateImmersivePageLayout();
-                    if (!immersiveScrollChrome) showBrowserChrome(false);
-                }
-                @Override public void toggleClearDataOnExit() {
-                    clearDataOnExit = !clearDataOnExit;
-                    prefs.edit().putBoolean("clear_data_on_exit", clearDataOnExit).apply();
-                }
-                @Override public void toggleNightMode() { BrowserCore.this.toggleNightMode(); }
-                @Override public void toast(String message) { BrowserCore.this.toast(message); }
-                @Override public android.content.Context context() { return BrowserCore.this; }
-                @Override public void startActivity(Intent intent) throws Exception { BrowserCore.this.startActivity(intent); }
-                @Override public void showDashboardSheet(String title, String subtitle, String[] items, int[] icons,
-                                                         int[] rowKinds, int columns, int[] sectionStarts,
-                                                         String[] sectionTitles, Runnable backAction,
-                                                         Runnable footerAction, String footerText, int footerIcon,
-                                                         final MenuSheetController.SheetHandler handler) {
-                    sheetContent().showDashboardSheet(title, subtitle, items, icons, rowKinds, columns,
-                            sectionStarts, sectionTitles, backAction, footerAction, footerText, footerIcon,
-                            new SheetHandler() {
-                                @Override public void onItem(int index) { handler.onItem(index); }
-                            });
-                }
-                @Override public void showActionSheet(String title, String subtitle, String[] items, int[] icons,
-                                                      int[] rowKinds, String[] sectionHeaders, Runnable backAction,
-                                                      final MenuSheetController.SheetHandler handler) {
-                    BrowserCore.this.showActionSheet(title, subtitle, items, icons, rowKinds, sectionHeaders,
-                            backAction, new SheetHandler() {
-                                @Override public void onItem(int index) { handler.onItem(index); }
-                            });
-                }
-                @Override public void newTab() { tabs().newTab(); }
-                @Override public void showTabTools() { tabs().showTabTools(); }
-                @Override public void showBrowserLibrary() { librarySheet().showBrowserLibrary(); }
-                @Override public void showDownloadCenter() { downloads().showDownloadCenter(); }
-                @Override public void toggleCurrentBookmark() { librarySheet().toggleCurrentBookmark(); }
-                @Override public void showProtectionPanel(Runnable backAction) {
-                    protection().showProtectionPanel(backAction);
-                }
-                @Override public void showPageTools() { BrowserCore.this.showPageTools(); }
-                @Override public void startQrScan() { BrowserCore.this.startQrScan(); }
-                @Override public void showBrowserSettings() { menuSheet().showBrowserSettings(); }
-                @Override public void showBrowsingSettings() { BrowserCore.this.showBrowsingSettings(); }
-                @Override public void showExtensionSettings() { BrowserCore.this.showExtensionSettings(); }
-                @Override public void showPrivacyDataSettings() { BrowserCore.this.showPrivacyDataSettings(); }
-                @Override public void showSearchSettings() { menuSheet().showSearchSettings(); }
-                @Override public void showHomeCustomization(Runnable backAction) {
-                    homeCustomization().show(backAction);
-                }
-                @Override public void showDownloadSettings() { downloads().showDownloadSettings(); }
-                @Override public void showPerformancePanel(Runnable backAction) {
-                    BrowserCore.this.showPerformancePanel(backAction);
-                }
-                @Override public void showAbout(Runnable backAction) { BrowserCore.this.showAbout(backAction); }
-                @Override public void startAdPicker() { BrowserCore.this.startAdPicker(); }
-                @Override public void showFilterCenter(Runnable backAction) {
-                    protection().showFilterCenter(backAction);
-                }
-                @Override public void showScriptCenter(Runnable backAction) {
-                    BrowserCore.this.showScriptCenter(backAction);
-                }
-                @Override public void showPasswordMenu(Runnable backAction) {
-                    credentials().showPasswordMenu(backAction);
-                }
-                @Override public void showSiteSettings() { BrowserCore.this.showSiteSettings(); }
-                @Override public void showExternalAppModeChoice() { BrowserCore.this.showExternalAppModeChoice(); }
-                @Override public void showStoragePanel(Runnable backAction) {
-                    BrowserCore.this.showStoragePanel(backAction);
-                }
-                @Override public void showHomeOpenBehaviorChoice(boolean returnToCustomization) {
-                    BrowserCore.this.showHomeOpenBehaviorChoice(returnToCustomization);
-                }
-                @Override public void showSearchEngineDialog(Runnable returnAction) {
-                    search().showSearchEngineDialog(returnAction);
-                }
-                @Override public void showCustomSearchList(Runnable returnAction) {
-                    search().showCustomSearchList(returnAction);
-                }
-            });
+            menuSheet = new MenuSheetController(this);
         }
         return menuSheet;
     }
@@ -3039,71 +2839,9 @@ public class BrowserCore extends Activity implements Runnable {
         return script().enabledScriptCount();
     }
 
-    private ProtectionController protection() {
+    ProtectionController protection() {
         if (protection == null) {
-            protection = new ProtectionController(new ProtectionController.Host() {
-                @Override public android.content.Context context() { return BrowserCore.this; }
-                @Override public SharedPreferences prefs() { return prefs; }
-                @Override public void toast(String message) { BrowserCore.this.toast(message); }
-                @Override public boolean requireStartupReady() { return BrowserCore.this.requireStartupReady(); }
-                @Override public String currentHost() { return BrowserCore.this.currentHost(); }
-                @Override public String matchingSiteException(String host) {
-                    return BrowserCore.this.matchingSiteException(host);
-                }
-                @Override public boolean adBlockEnabled() { return adBlockEnabled; }
-                @Override public int pageBlockedCount() {
-                    return Math.max(0, adBlock.getBlockedCount() - blockedAtPageStart);
-                }
-                @Override public int enabledScriptCount() { return BrowserCore.this.enabledScriptCount(); }
-                @Override public FilterSubscriptionStore filters() { return services.filters(); }
-                @Override public AdBlockEngine.Stats adBlockStats() { return adBlock.getStats(); }
-                @Override public boolean filterUpdateInProgress() { return filterUpdateInProgress; }
-                @Override public void setFilterUpdateInProgress(boolean value) { filterUpdateInProgress = value; }
-                @Override public void updateEnabledSubscriptions(boolean automatic,
-                                                                  FilterSubscriptionStore.Callback callback) {
-                    services.filters().updateEnabled(automatic, callback);
-                }
-                @Override public void rebuildAdBlockRulesAsync(boolean notifyUser) {
-                    BrowserCore.this.rebuildAdBlockRulesAsync(notifyUser);
-                }
-                @Override public void toggleAdBlockFromProtection() {
-                    adBlockEnabled = !adBlockEnabled;
-                    prefs.edit().putBoolean("adblock", adBlockEnabled).apply();
-                    adBlockActiveByView.clear();
-                    dismissOverlayForNavigation();
-                    if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
-                }
-                @Override public void toggleSiteExceptionForHost(String host, String matchedException) {
-                    HashSet<String> updated = new HashSet<String>(siteExceptions);
-                    if (matchedException != null) updated.remove(matchedException); else updated.add(host);
-                    siteExceptions = updated;
-                    prefs.edit().putStringSet("site_exceptions", new HashSet<String>(updated)).apply();
-                    adBlockActiveByView.clear();
-                    dismissOverlayForNavigation();
-                    if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
-                }
-                @Override public void startAdPicker() { BrowserCore.this.startAdPicker(); }
-                @Override public void showScriptCenter(Runnable backAction) {
-                    BrowserCore.this.showScriptCenter(backAction);
-                }
-                @Override public void loadNetworkUrlOnActive(String url) { loadNetworkUrl(webView, url); }
-                @Override public void dismissOverlayForNavigation() {
-                    BrowserCore.this.dismissOverlayForNavigation();
-                }
-                @Override public void continueSettingsPanel(Runnable action) {
-                    BrowserCore.this.continueSettingsPanel(action);
-                }
-                @Override public int dp(int value) { return BrowserCore.this.dp(value); }
-                @Override public String safeMessage(Exception error) { return BrowserCore.this.safeMessage(error); }
-                @Override public void showActionSheet(String title, String subtitle, String[] items, int[] icons,
-                                                      int[] rowKinds, String[] sectionHeaders, Runnable backAction,
-                                                      final ProtectionController.SheetHandler handler) {
-                    BrowserCore.this.showActionSheet(title, subtitle, items, icons, rowKinds, sectionHeaders,
-                            backAction, new SheetHandler() {
-                                @Override public void onItem(int index) { handler.onItem(index); }
-                            });
-                }
-            });
+            protection = new ProtectionController(this);
         }
         return protection;
     }
@@ -3113,23 +2851,7 @@ public class BrowserCore extends Activity implements Runnable {
     // host exposes narrow accessors for those fields instead of moving them.
     private InputCoordinator inputCoordinator() {
         if (inputCoordinator == null) {
-            inputCoordinator = new InputCoordinator(new InputCoordinator.Host() {
-                @Override public android.content.Context context() { return BrowserCore.this; }
-                @Override public WebView webView() { return webView; }
-                @Override public EditText addressBar() { return addressBar; }
-                @Override public Handler uiHandler() { return uiHandler; }
-                @Override public View currentFocus() { return getCurrentFocus(); }
-                @Override public boolean keyboardVisible() { return keyboardVisible; }
-                @Override public boolean navigationMarginFrozen() { return navigationMarginFrozen; }
-                @Override public void setNavigationMarginFrozen(boolean frozen) { navigationMarginFrozen = frozen; }
-                @Override public Runnable pendingSubmittedLoad() { return pendingSubmittedLoad; }
-                @Override public void setPendingSubmittedLoad(Runnable load) { pendingSubmittedLoad = load; }
-                @Override public void setAppliedKeyboardInset(int inset) { appliedKeyboardInset = inset; }
-                @Override public void hideHomeSearchOverlay() { BrowserCore.this.hideHomeSearchOverlay(); }
-                @Override public void loadInput(String input) { BrowserCore.this.loadInput(input); }
-                @Override public void updateAddressBar() { BrowserCore.this.updateAddressBar(); }
-                @Override public void updatePageMargins() { BrowserCore.this.updatePageMargins(); }
-            });
+            inputCoordinator = new InputCoordinator(this);
         }
         return inputCoordinator;
     }
@@ -3139,79 +2861,35 @@ public class BrowserCore extends Activity implements Runnable {
     // this controller owns only the helper cluster those methods call into.
     protected NavigationCoordinator navigationCoordinator() {
         if (navigationCoordinator == null) {
-            navigationCoordinator = new NavigationCoordinator(new NavigationCoordinator.Host() {
-                @Override public ConcurrentHashMap<WebView, NavigationGestureGuard> gestureGuards() { return navigationGestureGuards; }
-                @Override public ConcurrentHashMap<WebView, String> sourceDocuments() { return navigationSourceDocuments; }
-                @Override public ConcurrentHashMap<WebView, String> popupDocuments() { return popupSourceDocuments; }
-                @Override public ConcurrentHashMap<WebView, MainFrameNavigationContext> frameContexts() { return mainFrameNavigationContexts; }
-                @Override public String pageHostFor(WebView view) { return BrowserCore.this.pageHostFor(view); }
-                @Override public String documentUrlOf(String url) { return navigationDocumentUrl(url); }
-                @Override public boolean adBlockActiveForHost(String host) { return isAdBlockActiveForHost(host); }
-            });
+            navigationCoordinator = new NavigationCoordinator(this);
         }
         return navigationCoordinator;
     }
 
     // External-app policy and intent hygiene live in ExternalNavigationController;
-    // the Android/state primitives it needs are exposed through a thin Host.
+    // the Android/state primitives it needs are read directly from this Activity.
     private ExternalNavigationController externalNavigation() {
         if (externalNavigation == null) {
-            externalNavigation = new ExternalNavigationController(new ExternalNavigationController.Host() {
-                @Override public android.content.Context context() { return BrowserCore.this; }
-                @Override public SharedPreferences prefs() { return prefs; }
-                @Override public void toast(String message) { BrowserCore.this.toast(message); }
-                @Override public void startActivity(Intent intent) { BrowserCore.this.startActivity(intent); }
-            });
+            externalNavigation = new ExternalNavigationController(this);
         }
         return externalNavigation;
     }
 
     // Request-header, filename and status formatting live in DownloadToolkit;
-    // the three pieces of host state it needs are exposed through a thin Host.
+    // the three pieces of host state it needs are read directly from this Activity.
     DownloadToolkit downloadToolkit() {
         if (downloadToolkit == null) {
-            downloadToolkit = new DownloadToolkit(new DownloadToolkit.Host() {
-                @Override public DownloadStore downloads() { return services.downloads(); }
-                @Override public SharedPreferences prefs() { return prefs; }
-                @Override public DownloadManager downloadManager() {
-                    return (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                }
-            });
+            downloadToolkit = new DownloadToolkit(this);
         }
         return downloadToolkit;
     }
 
     // ---- native home search overlay ----
     // The card itself lives in HomeSearchOverlayController; the browser state it
-    // needs (eligibility, submission, theme) is exposed here through a thin Host.
+    // needs (eligibility, submission, theme) is read directly from this Activity.
     private HomeSearchOverlayController homeSearch() {
         if (homeSearchController == null) {
-            homeSearchController = new HomeSearchOverlayController(new HomeSearchOverlayController.Host() {
-                @Override public android.content.Context context() { return BrowserCore.this; }
-                @Override public WebView webView() { return webView; }
-                @Override public ViewGroup webContainer() { return webContainer; }
-                @Override public EditText addressBar() { return addressBar; }
-                @Override public boolean isNightMode() { return nightMode; }
-                @Override public boolean hasWallpaper() { return homePageConfig().hasWallpaper; }
-                @Override public boolean isDestroyed() { return activityDestroyed; }
-                @Override public boolean isEligible() {
-                    return startupReady && webView != null && isHomeUrl(webView.getUrl()) &&
-                            trustedHomeViews.contains(webView) && !customHomeViews.contains(webView) &&
-                            activeOverlay == null && customView == null && !isInPictureInPictureMode() &&
-                            homePageConfig().showSearch;
-                }
-                @Override public int dp(int value) { return BrowserCore.this.dp(value); }
-                @Override public void hideKeyboard() { BrowserCore.this.hideKeyboard(); }
-                @Override public void submitSearch(String value) {
-                    hideKeyboard();
-                    prepareSubmittedNavigation(new Runnable() {
-                        @Override public void run() {
-                            loadInput(value);
-                            updateAddressBar();
-                        }
-                    });
-                }
-            });
+            homeSearchController = new HomeSearchOverlayController(this);
         }
         return homeSearchController;
     }
@@ -3584,7 +3262,7 @@ public class BrowserCore extends Activity implements Runnable {
         return matchingSiteException(host) == null;
     }
 
-    private String matchingSiteException(String host) {
+    String matchingSiteException(String host) {
         Set<String> exceptions = siteExceptions;
         if (host == null || host.length() == 0) return null;
         String candidate = host.toLowerCase(Locale.US);
@@ -3597,7 +3275,7 @@ public class BrowserCore extends Activity implements Runnable {
         return null;
     }
 
-    private void startAdPicker() {
+    void startAdPicker() {
         if (webView == null || !isNetworkPage(currentPageUrl) || currentHost().length() == 0) {
             toast("请先打开要标记广告的网页");
             return;
@@ -3855,7 +3533,7 @@ public class BrowserCore extends Activity implements Runnable {
 
     private void showBookmarkList(boolean ignored) { librarySheet().showBookmarkList(ignored); }
 
-    private void showBookmarkFolder(String requestedId) {
+    void showBookmarkFolder(String requestedId) {
         if (dataStore == null || bookmarkFolders == null) return;
         final BookmarkFolderStore.Folder current = bookmarkFolders.folder(requestedId);
         final String folderId = current == null ? BookmarkFolderStore.ROOT : current.id;
@@ -3915,7 +3593,7 @@ public class BrowserCore extends Activity implements Runnable {
         if (isHomeUrl(currentPageUrl)) showHome();
     }
 
-    private void beginBackupExport() {
+    void beginBackupExport() {
         try {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -3925,7 +3603,7 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception e) { toast("没有可用的文件保存器"); }
     }
 
-    private void beginBackupImport() {
+    void beginBackupImport() {
         try {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -3938,7 +3616,7 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception e) { toast("没有可用的文件选择器"); }
     }
 
-    private void beginFullBackupExport() {
+    void beginFullBackupExport() {
         persistSession();
         try {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -3949,7 +3627,7 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception e) { toast("没有可用的文件保存器"); }
     }
 
-    private void beginFullBackupImport() {
+    void beginFullBackupImport() {
         if (filterUpdateInProgress || scriptDownloadInProgress) { toast("请等待过滤器或脚本任务完成后再恢复"); return; }
         try {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -3959,7 +3637,7 @@ public class BrowserCore extends Activity implements Runnable {
         } catch (Exception e) { toast("没有可用的文件选择器"); }
     }
 
-    private void showSiteSettings() {
+    void showSiteSettings() {
         final String host = currentHost();
         if (host.length() == 0) { toast("当前页面没有网站设置"); return; }
         final SiteSettingsStore.SiteSettings settings = siteSettingsStore.forHost(host);
@@ -4011,7 +3689,7 @@ public class BrowserCore extends Activity implements Runnable {
     }
 
     /** 二级面板的「返回」与手势返回都回到网站设置首页。 */
-    private Runnable backToSiteSettings() {
+    Runnable backToSiteSettings() {
         return new Runnable() {
             @Override public void run() { showSiteSettings(); }
         };
@@ -4114,7 +3792,7 @@ public class BrowserCore extends Activity implements Runnable {
         return result;
     }
 
-    private void saveSiteSettingsAndReturn(String host, SiteSettingsStore.SiteSettings settings,
+    void saveSiteSettingsAndReturn(String host, SiteSettingsStore.SiteSettings settings,
                                            Runnable returnAction) {
         if (!host.equalsIgnoreCase(currentHost())) {
             toast("页面已经变化，请重新打开网站设置");
@@ -4196,7 +3874,7 @@ public class BrowserCore extends Activity implements Runnable {
         dialog.show();
     }
 
-    private void showTextZoomDialog(final String host, final SiteSettingsStore.SiteSettings settings,
+    void showTextZoomDialog(final String host, final SiteSettingsStore.SiteSettings settings,
                                     final Runnable returnAction) {
         DialogReturn back = new DialogReturn(BrowserCore.this, returnAction);
         final int[] values = new int[] { 80, 90, 100, 110, 125, 150, 175, 200 };
@@ -4265,7 +3943,7 @@ public class BrowserCore extends Activity implements Runnable {
                 }).setNegativeButton("取消", back).setOnCancelListener(back).show();
     }
 
-    private void startQrScan() {
+    void startQrScan() {
         if (!requireStartupReady()) return;
         dismissOverlayForNavigation();
         Intent intent = new Intent(this, QrScannerActivity.class);
@@ -4443,7 +4121,7 @@ public class BrowserCore extends Activity implements Runnable {
         catch (RuntimeException ignored) {}
     }
 
-    private void showPageTools() {
+    void showPageTools() {
         if (isInternalBrowserUrl(currentPageUrl)) { toast("当前页面没有网页工具"); return; }
         int offlineCount = services.offlinePages().getAll().size();
         PageAssistant assistant = services.assistant();
@@ -4587,7 +4265,7 @@ public class BrowserCore extends Activity implements Runnable {
         });
     }
 
-    private void showOfflinePages() {
+    void showOfflinePages() {
         final List<OfflinePageStore.Entry> entries = services.offlinePages().getAll();
         if (entries.size() == 0) { toast("还没有离线页面"); return; }
         String[] labels = new String[entries.size()];
@@ -4657,15 +4335,15 @@ public class BrowserCore extends Activity implements Runnable {
 
     @Override public void run() { menuSheet().showBrowserSettings(); }
 
-    private void showBrowsingSettings() {
+    void showBrowsingSettings() {
         menuSheet().showBrowsingSettings();
     }
 
-    private void showExtensionSettings() {
+    void showExtensionSettings() {
         menuSheet().showExtensionSettings();
     }
 
-    private void showPrivacyDataSettings() {
+    void showPrivacyDataSettings() {
         menuSheet().showPrivacyDataSettings();
     }
 
@@ -4717,9 +4395,9 @@ public class BrowserCore extends Activity implements Runnable {
         return homeCustomizationController;
     }
 
-    private void showHomeOpenBehaviorChoice() { showHomeOpenBehaviorChoice(false); }
+    void showHomeOpenBehaviorChoice() { showHomeOpenBehaviorChoice(false); }
 
-    private void showHomeOpenBehaviorChoice(final boolean returnToCustomization) {
+    void showHomeOpenBehaviorChoice(final boolean returnToCustomization) {
         HomeOpenDialogReturn back = new HomeOpenDialogReturn(returnToCustomization);
         final String[] modes = new String[] { HomeOpenPolicy.OPEN_HOME, HomeOpenPolicy.OPEN_CUSTOM_URL,
                 HomeOpenPolicy.KEEP_LAST };
@@ -4864,11 +4542,11 @@ public class BrowserCore extends Activity implements Runnable {
         return SiteSettingsStore.INHERIT;
     }
 
-    private void showPerformancePanel() {
+    void showPerformancePanel() {
         showPerformancePanel(this);
     }
 
-    private void showPerformancePanel(final Runnable backAction) {
+    void showPerformancePanel(final Runnable backAction) {
         String[] modes = new String[] {
                 "流畅模式",
                 "标准模式",
@@ -4917,7 +4595,7 @@ public class BrowserCore extends Activity implements Runnable {
         toast("已切换为" + modeLabel());
     }
 
-    private String modeLabel() {
+    String modeLabel() {
         if (MODE_PERFORMANCE.equals(performanceMode)) return "流畅模式";
         if (MODE_POWER_SAVE.equals(performanceMode)) return "低功耗模式";
         return "标准模式";
@@ -5318,7 +4996,7 @@ public class BrowserCore extends Activity implements Runnable {
         startActivity(Intent.createChooser(share, "分享页面"));
     }
 
-    private void showStoragePanel(final Runnable backAction) {
+    void showStoragePanel(final Runnable backAction) {
         toast("正在统计浏览数据");
         executeTask(scriptExecutor, new Runnable() {
             @Override public void run() {
@@ -5330,7 +5008,7 @@ public class BrowserCore extends Activity implements Runnable {
         });
     }
 
-    private void showStorageSnapshot(final StoragePolicy.Snapshot snapshot, final Runnable backAction) {
+    void showStorageSnapshot(final StoragePolicy.Snapshot snapshot, final Runnable backAction) {
         String subtitle = "总计 " + StoragePolicy.format(snapshot.totalBytes) +
                 " · 临时缓存 " + StoragePolicy.format(snapshot.transientBytes) +
                 " · 站点及设置 " + StoragePolicy.format(snapshot.siteBytes);
@@ -5388,7 +5066,7 @@ public class BrowserCore extends Activity implements Runnable {
         });
     }
 
-    private void confirmClearData(final Runnable returnAction) {
+    void confirmClearData(final Runnable returnAction) {
         DialogReturn back = new DialogReturn(BrowserCore.this, returnAction);
         new AlertDialog.Builder(this)
                 .setTitle("清除浏览数据")
@@ -5472,11 +5150,11 @@ public class BrowserCore extends Activity implements Runnable {
         message.setLinksClickable(true);
     }
 
-    private void showAbout() {
+    void showAbout() {
         showAbout(null);
     }
 
-    private void showAbout(final Runnable returnAction) {
+    void showAbout(final Runnable returnAction) {
         String profile = deviceProfile == null ? "设备策略：尚未初始化" : deviceProfile.summary();
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Median Browser " + appVersionName())
@@ -5727,7 +5405,7 @@ public class BrowserCore extends Activity implements Runnable {
                 (tracking == SiteSettingsStore.INHERIT && cleanTrackingParameters);
     }
 
-    private void applyCookiePolicyToAll() {
+    void applyCookiePolicyToAll() {
         for (BrowserTab tab : tabs().list) {
             if (tab.liveView == null) continue;
             appliedSiteSettings.remove(tab.liveView);
@@ -5736,7 +5414,7 @@ public class BrowserCore extends Activity implements Runnable {
         scheduleCookieFlush();
     }
 
-    private void toggleNightMode() {
+    void toggleNightMode() {
         nightMode = !nightMode;
         prefs.edit().putBoolean("night_mode", nightMode).apply();
 
@@ -5973,11 +5651,11 @@ public class BrowserCore extends Activity implements Runnable {
         return host.length() > 0 && !host.endsWith(".onion") && !NetworkSecurity.isObviouslyLocalHost(host);
     }
 
-    private String externalAppMode() {
+    String externalAppMode() {
         return externalNavigation().externalAppMode();
     }
 
-    private void showExternalAppModeChoice() {
+    void showExternalAppModeChoice() {
         final String[] modes = ExternalAppPolicy.modes();
         String[] labels = ExternalAppPolicy.labels();
         int checked = ExternalAppPolicy.indexOf(externalAppMode());
@@ -6410,4 +6088,122 @@ public class BrowserCore extends Activity implements Runnable {
         if (severe) scriptTabValues.trimMemory();
     }
 
+    // ---- B6: package-private bridges formerly supplied by anonymous Host adapters ----
+    // from LibrarySheetController.setOverlayState
+    void setOverlayState(View panel, boolean sheet, Runnable backAction, Runnable dismissAction) {
+        activeOverlayPanel = panel;
+                            activeOverlaySheet = sheet;
+                            activeOverlayBackAction = backAction;
+                            activeOverlayDismissAction = dismissAction;
+    }
+    // from LibrarySheetController.offlinePageCount
+    int offlinePageCount() {
+        return services == null || services.offlinePages() == null ? 0 : services.offlinePages().getAll().size();
+    }
+    // from MenuSheetController.toggleDesktopMode
+    void toggleDesktopMode() {
+        desktopMode = !desktopMode;
+                            prefs.edit().putBoolean("desktop", desktopMode).apply();
+                            applyDesktopMode();
+                            reloadWebView(webView);
+    }
+    // from MenuSheetController.toggleAdBlock
+    void toggleAdBlock() {
+        adBlockEnabled = !adBlockEnabled;
+                            prefs.edit().putBoolean("adblock", adBlockEnabled).apply();
+                            adBlockActiveByView.clear();
+                            if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
+    }
+    // from MenuSheetController.toggleEdgeNavigation
+    void toggleEdgeNavigation() {
+        edgeNavigationEnabled = !edgeNavigationEnabled;
+                            prefs.edit().putBoolean("edge_navigation", edgeNavigationEnabled).apply();
+    }
+    // from MenuSheetController.toggleHttpsOnly
+    void toggleHttpsOnly() {
+        httpsOnly = !httpsOnly;
+                            prefs.edit().putBoolean("https_only", httpsOnly).apply();
+    }
+    // from MenuSheetController.toggleCleanTrackingParameters
+    void toggleCleanTrackingParameters() {
+        cleanTrackingParameters = !cleanTrackingParameters;
+                            prefs.edit().putBoolean("clean_tracking_parameters", cleanTrackingParameters).apply();
+    }
+    // from MenuSheetController.toggleAcceptThirdPartyCookies
+    void toggleAcceptThirdPartyCookies() {
+        acceptThirdPartyCookies = !acceptThirdPartyCookies;
+                            prefs.edit().putBoolean("accept_third_party_cookies", acceptThirdPartyCookies).apply();
+                            applyCookiePolicyToAll();
+    }
+    // from MenuSheetController.toggleImmersiveScrollChrome
+    void toggleImmersiveScrollChrome() {
+        immersiveScrollChrome = !immersiveScrollChrome;
+                            prefs.edit().putBoolean("immersive_scroll_chrome", immersiveScrollChrome).apply();
+                            updateImmersivePageLayout();
+                            if (!immersiveScrollChrome) showBrowserChrome(false);
+    }
+    // from MenuSheetController.toggleClearDataOnExit
+    void toggleClearDataOnExit() {
+        clearDataOnExit = !clearDataOnExit;
+                            prefs.edit().putBoolean("clear_data_on_exit", clearDataOnExit).apply();
+    }
+    // from ProtectionController.pageBlockedCount
+    int pageBlockedCount() {
+        return Math.max(0, adBlock.getBlockedCount() - blockedAtPageStart);
+    }
+    // from ProtectionController.filters
+    FilterSubscriptionStore filters() {
+        return services.filters();
+    }
+    // from ProtectionController.adBlockStats
+    AdBlockEngine.Stats adBlockStats() {
+        return adBlock.getStats();
+    }
+    // from ProtectionController.updateEnabledSubscriptions
+    void updateEnabledSubscriptions(boolean automatic, FilterSubscriptionStore.Callback callback) {
+        services.filters().updateEnabled(automatic, callback);
+    }
+    // from ProtectionController.toggleAdBlockFromProtection
+    void toggleAdBlockFromProtection() {
+        adBlockEnabled = !adBlockEnabled;
+                            prefs.edit().putBoolean("adblock", adBlockEnabled).apply();
+                            adBlockActiveByView.clear();
+                            dismissOverlayForNavigation();
+                            if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
+    }
+    // from ProtectionController.toggleSiteExceptionForHost
+    void toggleSiteExceptionForHost(String host, String matchedException) {
+        HashSet<String> updated = new HashSet<String>(siteExceptions);
+                            if (matchedException != null) updated.remove(matchedException); else updated.add(host);
+                            siteExceptions = updated;
+                            prefs.edit().putStringSet("site_exceptions", new HashSet<String>(updated)).apply();
+                            adBlockActiveByView.clear();
+                            dismissOverlayForNavigation();
+                            if (webView != null && isNetworkPage(currentPageUrl)) reloadWebView(webView);
+    }
+    // from ProtectionController.loadNetworkUrlOnActive
+    void loadNetworkUrlOnActive(String url) {
+        loadNetworkUrl(webView, url);
+    }
+    // from DownloadToolkit.downloadManager
+    DownloadManager downloadManager() {
+        return (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+    }
+    // from HomeSearchOverlayController.isEligible
+    boolean isEligible() {
+        return startupReady && webView != null && isHomeUrl(webView.getUrl()) &&
+                                    trustedHomeViews.contains(webView) && !customHomeViews.contains(webView) &&
+                                    activeOverlay == null && customView == null && !isInPictureInPictureMode() &&
+                                    homePageConfig().showSearch;
+    }
+    // from HomeSearchOverlayController.submitSearch
+    void submitSearch(String value) {
+        hideKeyboard();
+                            prepareSubmittedNavigation(new Runnable() {
+                                @Override public void run() {
+                                    loadInput(value);
+                                    updateAddressBar();
+                                }
+                            });
+    }
 }
