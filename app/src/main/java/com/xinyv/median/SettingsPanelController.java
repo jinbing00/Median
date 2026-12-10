@@ -26,7 +26,6 @@ import android.webkit.WebViewDatabase;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.TextView;
 import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -294,19 +293,8 @@ final class SettingsPanelController {
     }
 
     void showCommunityNotice() {
-        final AlertDialog dialog = Dialogs.promptDialog(core, "欢迎使用 Median Browser", "轻量、本地优先、无广告与遥测。\n\n" + BrowserCore.COMMUNITY_INFO, "开始使用");
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) { enableDialogLinks(dialog); }
-        });
+        final AlertDialog dialog = Dialogs.promptDialog(core, "欢迎使用 Median Browser", "轻量、本地优先、无广告与遥测。", "开始使用");
         dialog.show();
-    }
-
-    void enableDialogLinks(AlertDialog dialog) {
-        TextView message = dialog.findViewById(android.R.id.message);
-        if (message == null) return;
-        android.text.util.Linkify.addLinks(message, android.text.util.Linkify.WEB_URLS);
-        message.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-        message.setLinksClickable(true);
     }
 
     void showAbout(final Runnable returnAction) {
@@ -314,14 +302,13 @@ final class SettingsPanelController {
         final AlertDialog dialog = new AlertDialog.Builder(core)
                 .setTitle("Median Browser " + appVersionName())
                 .setMessage("轻量、无广告、无分析与遥测 SDK。\n" + profile
-                        + "\n网页能力取决于 Android System WebView。\n" + BrowserCore.COMMUNITY_INFO)
+                        + "\n网页能力取决于 Android System WebView。")
                 .setPositiveButton("确定", null)
                 .setNeutralButton("隐私说明", null)
                 .setNegativeButton("兼容诊断", null)
                 .create();
         dialog.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface ignored) {
-                enableDialogLinks(dialog);
                 bindDialogButton(dialog, AlertDialog.BUTTON_NEUTRAL, new View.OnClickListener() {
                     @Override public void onClick(View v) { showPrivacyNotice(); }
                 });
