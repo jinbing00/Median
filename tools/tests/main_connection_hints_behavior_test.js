@@ -16,7 +16,7 @@ function extract(signature) {
   let depth = 0;
   for (let i = source.indexOf('{', begin); i < source.length; i++) {
     if (source[i] === '{') depth++;
-    else if (source[i] === '}' && --depth === 0) return source.slice(begin, i + 1).replace(/core\./g, '').replace(/startup\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/nav\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '').replace(/\bconnectionHints\./g, 'navigationConnectionHints.');
+    else if (source[i] === '}' && --depth === 0) return source.slice(begin, i + 1).replace(/core\./g, '').replace(/webViewSetup\(\)\./g, '').replace(/startup\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/nav\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '').replace(/\bconnectionHints\./g, 'navigationConnectionHints.');
   }
   throw new Error('Unterminated ' + signature);
 }

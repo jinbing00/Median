@@ -465,10 +465,10 @@ public final class MainActivity extends BrowserCore {
         if (dataStore != null) dataStore.close();
         if (siteSettingsStore != null) siteSettingsStore.close();
         if (scriptStore != null) scriptStore.close();
-        if (customView != null) exitFullscreen();
+        if (customView != null) webViewSetup().exitFullscreen();
         ArrayList<WebView> views = new ArrayList<WebView>();
         for (BrowserTab tab : tabs().list) if (tab.liveView != null && !views.contains(tab.liveView)) views.add(tab.liveView);
-        for (WebView view : views) destroyWebView(view);
+        for (WebView view : views) webViewSetup().destroyWebView(view);
         for (BrowserTab tab : tabs().list) tab.liveView = null;
         webView = null;
         super.onDestroy();

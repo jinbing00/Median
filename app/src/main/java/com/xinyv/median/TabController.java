@@ -135,7 +135,7 @@ final class TabController {
             previous.state = core.captureWebViewState(previousView);
             previous.liveView = null;
             core.webView = null;
-            core.destroyWebView(previousView);
+            core.webViewSetup().destroyWebView(previousView);
             trimColdTabStates();
         }
         boolean created = targetTab.liveView == null;
@@ -144,8 +144,8 @@ final class TabController {
             core.chrome().bindWebViewToTab(targetTab, core.chrome().acquireWebView());
         }
         core.webView = targetTab.liveView;
-        if (!singleRendererSwap && previousView != null && previousView != core.webView) core.applyPerformanceMode(previousView);
-        core.applyPerformanceMode(core.webView);
+        if (!singleRendererSwap && previousView != null && previousView != core.webView) core.webViewSetup().applyPerformanceMode(previousView);
+        core.webViewSetup().applyPerformanceMode(core.webView);
         targetTab.lastActiveAt = SystemClock.uptimeMillis();
         if (core.webView.getParent() instanceof ViewGroup) ((ViewGroup) core.webView.getParent()).removeView(core.webView);
         core.webContainer.addView(core.webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -632,14 +632,14 @@ final class TabController {
         WebView view = tab.liveView;
         tab.liveView = null;
         if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
-        core.destroyWebView(view);
+        core.webViewSetup().destroyWebView(view);
     }
 
     protected void applyRestoredTabs() {
         core.webContainer.removeAllViews();
         ArrayList<WebView> oldViews = new ArrayList<WebView>();
         for (BrowserCore.BrowserTab tab : list) if (tab.liveView != null && !oldViews.contains(tab.liveView)) oldViews.add(tab.liveView);
-        for (WebView old : oldViews) core.destroyWebView(old);
+        for (WebView old : oldViews) core.webViewSetup().destroyWebView(old);
         core.scriptTabValues.clear();
         list.clear();
         closedTabs.clear();
@@ -662,7 +662,7 @@ final class TabController {
         BrowserCore.BrowserTab active = list.get(activeIndex);
         core.webView = core.chrome().createConfiguredWebView();
         core.chrome().bindWebViewToTab(active, core.webView);
-        core.applyPerformanceMode(core.webView);
+        core.webViewSetup().applyPerformanceMode(core.webView);
         active.lastActiveAt = SystemClock.uptimeMillis();
         core.webContainer.addView(core.webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         core.currentPageUrl = active.url;

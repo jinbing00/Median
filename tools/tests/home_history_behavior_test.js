@@ -54,7 +54,7 @@ const methods = [
   '    private void postStaleHomeRepair(final WebView view, final boolean themeOnly)',
   '    private void rememberPageHost(WebView view, String host)',
   '    private void dropHomeTrust(WebView view)'
-].map(sig => extract(sig).replace(/core\./g, '').replace(/inputCoordinator\(\)\./g, '').replace(/homeSearch\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/startup\(\)\./g, '').replace(/connectionHints\./g, '').replace(/nav\(\)\./g, '').replace(/navigationCoordinator\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/media\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')).join('\n');
+].map(sig => extract(sig).replace(/core\./g, '').replace(/webViewSetup\(\)\./g, '').replace(/inputCoordinator\(\)\./g, '').replace(/homeSearch\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/startup\(\)\./g, '').replace(/connectionHints\./g, '').replace(/nav\(\)\./g, '').replace(/navigationCoordinator\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/media\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')).join('\n');
 fs.mkdirSync(out, { recursive: true });
 const harness = path.join(out, 'HomeHistoryRegression.java');
 fs.writeFileSync(harness, `package com.xinyv.median;
@@ -119,7 +119,7 @@ public final class HomeHistoryRegression extends CallbackBase {
     void hideKeyboard(){keyboardHides++;}
     void showHome(){showHome(false);}
     void installAddressListener(){
-${source.slice(focusStart, focusEnd).replace(/core\./g, '').replace(/inputCoordinator\(\)\./g, '').replace(/homeSearch\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/media\(\)\./g, '').replace(/nav\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')}
+${source.slice(focusStart, focusEnd).replace(/core\./g, '').replace(/webViewSetup\(\)\./g, '').replace(/inputCoordinator\(\)\./g, '').replace(/homeSearch\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/media\(\)\./g, '').replace(/nav\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')}
     }
 ${methods}
     static int cases;

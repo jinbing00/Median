@@ -78,7 +78,7 @@ final class SettingsPanelController {
         if (mode.equals(core.performanceMode)) return;
         core.performanceMode = mode;
         core.prefs.edit().putString("performance_mode", core.performanceMode).apply();
-        core.applyPerformanceMode();
+        core.webViewSetup().applyPerformanceMode();
         core.renderedProgress = -1;
         core.renderedAddress = null;
         core.renderedBackEnabled = null;
@@ -204,7 +204,7 @@ final class SettingsPanelController {
 
     protected void maybeTrimTransientCache() {
         if (core.scriptExecutor == null || core.scriptExecutor.isShutdown()) return;
-        if (core.isMediaCompatibilityHost(core.currentPageHost)) return;
+        if (core.webViewSetup().isMediaCompatibilityHost(core.currentPageHost)) return;
         long now = System.currentTimeMillis();
         long last = core.prefs.getLong("last_cache_check", 0L);
         if (now - last < 24L * 60L * 60L * 1000L) return;
@@ -245,7 +245,7 @@ final class SettingsPanelController {
                         core.services.downloads().clear();
                         if (core.siteSettingsStore != null) core.siteSettingsStore.clearAll();
                         core.appliedSiteSettings.clear();
-                        for (BrowserCore.BrowserTab tab : core.tabs().list) if (tab.liveView != null) core.applySiteSettings(tab.liveView, core.chrome().pageHostFor(tab.liveView));
+                        for (BrowserCore.BrowserTab tab : core.tabs().list) if (tab.liveView != null) core.webViewSetup().applySiteSettings(tab.liveView, core.chrome().pageHostFor(tab.liveView));
                         android.webkit.WebStorage.getInstance().deleteAllData();
                         android.webkit.GeolocationPermissions.getInstance().clearAll();
                         android.webkit.WebViewDatabase database = android.webkit.WebViewDatabase.getInstance(core);

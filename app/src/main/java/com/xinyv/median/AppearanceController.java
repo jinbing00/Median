@@ -61,14 +61,14 @@ final class AppearanceController {
             // Re-apply the complete site policy so WebView providers that cache the darkening
             // flag do not leave a light surface behind after a live theme switch.
             core.appliedSiteSettings.remove(core.webView);
-            core.applySiteSettings(core.webView, core.hostOf(activeUrl));
+            core.webViewSetup().applySiteSettings(core.webView, core.hostOf(activeUrl));
             core.webView.postInvalidateOnAnimation();
         }
     }
 
     protected void applyDarkMode() {
         applyThemeSignal();
-        for (BrowserCore.BrowserTab tab : core.tabs().list) if (tab.liveView != null) core.applyDarkMode(tab.liveView);
+        for (BrowserCore.BrowserTab tab : core.tabs().list) if (tab.liveView != null) core.webViewSetup().applyDarkMode(tab.liveView);
         applyChromeTheme();
         refreshActiveSheetTheme();
     }

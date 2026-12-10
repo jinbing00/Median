@@ -59,7 +59,7 @@ const methods = [
   '    void installLiveMediaCapture(',
   '    void scheduleLiveMediaCapture(',
   '    private static String navigationDocumentUrl('
-].map(sig => extract(sig).replace(/core\./g, '').replace(/connectionHints\./g, '').replace(/nav\(\)\./g, '').replace(/navigationCoordinator\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')).join('\n');
+].map(sig => extract(sig).replace(/core\./g, '').replace(/webViewSetup\(\)\./g, '').replace(/connectionHints\./g, '').replace(/nav\(\)\./g, '').replace(/navigationCoordinator\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')).join('\n');
 const harness = save('MainMediaRegression.java', String.raw`package com.xinyv.median;
 import java.util.*; import org.json.JSONObject;
 public final class MainMediaRegression {

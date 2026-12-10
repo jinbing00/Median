@@ -444,7 +444,7 @@ final class NavigationRequestController {
             return true;
         }
         if (core.isNetworkPage(url)) {
-            String cleaned = core.shouldCleanTracking(core.hostOf(url)) ? UrlCleaner.cleanTracking(url) : url;
+            String cleaned = core.webViewSetup().shouldCleanTracking(core.hostOf(url)) ? UrlCleaner.cleanTracking(url) : url;
             if (!url.equals(cleaned)) {
                 loadNetworkUrlFromPage(source, cleaned);
                 core.toast("已移除跟踪参数");
@@ -559,7 +559,7 @@ final class NavigationRequestController {
         core.trustedHomeViews.remove(target);
         core.customHomeViews.remove(target);
         applyPageAccessPolicy(target, url);
-        core.applySiteSettings(target, host);
+        core.webViewSetup().applySiteSettings(target, host);
         core.connectionHints.installConnectionHintScript(target, url);
     }
 

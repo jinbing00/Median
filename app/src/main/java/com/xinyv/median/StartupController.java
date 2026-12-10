@@ -70,7 +70,7 @@ final class StartupController {
         // The view setup runs before this field is assigned, so its generic renderer policy
         // cannot yet know that this is the visible tab. Promote it immediately after binding;
         // otherwise the first homepage/network navigation may run at background priority.
-        core.applyPerformanceMode(core.webView);
+        core.webViewSetup().applyPerformanceMode(core.webView);
         BrowserCore.BrowserTab first = core.tabs().list.get(0);
         core.chrome().bindWebViewToTab(first, core.webView);
         first.lastActiveAt = SystemClock.uptimeMillis();
@@ -273,7 +273,7 @@ final class StartupController {
         String actualUrl = core.webView.getUrl();
         if (!core.pageFinished && core.isNetworkPage(core.currentPageUrl)) core.connectionHints.prepareNavigationConnections(core.currentPageUrl);
         if (core.isNetworkPage(core.currentPageUrl) && core.isNetworkPage(actualUrl)) {
-            core.applySiteSettings(core.webView, core.currentPageHost);
+            core.webViewSetup().applySiteSettings(core.webView, core.currentPageHost);
         } else if (!core.userHasNavigated && core.isHomeUrl(core.currentPageUrl) && core.isHomeUrl(actualUrl)) {
             showHome();
         }
@@ -526,7 +526,7 @@ final class StartupController {
         if (core.shouldUpgradeHttp(text)) text = "https://" + text.substring(7);
         if (explicitHttp || "about:blank".equals(text)) {
             if (explicitHttp) {
-                if (core.shouldCleanTracking(core.hostOf(text))) text = UrlCleaner.cleanTracking(text);
+                if (core.webViewSetup().shouldCleanTracking(core.hostOf(text))) text = UrlCleaner.cleanTracking(text);
                 core.nav().loadNetworkUrl(core.webView, text);
             } else {
                 core.navigationCoordinator().clearMainFrameNavigation(core.webView);

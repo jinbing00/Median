@@ -39,7 +39,7 @@ const methods = [
   '    private void scheduleDeferredStartupWork()',
   '    private boolean executeTask(ExecutorService executor, Runnable task)',
   '    private void launchStartupCompletion()'
-].map(sig => extract(sig).replace(/core\./g, '').replace(/startup\(\)\./g, '')
+].map(sig => extract(sig).replace(/core\./g, '').replace(/webViewSetup\(\)\./g, '').replace(/startup\(\)\./g, '')
   .replace(/BrowserCore\./g, '').replace(/settingsPanels\(\)\./g, '')
   .replace(/appearance\(\)\./g, '').replace(/permissions\(\)\./g, '')).join('\n');
 const deferred = extract('    private final Runnable deferredStartup = new Runnable()') + ';';

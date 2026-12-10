@@ -33,6 +33,13 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import java.util.Locale;
+import android.content.pm.ActivityInfo;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewFeature;
+import java.util.ArrayList;
 
 /**
  * Everything a freshly constructed WebView needs before its first URL: settings, cookies,
@@ -72,15 +79,15 @@ final class WebViewSetupController {
         String initialUserAgent = settings.getUserAgentString();
         String mobileUserAgent = WebViewPolicy.mobileUserAgent(initialUserAgent);
         core.mobileUserAgents.put(target, mobileUserAgent);
-        core.applyDesktopMode(target, settings, initialUserAgent);
-        core.applyPerformanceMode(target, settings);
+        applyDesktopMode(target, settings, initialUserAgent);
+        applyPerformanceMode(target, settings);
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(target, core.acceptThirdPartyCookies);
         // Configure the native renderer before any URL can be loaded. No page-wide JavaScript or
         // DOM traversal is involved in dark mode.
-        core.applyDarkMode(target, settings);
+        applyDarkMode(target, settings);
         core.script().installDocumentStartUserScripts(target);
     }
 
@@ -234,7 +241,7 @@ final class WebViewSetupController {
                 else if (core.isInternalBrowserUrl(url)) core.nav().prepareHomeDestination(view);
                 else {
                     core.nav().applyPageAccessPolicy(view, url);
-                    core.applySiteSettings(view, startedHost);
+                    applySiteSettings(view, startedHost);
                     // POST and history/provider navigations can bypass shouldOverrideUrlLoading.
                     core.connectionHints.prepareNavigationConnections(url);
                     core.connectionHints.installConnectionHintScript(view, url, true);
@@ -402,7 +409,7 @@ final class WebViewSetupController {
                 if (!core.rendererRecoveryPending) {
                     core.rendererRecoveryPending = true;
                     core.uiHandler.post(new Runnable() {
-                        @Override public void run() { core.recoverFromRendererLoss(); }
+                        @Override public void run() { recoverFromRendererLoss(); }
                     });
                 }
                 return true;
@@ -534,12 +541,12 @@ final class WebViewSetupController {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 if (target != core.webView) { callback.onCustomViewHidden(); return; }
-                core.enterFullscreen(view, callback);
+                enterFullscreen(view, callback);
             }
 
             @Override
             public void onHideCustomView() {
-                if (target == core.webView) core.exitFullscreen();
+                if (target == core.webView) exitFullscreen();
             }
 
             @Override
@@ -689,4 +696,295 @@ final class WebViewSetupController {
         }
         return core.nav().handleNavigation(view, url);
     }
+
+    // ---- WebView lifecycle & policy (moved from BrowserCore, B12) ----
+
+    void recoverFromRendererLoss() {
+        if (core.activityDestroyed || core.isFinishing() || core.webContainer == null) {
+            core.rendererRecoveryPending = false;
+            return;
+        }
+        // Renderer loss invalidates every pending page enhancement. Advance the generation
+        // before replacing views so work queued for the dead renderer cannot target its replacement.
+        core.startup().advanceNavigationSequence();
+        core.preparedInjection = null;
+        String reloadUrl = core.currentPageUrl;
+        if (reloadUrl == null || reloadUrl.length() == 0) reloadUrl = BrowserCore.HOME_URL;
+        if (core.customView != null) exitFullscreen();
+        ArrayList<WebView> affected = new ArrayList<WebView>();
+        for (BrowserCore.BrowserTab tab : core.tabs().list) {
+            if (tab.liveView != null && !affected.contains(tab.liveView)) {
+                core.chrome().updateTabForView(tab.liveView, tab.liveView.getUrl(), tab.liveView.getTitle());
+                affected.add(tab.liveView);
+            }
+            tab.liveView = null;
+            tab.state = null;
+        }
+        for (WebView view : affected) destroyWebView(view);
+
+        BrowserCore.BrowserTab active = core.tabs().activeIndex >= 0 && core.tabs().activeIndex < core.tabs().list.size() ? core.tabs().list.get(core.tabs().activeIndex) : null;
+        core.webView = core.chrome().createConfiguredWebView();
+        applyPerformanceMode(core.webView);
+        if (active != null) {
+            core.chrome().bindWebViewToTab(active, core.webView);
+            active.lastActiveAt = SystemClock.uptimeMillis();
+        }
+        core.webContainer.removeAllViews();
+        core.webContainer.addView(core.webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (core.activityResumed) core.webView.onResume();
+        core.currentPageUrl = reloadUrl;
+        core.currentPageHost = core.hostOf(reloadUrl);
+        core.pageHosts.put(core.webView, core.currentPageHost);
+        core.adBlockActiveByView.put(core.webView, Boolean.valueOf(core.adPicker().isAdBlockActiveForHost(core.currentPageHost)));
+        core.rendererRecoveryPending = false;
+        if (core.isHomeUrl(reloadUrl)) core.startup().showHome();
+        else if (core.isQrScannerUrl(reloadUrl)) core.qr().showQrScannerPage();
+        else core.nav().loadNetworkUrl(core.webView, reloadUrl);
+        core.requestChromeUpdate();
+        core.toast("网页渲染进程已恢复");
+    }
+
+    protected void destroyWebView(WebView view) {
+        if (view == null) return;
+        core.initialNavigationGuards.remove(view);
+        core.navigationGestureGuards.remove(view);
+        core.navigationSourceDocuments.remove(view);
+        core.mainFrameNavigationContexts.remove(view);
+        core.popupSourceDocuments.remove(view);
+        core.startedPageUrls.remove(view);
+        core.unresponsiveWebViews.remove(view);
+        core.scriptTabIds.remove(view);
+        core.scriptDocumentGenerations.remove(view);
+        core.script().removeDocumentStartUserScripts(view);
+        core.connectionHints.removeConnectionHintScript(view);
+        core.pageHosts.remove(view);
+        core.adBlockActiveByView.remove(view);
+        core.mobileUserAgents.remove(view);
+        core.appliedSiteSettings.remove(view);
+        core.cosmeticInjected.remove(view);
+        core.trustedHomeViews.remove(view);
+        core.customHomeViews.remove(view);
+        core.adPickerViews.remove(view);
+        core.adPickerSessions.remove(view);
+        core.qrScannerViews.remove(view);
+        core.renderedHomeKeys.remove(view);
+        try { view.stopLoading(); } catch (RuntimeException ignored) {}
+        try { view.onPause(); } catch (RuntimeException ignored) {}
+        view.setOnTouchListener(null);
+        view.setOnLongClickListener(null);
+        view.setDownloadListener(null);
+        if (Build.VERSION.SDK_INT >= 29) {
+            RendererWatchdog.detach(view);
+        }
+        view.setWebChromeClient(null);
+        view.setWebViewClient(null);
+        view.destroy();
+    }
+
+    void enterFullscreen(View view, WebChromeClient.CustomViewCallback callback) {
+        if (core.customView != null) {
+            callback.onCustomViewHidden();
+            return;
+        }
+        core.customView = view;
+        core.customViewCallback = callback;
+        // 全部固定竖屏：不再记录/恢复进入全屏前的方向
+        // previousOrientation = getRequestedOrientation();
+        core.previousSystemUi = core.getWindow().getDecorView().getSystemUiVisibility();
+        view.setFocusable(true);
+        view.setFocusableInTouchMode(true);
+        core.browserChrome.setVisibility(View.GONE);
+        core.rootFrame.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        view.requestFocus(View.FOCUS_DOWN);
+        core.getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        core.chrome().setImmersiveSystemBars(true);
+        core.rootFrame.requestApplyInsets();
+        // 全部固定竖屏：全屏视频也保持竖屏，不再强制横屏
+        // setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        core.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+    }
+
+    protected void exitFullscreen() {
+        if (core.customView == null) return;
+        core.rootFrame.removeView(core.customView);
+        core.customView = null;
+        core.browserChrome.setVisibility(View.VISIBLE);
+        core.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        core.getWindow().getDecorView().setSystemUiVisibility(core.previousSystemUi);
+        core.chrome().setImmersiveSystemBars(core.chromeHiddenByScroll);
+        core.rootFrame.requestApplyInsets();
+        // 全部固定竖屏：退出全屏无需恢复方向，继续保持竖屏
+        // setRequestedOrientation(previousOrientation);
+        core.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        if (core.customViewCallback != null) core.customViewCallback.onCustomViewHidden();
+        core.customViewCallback = null;
+        core.chrome().resetWebViewTransform(core.webView);
+        if (core.webView != null) core.webView.requestFocus(View.FOCUS_DOWN);
+    }
+
+    protected void applyPerformanceMode() {
+        for (BrowserCore.BrowserTab tab : core.tabs().list) if (tab.liveView != null) applyPerformanceMode(tab.liveView);
+        core.tabs().enforceHotWebViewLimit();
+    }
+
+    protected void applyPerformanceMode(WebView target) {
+        if (target == null) return;
+        applyPerformanceMode(target, target.getSettings());
+    }
+
+    protected void applyPerformanceMode(WebView target, WebSettings settings) {
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        // Chromium rasterizes visible content on demand. Hidden hot tabs().list do not need
+        // pre-rasterized tiles competing with the active page for memory and GPU work.
+        settings.setOffscreenPreRaster(false);
+        settings.setLoadsImagesAutomatically(true);
+
+        try {
+            // Only the visible renderer stays IMPORTANT. Hot background tabs().list remain
+            // restorable but cannot compete at the same OOM/CPU scheduling class.
+            boolean active = target == core.webView;
+            target.setRendererPriorityPolicy(active ? WebView.RENDERER_PRIORITY_IMPORTANT : WebView.RENDERER_PRIORITY_BOUND, !active);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    void applyDesktopMode() {
+        for (BrowserCore.BrowserTab tab : core.tabs().list) if (tab.liveView != null) applyDesktopMode(tab.liveView);
+    }
+
+    void applyDesktopMode(WebView target) {
+        if (target == null) return;
+        applyDesktopMode(target, target.getSettings());
+    }
+
+    void applyDesktopMode(WebView target, WebSettings settings) {
+        applyDesktopMode(target, settings, settings.getUserAgentString());
+    }
+
+    void applyDesktopMode(WebView target, WebSettings settings, String currentUserAgent) {
+        SiteSettingsStore.SiteSettings site = core.siteSettingsStore == null ? new SiteSettingsStore.SiteSettings() : core.siteSettingsStore.forHost(core.chrome().pageHostFor(target));
+        int desktop = site.get(SiteSettingsStore.DESKTOP);
+        boolean enabled = desktop == SiteSettingsStore.ALLOW || (desktop == SiteSettingsStore.INHERIT && core.desktopMode);
+        String mobile = core.mobileUserAgents.get(target);
+        if (mobile == null || mobile.length() == 0) {
+            mobile = WebViewPolicy.mobileUserAgent(currentUserAgent);
+            core.mobileUserAgents.put(target, mobile);
+        }
+        String desiredUserAgent = mobile;
+        if (enabled) {
+            desiredUserAgent = desktopUserAgent(mobile);
+            settings.setUseWideViewPort(true);
+            settings.setLoadWithOverviewMode(true);
+        } else {
+            settings.setUseWideViewPort(false);
+            settings.setLoadWithOverviewMode(false);
+        }
+        if (!desiredUserAgent.equals(currentUserAgent)) settings.setUserAgentString(desiredUserAgent);
+    }
+
+    String desktopUserAgent(String mobile) {
+        String chrome = "Chrome/120.0.0.0";
+        int start = mobile == null ? -1 : mobile.indexOf("Chrome/");
+        if (start >= 0) {
+            int end = mobile.indexOf(' ', start);
+            chrome = mobile.substring(start, end < 0 ? mobile.length() : end);
+        }
+        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " + chrome + " Safari/537.36";
+    }
+
+    void applySiteSettings(WebView target, String host) {
+        if (target == null) return;
+        String normalized = host == null ? "" : host;
+        core.pageHosts.put(target, normalized);
+        if (target == core.webView) core.currentPageHost = normalized;
+        core.adBlockActiveByView.put(target, Boolean.valueOf(core.adPicker().isAdBlockActiveForHost(normalized)));
+        SiteSettingsStore.SiteSettings site = core.siteSettingsStore == null ? new SiteSettingsStore.SiteSettings() : core.siteSettingsStore.forHost(normalized);
+        String configKey = normalized + '|' + site.packedStates() +
+                '|' + core.desktopMode + '|' + core.nightMode + '|' + core.acceptThirdPartyCookies;
+        if (configKey.equals(core.appliedSiteSettings.get(target))) return;
+        WebSettings settings = target.getSettings();
+        boolean compatibility = site.compatibilityMode();
+        settings.setMixedContentMode(compatibility ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE : WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        int javascript = site.get(SiteSettingsStore.JAVASCRIPT);
+        int images = site.get(SiteSettingsStore.IMAGES);
+        int popups = site.get(SiteSettingsStore.POPUPS);
+        int autoplay = site.get(SiteSettingsStore.AUTOPLAY);
+        int thirdPartyCookies = site.get(SiteSettingsStore.THIRD_PARTY_COOKIES);
+        settings.setJavaScriptEnabled(javascript != SiteSettingsStore.BLOCK);
+        settings.setLoadsImagesAutomatically(images != SiteSettingsStore.BLOCK);
+        settings.setBlockNetworkImage(images == SiteSettingsStore.BLOCK);
+        settings.setTextZoom(site.textZoom());
+        settings.setSupportMultipleWindows(compatibility || popups != SiteSettingsStore.BLOCK);
+        settings.setJavaScriptCanOpenWindowsAutomatically(popups == SiteSettingsStore.ALLOW);
+        settings.setMediaPlaybackRequiresUserGesture(autoplay != SiteSettingsStore.ALLOW);
+        boolean allowThirdParty = compatibility || thirdPartyCookies == SiteSettingsStore.ALLOW ||
+                (thirdPartyCookies == SiteSettingsStore.INHERIT && core.acceptThirdPartyCookies);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(target, allowThirdParty);
+        applyDesktopMode(target, settings);
+        applyDarkMode(target, settings);
+        core.appliedSiteSettings.put(target, configKey);
+    }
+
+    boolean shouldCleanTracking(String host) {
+        SiteSettingsStore.SiteSettings site = core.siteSettingsStore == null ? null : core.siteSettingsStore.forHost(host);
+        if (site != null && site.compatibilityMode()) return false;
+        int tracking = site == null ? SiteSettingsStore.INHERIT : site.get(SiteSettingsStore.TRACKING_PROTECTION);
+        return tracking == SiteSettingsStore.ALLOW ||
+                (tracking == SiteSettingsStore.INHERIT && core.cleanTrackingParameters);
+    }
+
+    void applyCookiePolicyToAll() {
+        for (BrowserCore.BrowserTab tab : core.tabs().list) {
+            if (tab.liveView == null) continue;
+            core.appliedSiteSettings.remove(tab.liveView);
+            applySiteSettings(tab.liveView, core.chrome().pageHostFor(tab.liveView));
+        }
+        core.scheduleCookieFlush();
+    }
+
+    protected void applyDarkMode(WebView target) {
+        if (target == null) return;
+        applyDarkMode(target, target.getSettings());
+    }
+
+    protected void applyDarkMode(WebView target, WebSettings settings) {
+        boolean enabled = darkModeEnabled(target);
+        target.setBackgroundColor(enabled ? BrowserCore.DARK_WEB : BrowserCore.WHITE);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            try {
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, enabled);
+            } catch (RuntimeException ignored) {
+            }
+        }
+        // Android 10-12 WebView builds commonly expose the support-library feature flag but
+        // still implement darkening through the platform Force Dark API. Explicitly clear the
+        // flag on every transition too; otherwise a site-level light override can remain dark.
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                settings.setForceDark(enabled ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
+            } catch (RuntimeException ignored) {
+            }
+        }
+        target.postInvalidateOnAnimation();
+    }
+
+    boolean darkModeEnabled(WebView target) {
+        String host = core.chrome().pageHostFor(target);
+        SiteSettingsStore.SiteSettings site = core.siteSettingsStore == null
+                ? new SiteSettingsStore.SiteSettings() : core.siteSettingsStore.forHost(host);
+        int dark = site.get(SiteSettingsStore.DARK);
+        boolean enabled = dark == SiteSettingsStore.ALLOW || (dark == SiteSettingsStore.INHERIT && core.nightMode);
+        return enabled && !core.isInternalBrowserUrl(target == null ? null : target.getUrl());
+    }
+
+    boolean isMediaCompatibilityHost(String host) {
+        if (host == null) return false;
+        String value = host.toLowerCase(Locale.US);
+        return value.equals("youtube.com") || value.endsWith(".youtube.com") || value.equals("youtu.be") ||
+                value.equals("youtube-nocookie.com") || value.endsWith(".youtube-nocookie.com");
+    }
+
 }

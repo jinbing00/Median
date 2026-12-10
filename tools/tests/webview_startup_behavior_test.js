@@ -29,7 +29,7 @@ const extract = signature => {
       // B10: startup methods now live in StartupController and reach BrowserCore
       // through core.<field>/core.<method>() plus the startup() accessor. Strip those
       // so the extracted bodies compile inside the standalone harness unchanged.
-      return activity.slice(begin, i + 1).replace(/core\./g, '').replace(/startup\(\)\./g, '');
+      return activity.slice(begin, i + 1).replace(/core\./g, '').replace(/webViewSetup\(\)\./g, '').replace(/startup\(\)\./g, '');
     }
   }
   throw new Error('Unterminated production method: ' + signature);

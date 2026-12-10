@@ -275,9 +275,9 @@ public class BrowserCore extends Activity implements Runnable {
     Object predictiveBackCallback;
     protected HomeCustomizationController homeCustomizationController;
     Runnable bookmarkFolderRootBackAction;
-    private WebChromeClient.CustomViewCallback customViewCallback;
+    WebChromeClient.CustomViewCallback customViewCallback;
     private int previousOrientation;
-    private int previousSystemUi;
+    int previousSystemUi;
 
     protected final AdBlockEngine adBlock = new AdBlockEngine();
     protected AdBlockRuleLoader adBlockRuleLoader;
@@ -481,14 +481,6 @@ public class BrowserCore extends Activity implements Runnable {
         webViewStartupExecutor = null;
     }
 
-
-
-
-
-
-
-
-
     protected boolean executeTask(ExecutorService executor, Runnable task) {
         if (executor == null || executor.isShutdown() || task == null) return false;
         try {
@@ -531,36 +523,6 @@ public class BrowserCore extends Activity implements Runnable {
         return qrToken;
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     interface SheetHandler {
         void onItem(int index);
     }
@@ -571,7 +533,6 @@ public class BrowserCore extends Activity implements Runnable {
         @Override public void onClick(DialogInterface dialog, int which) { continueHomeOpenSettings(customization); }
         @Override public void onCancel(DialogInterface dialog) { continueHomeOpenSettings(customization); }
     }
-
 
     /** Shared denial path for auth, Web permission and geolocation dialogs. */
     static final class DenyDialog implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener {
@@ -586,18 +547,6 @@ public class BrowserCore extends Activity implements Runnable {
             else ((GeolocationPermissions.Callback) request).invoke(origin, false, false);
         }
     }
-
-
-
-
-
-
-
-
-
-
-
-
 
     /** Allocate privileged networking only when a userscript actually uses it. */
 
@@ -632,58 +581,6 @@ public class BrowserCore extends Activity implements Runnable {
             return !"median.invalid".equalsIgnoreCase(parsed.getHost());
         } catch (Exception ignored) { return false; }
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     // ---- download toolkit ----
     // Bookmark folder tree and history panels live in LibrarySheetController; shared
@@ -849,33 +746,6 @@ public class BrowserCore extends Activity implements Runnable {
         return homeSearchController;
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     protected void rebuildAdBlockRulesAsync(final boolean notifyUser) {
         if (!activityDestroyed) adBlockRuleLoader.request(!startupReady, notifyUser);
     }
@@ -907,52 +777,12 @@ public class BrowserCore extends Activity implements Runnable {
 
     /** A compact icon dashboard for the browser menu and settings root. */
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     static boolean compatibilityRelevantError(int errorCode) {
         return errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE ||
                 errorCode == WebViewClient.ERROR_REDIRECT_LOOP ||
                 errorCode == WebViewClient.ERROR_UNSUPPORTED_SCHEME ||
                 errorCode == WebViewClient.ERROR_UNKNOWN;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     @Override public void run() { menuSheet().showBrowserSettings(); }
 
@@ -1127,14 +957,9 @@ public class BrowserCore extends Activity implements Runnable {
         return SiteSettingsStore.INHERIT;
     }
 
-
-
-
-
     protected boolean reduceMotion() {
         return MODE_POWER_SAVE.equals(performanceMode);
     }
-
 
     protected String clipboardText() {
         ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -1296,88 +1121,6 @@ public class BrowserCore extends Activity implements Runnable {
         catch (RuntimeException ignored) { return false; }
     }
 
-    void recoverFromRendererLoss() {
-        if (activityDestroyed || isFinishing() || webContainer == null) {
-            rendererRecoveryPending = false;
-            return;
-        }
-        // Renderer loss invalidates every pending page enhancement. Advance the generation
-        // before replacing views so work queued for the dead renderer cannot target its replacement.
-        startup().advanceNavigationSequence();
-        preparedInjection = null;
-        String reloadUrl = currentPageUrl;
-        if (reloadUrl == null || reloadUrl.length() == 0) reloadUrl = HOME_URL;
-        if (customView != null) exitFullscreen();
-        ArrayList<WebView> affected = new ArrayList<WebView>();
-        for (BrowserTab tab : tabs().list) {
-            if (tab.liveView != null && !affected.contains(tab.liveView)) {
-                chrome().updateTabForView(tab.liveView, tab.liveView.getUrl(), tab.liveView.getTitle());
-                affected.add(tab.liveView);
-            }
-            tab.liveView = null;
-            tab.state = null;
-        }
-        for (WebView view : affected) destroyWebView(view);
-
-        BrowserTab active = tabs().activeIndex >= 0 && tabs().activeIndex < tabs().list.size() ? tabs().list.get(tabs().activeIndex) : null;
-        webView = chrome().createConfiguredWebView();
-        applyPerformanceMode(webView);
-        if (active != null) {
-            chrome().bindWebViewToTab(active, webView);
-            active.lastActiveAt = SystemClock.uptimeMillis();
-        }
-        webContainer.removeAllViews();
-        webContainer.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (activityResumed) webView.onResume();
-        currentPageUrl = reloadUrl;
-        currentPageHost = hostOf(reloadUrl);
-        pageHosts.put(webView, currentPageHost);
-        adBlockActiveByView.put(webView, Boolean.valueOf(adPicker().isAdBlockActiveForHost(currentPageHost)));
-        rendererRecoveryPending = false;
-        if (isHomeUrl(reloadUrl)) startup().showHome();
-        else if (isQrScannerUrl(reloadUrl)) qr().showQrScannerPage();
-        else nav().loadNetworkUrl(webView, reloadUrl);
-        requestChromeUpdate();
-        toast("网页渲染进程已恢复");
-    }
-
-    protected void destroyWebView(WebView view) {
-        if (view == null) return;
-        initialNavigationGuards.remove(view);
-        navigationGestureGuards.remove(view);
-        navigationSourceDocuments.remove(view);
-        mainFrameNavigationContexts.remove(view);
-        popupSourceDocuments.remove(view);
-        startedPageUrls.remove(view);
-        unresponsiveWebViews.remove(view);
-        scriptTabIds.remove(view);
-        scriptDocumentGenerations.remove(view);
-        script().removeDocumentStartUserScripts(view);
-        connectionHints.removeConnectionHintScript(view);
-        pageHosts.remove(view);
-        adBlockActiveByView.remove(view);
-        mobileUserAgents.remove(view);
-        appliedSiteSettings.remove(view);
-        cosmeticInjected.remove(view);
-        trustedHomeViews.remove(view);
-        customHomeViews.remove(view);
-        adPickerViews.remove(view);
-        adPickerSessions.remove(view);
-        qrScannerViews.remove(view);
-        renderedHomeKeys.remove(view);
-        try { view.stopLoading(); } catch (RuntimeException ignored) {}
-        try { view.onPause(); } catch (RuntimeException ignored) {}
-        view.setOnTouchListener(null);
-        view.setOnLongClickListener(null);
-        view.setDownloadListener(null);
-        if (Build.VERSION.SDK_INT >= 29) {
-            RendererWatchdog.detach(view);
-        }
-        view.setWebChromeClient(null);
-        view.setWebViewClient(null);
-        view.destroy();
-    }
-
     protected String safeTitle(String title, String url) {
         String value = title == null || title.trim().length() == 0 ? url : title.trim();
         if (isHomeUrl(url)) value = "主页";
@@ -1385,246 +1128,14 @@ public class BrowserCore extends Activity implements Runnable {
         return UiText.ellipsize(value, 34);
     }
 
-    void enterFullscreen(View view, WebChromeClient.CustomViewCallback callback) {
-        if (customView != null) {
-            callback.onCustomViewHidden();
-            return;
-        }
-        customView = view;
-        customViewCallback = callback;
-        // 全部固定竖屏：不再记录/恢复进入全屏前的方向
-        // previousOrientation = getRequestedOrientation();
-        previousSystemUi = getWindow().getDecorView().getSystemUiVisibility();
-        view.setFocusable(true);
-        view.setFocusableInTouchMode(true);
-        browserChrome.setVisibility(View.GONE);
-        rootFrame.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        view.requestFocus(View.FOCUS_DOWN);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        chrome().setImmersiveSystemBars(true);
-        rootFrame.requestApplyInsets();
-        // 全部固定竖屏：全屏视频也保持竖屏，不再强制横屏
-        // setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-    }
-
-    protected void exitFullscreen() {
-        if (customView == null) return;
-        rootFrame.removeView(customView);
-        customView = null;
-        browserChrome.setVisibility(View.VISIBLE);
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().getDecorView().setSystemUiVisibility(previousSystemUi);
-        chrome().setImmersiveSystemBars(chromeHiddenByScroll);
-        rootFrame.requestApplyInsets();
-        // 全部固定竖屏：退出全屏无需恢复方向，继续保持竖屏
-        // setRequestedOrientation(previousOrientation);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        if (customViewCallback != null) customViewCallback.onCustomViewHidden();
-        customViewCallback = null;
-        chrome().resetWebViewTransform(webView);
-        if (webView != null) webView.requestFocus(View.FOCUS_DOWN);
-    }
-
     static boolean sameCredentialDocument(String expected, String actual) {
         return expected != null && actual != null && UrlCleaner.sameOrigin(expected, actual) &&
                 navigationDocumentUrl(expected).equals(navigationDocumentUrl(actual));
     }
 
-
-
     protected void secureDialog(final AlertDialog dialog) {
         if (dialog != null && dialog.getWindow() != null)
             dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-    }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    protected void applyPerformanceMode() {
-        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applyPerformanceMode(tab.liveView);
-        tabs().enforceHotWebViewLimit();
-    }
-
-    protected void applyPerformanceMode(WebView target) {
-        if (target == null) return;
-        applyPerformanceMode(target, target.getSettings());
-    }
-
-    protected void applyPerformanceMode(WebView target, WebSettings settings) {
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        // Chromium rasterizes visible content on demand. Hidden hot tabs().list do not need
-        // pre-rasterized tiles competing with the active page for memory and GPU work.
-        settings.setOffscreenPreRaster(false);
-        settings.setLoadsImagesAutomatically(true);
-
-        try {
-            // Only the visible renderer stays IMPORTANT. Hot background tabs().list remain
-            // restorable but cannot compete at the same OOM/CPU scheduling class.
-            boolean active = target == webView;
-            target.setRendererPriorityPolicy(active ? WebView.RENDERER_PRIORITY_IMPORTANT : WebView.RENDERER_PRIORITY_BOUND, !active);
-        } catch (RuntimeException ignored) {
-        }
-    }
-
-    void applyDesktopMode() {
-        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applyDesktopMode(tab.liveView);
-    }
-
-    void applyDesktopMode(WebView target) {
-        if (target == null) return;
-        WebSettings settings = target.getSettings();
-        applyDesktopMode(target, settings, settings.getUserAgentString());
-    }
-
-    void applyDesktopMode(WebView target, WebSettings settings) {
-        applyDesktopMode(target, settings, settings.getUserAgentString());
-    }
-
-    void applyDesktopMode(WebView target, WebSettings settings, String currentUserAgent) {
-        SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(chrome().pageHostFor(target));
-        int desktop = site.get(SiteSettingsStore.DESKTOP);
-        boolean enabled = desktop == SiteSettingsStore.ALLOW || (desktop == SiteSettingsStore.INHERIT && desktopMode);
-        String mobile = mobileUserAgents.get(target);
-        if (mobile == null || mobile.length() == 0) {
-            mobile = WebViewPolicy.mobileUserAgent(currentUserAgent);
-            mobileUserAgents.put(target, mobile);
-        }
-        String desiredUserAgent = mobile;
-        if (enabled) {
-            desiredUserAgent = desktopUserAgent(mobile);
-            settings.setUseWideViewPort(true);
-            settings.setLoadWithOverviewMode(true);
-        } else {
-            settings.setUseWideViewPort(false);
-            settings.setLoadWithOverviewMode(false);
-        }
-        if (!desiredUserAgent.equals(currentUserAgent)) settings.setUserAgentString(desiredUserAgent);
-    }
-
-    private String desktopUserAgent(String mobile) {
-        String chrome = "Chrome/120.0.0.0";
-        int start = mobile == null ? -1 : mobile.indexOf("Chrome/");
-        if (start >= 0) {
-            int end = mobile.indexOf(' ', start);
-            chrome = mobile.substring(start, end < 0 ? mobile.length() : end);
-        }
-        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " + chrome + " Safari/537.36";
-    }
-
-    void applySiteSettings(WebView target, String host) {
-        if (target == null) return;
-        String normalized = host == null ? "" : host;
-        pageHosts.put(target, normalized);
-        if (target == webView) currentPageHost = normalized;
-        adBlockActiveByView.put(target, Boolean.valueOf(adPicker().isAdBlockActiveForHost(normalized)));
-        SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(normalized);
-        String configKey = normalized + '|' + site.packedStates() +
-                '|' + desktopMode + '|' + nightMode + '|' + acceptThirdPartyCookies;
-        if (configKey.equals(appliedSiteSettings.get(target))) return;
-        WebSettings settings = target.getSettings();
-        boolean compatibility = site.compatibilityMode();
-        settings.setMixedContentMode(compatibility ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE : WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        int javascript = site.get(SiteSettingsStore.JAVASCRIPT);
-        int images = site.get(SiteSettingsStore.IMAGES);
-        int popups = site.get(SiteSettingsStore.POPUPS);
-        int autoplay = site.get(SiteSettingsStore.AUTOPLAY);
-        int thirdPartyCookies = site.get(SiteSettingsStore.THIRD_PARTY_COOKIES);
-        settings.setJavaScriptEnabled(javascript != SiteSettingsStore.BLOCK);
-        settings.setLoadsImagesAutomatically(images != SiteSettingsStore.BLOCK);
-        settings.setBlockNetworkImage(images == SiteSettingsStore.BLOCK);
-        settings.setTextZoom(site.textZoom());
-        settings.setSupportMultipleWindows(compatibility || popups != SiteSettingsStore.BLOCK);
-        settings.setJavaScriptCanOpenWindowsAutomatically(popups == SiteSettingsStore.ALLOW);
-        settings.setMediaPlaybackRequiresUserGesture(autoplay != SiteSettingsStore.ALLOW);
-        boolean allowThirdParty = compatibility || thirdPartyCookies == SiteSettingsStore.ALLOW ||
-                (thirdPartyCookies == SiteSettingsStore.INHERIT && acceptThirdPartyCookies);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(target, allowThirdParty);
-        applyDesktopMode(target, settings);
-        applyDarkMode(target, settings);
-        appliedSiteSettings.put(target, configKey);
-    }
-
-    boolean shouldCleanTracking(String host) {
-        SiteSettingsStore.SiteSettings site = siteSettingsStore == null ? null : siteSettingsStore.forHost(host);
-        if (site != null && site.compatibilityMode()) return false;
-        int tracking = site == null ? SiteSettingsStore.INHERIT : site.get(SiteSettingsStore.TRACKING_PROTECTION);
-        return tracking == SiteSettingsStore.ALLOW ||
-                (tracking == SiteSettingsStore.INHERIT && cleanTrackingParameters);
-    }
-
-    void applyCookiePolicyToAll() {
-        for (BrowserTab tab : tabs().list) {
-            if (tab.liveView == null) continue;
-            appliedSiteSettings.remove(tab.liveView);
-            applySiteSettings(tab.liveView, chrome().pageHostFor(tab.liveView));
-        }
-        scheduleCookieFlush();
-    }
-
-
-
-
-
-
-
-
-    protected void applyDarkMode(WebView target) {
-        if (target == null) return;
-        applyDarkMode(target, target.getSettings());
-    }
-
-    protected void applyDarkMode(WebView target, WebSettings settings) {
-        boolean enabled = darkModeEnabled(target);
-        target.setBackgroundColor(enabled ? DARK_WEB : WHITE);
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            try {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, enabled);
-            } catch (RuntimeException ignored) {
-            }
-        }
-        // Android 10-12 WebView builds commonly expose the support-library feature flag but
-        // still implement darkening through the platform Force Dark API. Explicitly clear the
-        // flag on every transition too; otherwise a site-level light override can remain dark.
-        if (Build.VERSION.SDK_INT >= 29) {
-            try {
-                settings.setForceDark(enabled ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
-            } catch (RuntimeException ignored) {
-            }
-        }
-        target.postInvalidateOnAnimation();
-    }
-
-    private boolean darkModeEnabled(WebView target) {
-        String host = chrome().pageHostFor(target);
-        SiteSettingsStore.SiteSettings site = siteSettingsStore == null
-                ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(host);
-        int dark = site.get(SiteSettingsStore.DARK);
-        boolean enabled = dark == SiteSettingsStore.ALLOW || (dark == SiteSettingsStore.INHERIT && nightMode);
-        return enabled && !isInternalBrowserUrl(target == null ? null : target.getUrl());
-    }
-
-    boolean isMediaCompatibilityHost(String host) {
-        if (host == null) return false;
-        String value = host.toLowerCase(Locale.US);
-        return value.equals("youtube.com") || value.endsWith(".youtube.com") || value.equals("youtu.be") ||
-                value.equals("youtube-nocookie.com") || value.endsWith(".youtube-nocookie.com");
     }
 
     protected boolean isNetworkPage(String url) {
@@ -1652,12 +1163,6 @@ public class BrowserCore extends Activity implements Runnable {
     String externalAppMode() {
         return externalNavigation().externalAppMode();
     }
-
-
-
-
-
-
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -1906,7 +1411,7 @@ public class BrowserCore extends Activity implements Runnable {
         } else if (activeOverlay != null) {
             chrome().navigateOverlayBack();
         } else if (customView != null) {
-            exitFullscreen();
+            webViewSetup().exitFullscreen();
         } else if (webView != null && adPickerSessions.containsKey(webView)) {
             adPicker().finishAdPickerSession(webView, adPickerSessions.get(webView));
         } else if (webView != null && webView.canGoBack()) {
@@ -1947,7 +1452,7 @@ public class BrowserCore extends Activity implements Runnable {
     void toggleDesktopMode() {
         desktopMode = !desktopMode;
                             prefs.edit().putBoolean("desktop", desktopMode).apply();
-                            applyDesktopMode();
+                            webViewSetup().applyDesktopMode();
                             nav().reloadWebView(webView);
     }
     // from MenuSheetController.toggleAdBlock
@@ -1976,7 +1481,7 @@ public class BrowserCore extends Activity implements Runnable {
     void toggleAcceptThirdPartyCookies() {
         acceptThirdPartyCookies = !acceptThirdPartyCookies;
                             prefs.edit().putBoolean("accept_third_party_cookies", acceptThirdPartyCookies).apply();
-                            applyCookiePolicyToAll();
+                            webViewSetup().applyCookiePolicyToAll();
     }
     // from MenuSheetController.toggleImmersiveScrollChrome
     void toggleImmersiveScrollChrome() {
@@ -2105,7 +1610,6 @@ public class BrowserCore extends Activity implements Runnable {
         return adPickerController;
     }
 
-
     private SiteSettingsController siteSettingsController;
 
     protected SiteSettingsController siteSettings() {
@@ -2113,14 +1617,12 @@ public class BrowserCore extends Activity implements Runnable {
         return siteSettingsController;
     }
 
-
     private QrScannerController qrController;
 
     protected QrScannerController qr() {
         if (qrController == null) qrController = new QrScannerController(this);
         return qrController;
     }
-
 
     private PageToolsController pageToolsController;
 
@@ -2143,14 +1645,12 @@ public class BrowserCore extends Activity implements Runnable {
         return appearanceController;
     }
 
-
     private SettingsPanelController settingsPanelController;
 
     protected SettingsPanelController settingsPanels() {
         if (settingsPanelController == null) settingsPanelController = new SettingsPanelController(this);
         return settingsPanelController;
     }
-
 
     private PermissionController permissionController;
 

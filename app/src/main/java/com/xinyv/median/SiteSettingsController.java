@@ -253,7 +253,7 @@ final class SiteSettingsController {
                         if (which == 1) {
                             core.siteSettingsStore.save(host, settings);
                             core.appliedSiteSettings.remove(core.webView);
-                            core.applySiteSettings(core.webView, host);
+                            core.webViewSetup().applySiteSettings(core.webView, host);
                             core.postAfterUiTransition(new Runnable() {
                                 @Override public void run() { showSiteDisplaySettings(host); }
                             });
@@ -291,7 +291,7 @@ final class SiteSettingsController {
     /** Invalidate the cached filter state and re-apply the current host's settings to the live page. */
     private void applySiteSettingsToLive(String host) {
         core.adBlockActiveByView.clear();
-        core.applySiteSettings(core.webView, host);
+        core.webViewSetup().applySiteSettings(core.webView, host);
         core.nav().reloadWebView(core.webView);
     }
 
@@ -312,7 +312,7 @@ final class SiteSettingsController {
         settings.compatibilityMode(true);
         core.siteSettingsStore.save(host, settings);
         core.adBlockActiveByView.clear();
-        if (core.webView != null) core.applySiteSettings(core.webView, host);
+        if (core.webView != null) core.webViewSetup().applySiteSettings(core.webView, host);
         if (reload && core.webView != null) core.nav().reloadWebView(core.webView);
         core.toast("已为此网站启用兼容模式");
     }
@@ -370,7 +370,7 @@ final class SiteSettingsController {
                 }
                 settings.textZoom(values[which]);
                 core.siteSettingsStore.save(host, settings);
-                core.applySiteSettings(core.webView, host);
+                core.webViewSetup().applySiteSettings(core.webView, host);
                 core.nav().reloadWebView(core.webView);
                 dialog.dismiss();
                 core.continueSettingsPanel(returnAction);

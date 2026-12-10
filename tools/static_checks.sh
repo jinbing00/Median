@@ -535,7 +535,7 @@ assert prompt.index('result.confirm("")') < prompt.index('view.post(new Runnable
 PY
 rg -Fq 'static final long INITIAL_NAVIGATION_ACK_MS = 1400L' "$VIEW"
 rg -Fq 'private static final long INITIAL_NAVIGATION_ACK_MS = 450L' app/src/main/java/com/xinyv/median/PrivateActivity.java
-rg -Fq 'applyPerformanceMode(webView);' "$VIEW"
+rg -q 'applyPerformanceMode\((core\.)?webView\);' "$VIEW"
 rg -q 'if \((core\.)?webView\.isAttachedToWindow\(\)\) launch\.run\(\);' "$VIEW"
 rg -Fq 'prepareNetworkDestination(target, url, host);' "$VIEW"
 rg -Fq 'currentPageHost = startedHost;' "$VIEW"
