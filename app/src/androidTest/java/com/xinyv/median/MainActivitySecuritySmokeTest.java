@@ -19,7 +19,6 @@ import android.view.WindowManager;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.os.Handler;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
@@ -191,7 +190,7 @@ public final class MainActivitySecuritySmokeTest {
             assertEquals("true", evaluate(scenario, dispatcher));
 
             NetworkProbeHost host = new NetworkProbeHost(view, token, scriptId);
-            UserScriptNetwork network = new UserScriptNetwork(new Handler(Looper.getMainLooper()), host);
+            UserScriptNetwork network = new UserScriptNetwork(host);
             try {
                 pages.gate("/xhr");
                 assertTrue(new JSONObject(network.request(view, token, scriptId,
@@ -248,7 +247,8 @@ public final class MainActivitySecuritySmokeTest {
         throw new AssertionError("Timed out waiting for " + label);
     }
 
-    private static final class NetworkProbeHost implements UserScriptNetwork.Host, AutoCloseable {
+    /** Test double for the BrowserCore-backed userscript network host (post-B2 contract). */
+    private static final class NetworkProbeHost extends BrowserCore implements AutoCloseable {
         private final WebView source;
         private final String token;
         private final String scriptId;
@@ -263,7 +263,11 @@ public final class MainActivitySecuritySmokeTest {
             this.scriptId = scriptId;
         }
 
-        @Override public boolean executeNetworkTask(Runnable task) {
+        @Override boolean canConnectUserScript(String candidateScriptId, String url, String pageUrl) {
+            return scriptId.equals(candidateScriptId);
+        }
+
+        @Override boolean executeScriptNetworkTask(Runnable task) {
             CountDownLatch finished = new CountDownLatch(1);
             workerFinished = finished;
             executor.execute(() -> {
@@ -272,17 +276,13 @@ public final class MainActivitySecuritySmokeTest {
             return true;
         }
 
-        @Override public boolean canConnect(String candidateScriptId, String url, String pageUrl) {
-            return scriptId.equals(candidateScriptId);
-        }
-
-        @Override public boolean isCurrentRequestDocument(WebView candidate, String candidateToken,
-                                                           String candidateScriptId, long requestGeneration) {
+        @Override boolean isCurrentScriptRequestDocument(WebView candidate, String candidateToken,
+                                                         String candidateScriptId, long requestGeneration) {
             return documentCurrent && candidate == source && token.equals(candidateToken) &&
                     scriptId.equals(candidateScriptId) && requestGeneration == generation;
         }
 
-        @Override public void scheduleCookieFlush() {}
+        @Override protected void scheduleCookieFlush() {}
 
         void invalidateDocument() {
             documentCurrent = false;

@@ -896,6 +896,7 @@ final class BrowserChromeController {
         registerPredictiveBackApi33();
     }
 
+    @android.annotation.TargetApi(33)
     void registerPredictiveBackApi33() {
         final android.window.OnBackInvokedCallback callback = new android.window.OnBackInvokedCallback() {
             @Override public void onBackInvoked() { core.handleBrowserBack(); }
@@ -910,6 +911,7 @@ final class BrowserChromeController {
         unregisterPredictiveBackApi33();
     }
 
+    @android.annotation.TargetApi(33)
     void unregisterPredictiveBackApi33() {
         try {
             core.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
