@@ -190,6 +190,9 @@ final class TabController {
             core.currentPageHost = core.hostOf(core.currentPageUrl);
         }
 
+        // A tab kept alive in the background may still show the palette from before a
+        // theme switch. Re-apply the runtime home palette when it becomes visible again.
+        core.startup().applyHomeNightMode(core.webView);
         core.pageHosts.put(core.webView, core.currentPageHost == null ? "" : core.currentPageHost);
         if (core.addressBar != null && core.addressBar.hasFocus()) {
             core.addressBar.clearFocus();

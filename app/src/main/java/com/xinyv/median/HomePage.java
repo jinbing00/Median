@@ -85,16 +85,7 @@ final class HomePage {
         if (options == null) options = HomePageConfig.defaults();
         String engine = selectedEngineId(selectedEngine, customEngines);
         boolean wallpaper = options.hasWallpaper;
-        String background = dark ? "#111315" : "#fff";
-        String foreground = wallpaper ? "#fff" : (dark ? "#edf0f2" : "#202124");
-        String secondary = wallpaper ? "rgba(255,255,255,.82)" : (dark ? "#aeb4ba" : "#5f6368");
-        String surface = wallpaper ? "rgba(255,255,255,.20)" : (dark ? "#202327" : "#f1f3f4");
-        String border = wallpaper ? "rgba(255,255,255,.28)" : (dark ? "#34383d" : "#dfe1e5");
         boolean glass = "glass".equals(options.searchStyle);
-        String searchBackground = wallpaper && glass ? "rgba(18,20,24,.38)" :
-                (wallpaper ? "rgba(255,255,255,.94)" : (glass ? (dark ? "rgba(42,45,50,.72)" : "rgba(255,255,255,.72)") : background));
-        String searchText = wallpaper && !glass ? "#202124" : foreground;
-        String searchMuted = wallpaper && !glass ? "#5f6368" : secondary;
         String tileRadius = "circle".equals(options.tileShape) ? "50%" : ("square".equals(options.tileShape) ? "8px" : "16px");
         StringBuilder shortcuts = new StringBuilder();
         int count = options.showShortcuts ? Math.min(12, homeShortcuts == null ? 0 : homeShortcuts.size()) : 0;
@@ -122,20 +113,19 @@ final class HomePage {
         }
 
         StringBuilder page = new StringBuilder(8200 + shortcuts.length());
-        page.append("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'>")
+        page.append("<!doctype html><html data-night='").append(dark ? "1" : "0").append("'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'>")
                 .append("<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'\">")
-                .append("<meta name='median-home-token' content='").append(escape(trustToken)).append("'><meta name='color-scheme' content='")
-                .append(dark ? "dark" : "light").append("'><style>:root{--bg:")
-                .append(background).append(";--fg:").append(foreground).append(";--secondary:").append(secondary)
-                .append(";--surface:").append(surface).append(";--border:").append(border)
-                .append(";--search-bg:").append(searchBackground).append(";--search-text:").append(searchText)
-                .append(";--search-muted:").append(searchMuted).append(";--accent:").append(options.accentColor())
+                .append("<meta name='median-home-token' content='").append(escape(trustToken))
+                .append("'><meta name='color-scheme' content='light dark'><style>:root{color-scheme:light;")
+                .append(themeVariables(false, options, wallpaper, glass))
+                .append(";--accent:").append(options.accentColor())
                 .append(";--tile-radius:").append(tileRadius).append(";--fit:").append(options.wallpaperFit)
                 .append(";--scale:").append(options.wallpaperBlur > 0 ? "1.035" : "1")
                 .append(";--blur:").append(options.wallpaperBlur).append("px;--dim:").append(options.wallpaperDim / 100.0f)
                 .append(";--shadow:").append(wallpaper ? "0 1px 6px rgba(0,0,0,.45)" : "none")
                 .append(";--label-shadow:").append(wallpaper ? "0 1px 5px rgba(0,0,0,.55)" : "none")
                 .append(";--corner-shadow:").append(wallpaper ? "0 1px 6px rgba(0,0,0,.55)" : "none").append("}")
+                .append("html[data-night='1']{color-scheme:dark;").append(themeVariables(true, options, wallpaper, glass)).append("}")
                 .append(".brand{font-size:").append(options.logoFontSize).append("px;font-weight:")
                 .append(options.logoFontWeight).append(";letter-spacing:").append(options.logoLetterSpacing)
                 .append("px;white-space:pre-wrap;margin:0 0 10px;text-shadow:")
@@ -176,6 +166,24 @@ final class HomePage {
         page.append("</main><script>var e='").append(engine).append(PAGE_SCRIPT)
                 .append("</script></body></html>");
         return page.toString();
+    }
+
+    /** Both palettes live in one document; {@code data-night} on &lt;html&gt; picks one at paint time. */
+    private static String themeVariables(boolean dark, HomePageConfig options,
+                                         boolean wallpaper, boolean glass) {
+        String background = dark ? "#111315" : "#fff";
+        String foreground = wallpaper ? "#fff" : (dark ? "#edf0f2" : "#202124");
+        String secondary = wallpaper ? "rgba(255,255,255,.82)" : (dark ? "#aeb4ba" : "#5f6368");
+        String surface = wallpaper ? "rgba(255,255,255,.20)" : (dark ? "#202327" : "#f1f3f4");
+        String border = wallpaper ? "rgba(255,255,255,.28)" : (dark ? "#34383d" : "#dfe1e5");
+        String searchBackground = wallpaper && glass ? "rgba(18,20,24,.38)" :
+                (wallpaper ? "rgba(255,255,255,.94)" : (glass ? (dark ? "rgba(42,45,50,.72)" : "rgba(255,255,255,.72)") : background));
+        String searchText = wallpaper && !glass ? "#202124" : foreground;
+        String searchMuted = wallpaper && !glass ? "#5f6368" : secondary;
+        return "--bg:" + background + ";--fg:" + foreground + ";--secondary:" + secondary
+                + ";--surface:" + surface + ";--border:" + border
+                + ";--search-bg:" + searchBackground + ";--search-text:" + searchText
+                + ";--search-muted:" + searchMuted;
     }
 
     private static List<Shortcut> bookmarkShortcuts(List<BrowserDataStore.Bookmark> bookmarks) {

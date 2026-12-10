@@ -40,18 +40,18 @@ final class AppearanceController {
             }
         }
 
-        // Clear cached home render key to force regeneration with new theme
+        // Invalidate only the cached HTML. The document identity is theme-independent, so
+        // keeping renderedHomeKeys avoids pushing a new home entry onto the back stack.
         core.cachedHomeKey = "";
-        core.renderedHomeKeys.clear();
 
         // Re-render content after backgrounds are updated
         String activeUrl = core.webView == null ? core.currentPageUrl : core.webView.getUrl();
         if (activeUrl == null || activeUrl.length() == 0) activeUrl = core.currentPageUrl;
-        core.homeThemeRepairPending = true;
         if (core.isHomeUrl(activeUrl)) {
-            // Rewrite the current home document so the previous theme cannot remain in the
-            // WebView back stack as a stale page.
-            core.startup().showHome(true);
+            // Both palettes live in the home document; pick one in place. The theme is a
+            // runtime paint state, so a back/forward restoration cannot resurrect an old
+            // light document behind dark chrome.
+            core.startup().applyHomeNightMode(core.webView);
         } else if (core.isQrScannerUrl(activeUrl)) {
             core.qr().showQrScannerPage();
         } else if (core.webView != null && core.isInternalBrowserUrl(activeUrl)) {

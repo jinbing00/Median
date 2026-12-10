@@ -313,22 +313,24 @@ final class WebViewSetupController {
                 // last started URL then still belongs to the page we just left; authenticate
                 // the restored document before that stale-callback guard returns.
                 String settledUrl = view.getUrl() == null ? url : view.getUrl();
-                if (core.isHomeUrl(settledUrl)) core.startup().verifyTrustedHome(view);
+                if (core.isHomeUrl(settledUrl)) {
+                    core.startup().verifyTrustedHome(view);
+                    core.startup().applyHomeNightMode(view);
+                }
                 String expectedDocument = core.startedPageUrls.get(view);
                 if (expectedDocument != null && !expectedDocument.equals(core.navigationDocumentUrl(url))) {
-                    if (view == core.webView && core.homeThemeRepairPending &&
-                            (core.isHomeUrl(url) || core.isHomeUrl(view.getUrl()))) {
+                    // Cached back restoration can omit onPageStarted. Re-apply the runtime
+                    // palette instead of rebuilding the document into the back stack.
+                    if (view == core.webView && (core.isHomeUrl(url) || core.isHomeUrl(view.getUrl())))
                         postStaleHomeRepair(view, true);
-                    }
                     return;
                 }
                 NavigationGestureGuard gestureGuard = core.navigationGestureGuards.get(view);
                 if (gestureGuard != null) gestureGuard.onNavigationCommitted(url);
                 if (core.isHomeUrl(url) || core.isHomeUrl(settledUrl)) {
-                    // A back gesture can restore a homepage document generated before the
-                    // latest theme switch. Native chrome already reflects the new mode, so
-                    // replace that stale document before it becomes visible as a mixed page.
-                    if (view == core.webView && (core.homeThemeRepairPending || !core.startup().isHomeRenderCurrent(view))) {
+                    // Content-only repairs still rebuild a stale home document; the palette
+                    // itself was already re-applied as a runtime paint state above.
+                    if (view == core.webView && !core.startup().isHomeRenderCurrent(view)) {
                         postStaleHomeRepair(view, false);
                         return;
                     }
@@ -383,7 +385,10 @@ final class WebViewSetupController {
                 if (url != null) core.pageHosts.put(view, core.hostOf(url));
                 // Cached history restoration may also skip onPageFinished. A URL alone does
                 // not grant command access: the probe checks the document's private token.
-                if (core.isHomeUrl(view.getUrl())) core.startup().verifyTrustedHome(view);
+                if (core.isHomeUrl(view.getUrl())) {
+                    core.startup().verifyTrustedHome(view);
+                    core.startup().applyHomeNightMode(view);
+                }
                 if (view != core.webView) return;
                 String previousUrl = core.currentPageUrl;
                 if (url != null) {
@@ -392,9 +397,9 @@ final class WebViewSetupController {
                 }
                 String historyUrl = url == null ? view.getUrl() : url;
                 if ((core.isHomeUrl(historyUrl) || core.isHomeUrl(view.getUrl())) &&
-                        (core.homeThemeRepairPending || !core.startup().isHomeRenderCurrent(view))) {
+                        !core.startup().isHomeRenderCurrent(view)) {
                     // History restoration may use the provider's cached document and skip
-                    // onPageFinished. Repair the stale themed homepage at the history callback.
+                    // onPageFinished. Rebuild only when the home content itself is stale.
                     postStaleHomeRepair(view, false);
                     return;
                 }
@@ -664,8 +669,9 @@ final class WebViewSetupController {
     }
 
     /**
-     * History restores and cached documents can surface a homepage built before the last theme
-     * switch while native chrome already shows the new mode. Rebuild it off the current frame.
+     * History restores and cached documents can surface a home document whose runtime palette
+     * no longer matches the app theme. Re-apply the palette off the current frame; rebuild the
+     * document only when its content is stale.
      *
      * <p>{@code themeOnly} keeps the narrower trigger used by the replaced-document branch, where
      * the page callback itself already ran for a document we no longer trust.
@@ -675,8 +681,8 @@ final class WebViewSetupController {
             @Override public void run() {
                 if (core.activityDestroyed || core.webView != view ||
                         !core.isHomeUrl(core.currentPageUrl) || !core.isHomeUrl(view.getUrl())) return;
-                if (!(core.homeThemeRepairPending || (!themeOnly && !core.startup().isHomeRenderCurrent(view)))) return;
-                core.startup().showHome(true);
+                core.startup().applyHomeNightMode(view);
+                if (!themeOnly && !core.startup().isHomeRenderCurrent(view)) core.startup().showHome(true);
             }
         });
     }

@@ -488,7 +488,10 @@ final class StartupController {
         });
         core.forwardButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (core.webView != null && core.webView.canGoForward()) core.nav().goForwardWebView(core.webView);
+                if (core.webView != null && core.webView.canGoForward()) {
+                    core.nav().goForwardWebView(core.webView);
+                    scheduleRestoredHomeRepair(core.webView);
+                }
             }
         });
         home.setOnClickListener(new View.OnClickListener() {
@@ -574,11 +577,9 @@ final class StartupController {
             core.renderedHomeKeys.put(core.webView, renderKey);
 
             if (resetHistory) {
-                // A theme switch rebuilds the local document. WebView otherwise keeps the
-                // previous themed home entry in its back stack, so an edge-back immediately
-                // after the switch resurrects the old black/white document behind the new
-                // native chrome. Only that explicit transition resets history; ordinary home
-                // refreshes keep the user's navigation stack intact.
+                // A stale cached home document (content changed after a restore) must not
+                // leave the previous entry recoverable in the WebView back stack. Ordinary
+                // home refreshes keep the user's navigation stack intact.
                 try {
                     core.webView.stopLoading();
                     core.webView.clearHistory();
@@ -593,7 +594,6 @@ final class StartupController {
         if (core.startupReady) scheduleHomeFaviconPrefetch(core.webView, shortcuts, renderKey);
         core.currentPageHost = "";
         if (core.webView != null) core.pageHosts.put(core.webView, "");
-        core.homeThemeRepairPending = false;
         core.tabs().updateCurrentTab(BrowserCore.HOME_URL, "主页");
         core.requestChromeUpdate();
     }
@@ -654,9 +654,22 @@ final class StartupController {
         try { target.evaluateJavascript(script, null); } catch (RuntimeException ignored) {}
     }
 
+    /**
+     * The home document carries both palettes and selects one with a {@code data-night}
+     * attribute. Theme is therefore a runtime paint state rather than document content:
+     * re-apply it whenever a home document can become visible, so back/forward, history
+     * restoration and tab switches cannot surface a stale light page behind dark chrome.
+     */
+    void applyHomeNightMode(WebView view) {
+        if (view == null || core.activityDestroyed || !core.isHomeUrl(view.getUrl())) return;
+        String script = "document.documentElement.setAttribute('data-night','" +
+                (core.nightMode ? "1" : "0") + "')";
+        try { view.evaluateJavascript(script, null); } catch (RuntimeException ignored) {}
+    }
+
     String homeRenderKey(HomePageConfig value, List<HomePage.Shortcut> shortcuts) {
         StringBuilder key = new StringBuilder(512);
-        key.append(core.searchEngine).append('|').append(core.searchEngines.signature()).append('|').append(core.nightMode).append('|')
+        key.append(core.searchEngine).append('|').append(core.searchEngines.signature()).append('|')
                 .append(value.title).append('|').append(value.subtitle).append('|')
                 .append(value.logoStyle).append('|').append(value.logoCode).append('|')
                 .append(value.logoMode).append('|').append(value.logoLetterSpacing).append('|')
@@ -698,8 +711,8 @@ final class StartupController {
             @Override public void run() {
                 if (core.activityDestroyed || core.webView != target || !core.isHomeUrl(target.getUrl())) return;
                 verifyTrustedHome(target);
-                if (!core.homeThemeRepairPending && isHomeRenderCurrent(target)) return;
-                showHome(true);
+                applyHomeNightMode(target);
+                if (!isHomeRenderCurrent(target)) showHome(true);
             }
         };
         target.postDelayed(repair, 180L);

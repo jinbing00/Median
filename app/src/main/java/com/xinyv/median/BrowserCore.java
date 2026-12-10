@@ -352,7 +352,6 @@ public class BrowserCore extends Activity implements Runnable {
     // WebView request callbacks run off the UI thread. Never call WebView methods there.
     protected volatile String currentPageUrl = HOME_URL;
     volatile String currentPageHost = "";
-    boolean homeThemeRepairPending;
     final ConcurrentHashMap<WebView, String> pageHosts = new ConcurrentHashMap<WebView, String>();
     final ConcurrentHashMap<WebView, String> startedPageUrls = new ConcurrentHashMap<WebView, String>();
     final ConcurrentHashMap<WebView, Boolean> adBlockActiveByView = new ConcurrentHashMap<WebView, Boolean>();

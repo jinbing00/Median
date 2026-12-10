@@ -78,7 +78,7 @@ public final class HomeHistoryRegression extends CallbackBase {
     final Object addressPill=new Object();
     BrowserDataStore dataStore;
     Button refreshButton;
-    boolean activityDestroyed,homeThemeRepairPending,startupReady,nightMode,pageFinished,pageCommitted;
+    boolean activityDestroyed,startupReady,nightMode,pageFinished,pageCommitted;
     long startupNavigationAt,navigationSequence;
     String currentPageUrl=HOME_URL,currentPageHost="",cachedHomeKey,cachedHomeHtml,searchEngine="google";
     HomeHistoryRegression(){owned.add(webView);renderedHomeKeys.put(webView,"render-current");}
@@ -118,6 +118,7 @@ public final class HomeHistoryRegression extends CallbackBase {
     int keyboardHides;
     void hideKeyboard(){keyboardHides++;}
     void showHome(){showHome(false);}
+    void applyHomeNightMode(WebView view){}
     void installAddressListener(){
 ${source.slice(focusStart, focusEnd).replace(/core\./g, '').replace(/webViewSetup\(\)\./g, '').replace(/inputCoordinator\(\)\./g, '').replace(/homeSearch\(\)\./g, '').replace(/BrowserCore\./g, '').replace(/media\(\)\./g, '').replace(/nav\(\)\./g, '').replace(/chrome\(\)\./g, '').replace(/qr\(\)\./g, '').replace(/siteSettings\(\)\./g, '').replace(/pageTools\(\)\./g, '').replace(/adPicker\(\)\./g, '')}
     }
