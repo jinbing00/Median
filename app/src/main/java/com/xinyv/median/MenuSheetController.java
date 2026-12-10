@@ -34,8 +34,8 @@ final class MenuSheetController {
     void showMainMenu() {
         if (!core.requireStartupReady()) return;
         core.startupSessionPending = false;
-        String subtitle = core.currentHost().length() == 0 ? core.modeLabel()
-                : core.currentHost() + " · " + core.modeLabel();
+        String subtitle = core.currentHost().length() == 0 ? core.settingsPanels().modeLabel()
+                : core.currentHost() + " · " + core.settingsPanels().modeLabel();
         boolean bookmarked = (core.dataStore != null && core.dataStore.isBookmarked(core.currentPageUrl));
         String[] items = new String[] {
                 "新建标签页",
@@ -87,7 +87,7 @@ final class MenuSheetController {
                         showMainMenu();
                         break;
                     case 7:
-                        core.toggleNightMode();
+                        core.appearance().toggleNightMode();
                         showMainMenu();
                         break;
                     case 8:
@@ -150,7 +150,7 @@ final class MenuSheetController {
                 "脚本与拦截\n过滤器、规则和脚本",
                 "隐私与密码\n密码库、权限与数据",
                 "下载设置\n目录与下载策略",
-                "性能模式\n当前：" + core.modeLabel(),
+                "性能模式\n当前：" + core.settingsPanels().modeLabel(),
                 "关于 Median\n版本信息与社区"
         };
         int[] icons = new int[] {
@@ -186,7 +186,7 @@ final class MenuSheetController {
                     }
                     core.adPicker().startAdPicker();
                 } else if (which == 1) {
-                    core.toggleNightMode();
+                    core.appearance().toggleNightMode();
                     // Keep the settings dashboard in place after a live theme switch so the
                     // user can continue adjusting options without reopening the menu.
                     showBrowserSettings();
@@ -199,8 +199,8 @@ final class MenuSheetController {
                 else if (which == 6) core.showExtensionSettings();
                 else if (which == 7) core.showPrivacyDataSettings();
                 else if (which == 8) core.downloads().showDownloadSettings();
-                else if (which == 9) core.showPerformancePanel(settingsBack());
-                else core.showAbout(settingsBack());
+                else if (which == 9) core.settingsPanels().showPerformancePanel(settingsBack());
+                else core.settingsPanels().showAbout(settingsBack());
             }
         });
     }
@@ -294,12 +294,12 @@ final class MenuSheetController {
                 kinds, null, settingsBack(), new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
                 if (which == 0) core.siteSettings().showSiteSettings();
-                else if (which == 1) core.showExternalAppModeChoice();
+                else if (which == 1) core.permissions().showExternalAppModeChoice();
                 else if (which == 2) core.credentials().showPasswordMenu(new Runnable() {
                     @Override public void run() { showPrivacyDataSettings(); }
                 });
                 else if (which == 3) core.librarySheet().showBrowserLibrary();
-                else if (which == 4) core.showStoragePanel(settingsBack());
+                else if (which == 4) core.settingsPanels().showStoragePanel(settingsBack());
                 else if (which == 5) openPrivateWindow();
                 else {
                     core.toggleClearDataOnExit();

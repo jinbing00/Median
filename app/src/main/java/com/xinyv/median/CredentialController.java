@@ -238,7 +238,7 @@ final class CredentialController {
                             showPasswordMenu();
                             return;
                         }
-                        core.withVaultUnlock(new Runnable() {
+                        core.permissions().withVaultUnlock(new Runnable() {
                             @Override public void run() {
                                 if (action == 2) saveCredentialDialog();
                                 else if (action == 3) chooseCredentialToFill();

@@ -286,10 +286,10 @@ public final class MainActivity extends BrowserCore {
             readBackup(data.getData());
         } else if (requestCode == FULL_BACKUP_EXPORT_REQUEST && resultCode == RESULT_OK && data != null) {
             final Uri uri = data.getData();
-            withVaultUnlock(new Runnable() { @Override public void run() { showFullBackupPassword(uri, true); } });
+            permissions().withVaultUnlock(new Runnable() { @Override public void run() { showFullBackupPassword(uri, true); } });
         } else if (requestCode == FULL_BACKUP_IMPORT_REQUEST && resultCode == RESULT_OK && data != null) {
             final Uri uri = data.getData();
-            withVaultUnlock(new Runnable() { @Override public void run() { showFullBackupPassword(uri, false); } });
+            permissions().withVaultUnlock(new Runnable() { @Override public void run() { showFullBackupPassword(uri, false); } });
         } else if (requestCode == HOME_WALLPAPER_REQUEST) {
             homeCustomization().onImagePickerResult(HomeImageStore.Kind.WALLPAPER, resultCode, data);
         } else if (requestCode == HOME_LOGO_REQUEST) {
@@ -332,7 +332,7 @@ public final class MainActivity extends BrowserCore {
         // Preserve hot-tab resume behavior. Android's memory-pressure callbacks below own
         // renderer freezing; merely opening another Activity must not turn a hot tab cold.
         if (services != null) services.trimMemory();
-        maybeTrimTransientCache();
+        settingsPanels().maybeTrimTransientCache();
         super.onStop();
     }
 
@@ -445,7 +445,7 @@ public final class MainActivity extends BrowserCore {
         vaultLock.run();
         chrome().unregisterPredictiveBack();
         if (!(clearDataOnExit && exitDataCleared)) persistSession();
-        clearPendingWebPermission(true);
+        permissions().clearPendingWebPermission(true);
         if (pendingGeolocationCallback != null) pendingGeolocationCallback.invoke(pendingGeolocationOrigin, false, false);
         pendingGeolocationCallback = null;
         pendingGeolocationOrigin = null;

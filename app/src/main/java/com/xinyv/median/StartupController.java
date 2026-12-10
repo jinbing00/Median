@@ -231,7 +231,7 @@ final class StartupController {
             }
         }
         core.requestChromeUpdate();
-        core.showCommunityNoticeOnFirstLaunch(savedState);
+        core.settingsPanels().showCommunityNoticeOnFirstLaunch(savedState);
     }
 
     boolean restoreStartupSession() {
@@ -506,7 +506,7 @@ final class StartupController {
         menu.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { core.menuSheet().showMainMenu(); }
         });
-        core.applyChromeTheme();
+        core.appearance().applyChromeTheme();
     }
 
     protected void loadInput(String input) {

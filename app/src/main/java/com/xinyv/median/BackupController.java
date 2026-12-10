@@ -534,7 +534,7 @@ final class BackupController {
         core.appliedSiteSettings.clear();
         core.script().refreshUserScriptRegistrations(false);
         core.rebuildAdBlockRulesAsync(false);
-        core.applyDarkMode();
+        core.appearance().applyDarkMode();
         core.applyPerformanceMode();
         core.tabs().applyRestoredTabs();
         core.updateFilterSubscriptions(false);

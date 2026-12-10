@@ -102,8 +102,8 @@ public class BrowserCore extends Activity implements Runnable {
     protected static final int FILE_CHOOSER_REQUEST = 401;
     protected static final int BACKUP_EXPORT_REQUEST = 402;
     protected static final int BACKUP_IMPORT_REQUEST = 403;
-    private static final int WEB_PERMISSION_REQUEST = 404;
-    private static final int GEOLOCATION_PERMISSION_REQUEST = 405;
+    static final int WEB_PERMISSION_REQUEST = 404;
+    static final int GEOLOCATION_PERMISSION_REQUEST = 405;
     protected static final int VAULT_UNLOCK_REQUEST = 406;
     protected static final long VAULT_UNLOCK_WINDOW_MS = 105_000L;
     protected static final int FULL_BACKUP_EXPORT_REQUEST = 407;
@@ -154,10 +154,10 @@ public class BrowserCore extends Activity implements Runnable {
     static final int SHEET_TAG_ACCENT = 5;
     static final int SHEET_TAG_ROW = 6;
     protected static final int SHEET_TAG_PLAIN_SURFACE = 7;
-    private static final String PREF_COMMUNITY_NOTICE_SHOWN = "community_notice_shown_v1";
+    static final String PREF_COMMUNITY_NOTICE_SHOWN = "community_notice_shown_v1";
     private static final String GITHUB_URL = "https://github.com/bi-box/Median";
     private static final String TELEGRAM_URL = "https://telegram.me/MedianBeta";
-    private static final String COMMUNITY_INFO =
+    static final String COMMUNITY_INFO =
             "项目更新、版本发布与问题反馈：\n" + GITHUB_URL +
             "\n\n官方测试频道与公告：\n" + TELEGRAM_URL;
 
@@ -393,11 +393,11 @@ public class BrowserCore extends Activity implements Runnable {
     private boolean progressUpdatePending;
     private int pendingProgress = 100;
     int renderedProgress = -1;
-    private String renderedAddress;
-    private Boolean renderedBackEnabled;
-    private Boolean renderedForwardEnabled;
+    String renderedAddress;
+    Boolean renderedBackEnabled;
+    Boolean renderedForwardEnabled;
     Integer renderedTabCount;
-    private Boolean renderedShieldActive;
+    Boolean renderedShieldActive;
     PermissionRequest pendingPermissionRequest;
     String[] pendingWebPermissionResources;
     WebView pendingPermissionView;
@@ -1127,72 +1127,14 @@ public class BrowserCore extends Activity implements Runnable {
         return SiteSettingsStore.INHERIT;
     }
 
-    void showPerformancePanel() {
-        showPerformancePanel(this);
-    }
 
-    void showPerformancePanel(final Runnable backAction) {
-        String[] modes = new String[] {
-                "流畅模式",
-                "标准模式",
-                "低功耗模式",
-                "流畅模式保持广告拦截（始终开启）",
-                "立即释放后台网页内存"
-        };
-        int[] icons = new int[] { BrowserIconView.SPEED, BrowserIconView.HOME, BrowserIconView.SHIELD, BrowserIconView.SHIELD, BrowserIconView.STORAGE };
-        int[] kinds = new int[] { SHEET_ROW_ACTION, SHEET_ROW_ACTION, SHEET_ROW_ACTION,
-                SHEET_ROW_TOGGLE_ON, SHEET_ROW_ACTION };
-        chrome().showActionSheet("性能调度", modeLabel(), modes, icons,
-                kinds, null, backAction, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 3) {
-                    toast("广告拦截与跳转保护始终开启");
-                    showPerformancePanel(backAction);
-                    return;
-                }
-                if (which == 4) {
-                    tabs().releaseInactiveTabStates();
-                    if (services != null) services.trimMemory();
-                    toast("已释放后台网页内存，标签页仍会保留");
-                    return;
-                }
-                setPerformanceMode(which == 0 ? MODE_PERFORMANCE : (which == 2 ? MODE_POWER_SAVE : MODE_STANDARD));
-                postAfterUiTransition(new Runnable() {
-                    @Override public void run() { showPerformancePanel(backAction); }
-                });
-            }
-        });
-    }
 
-    private void setPerformanceMode(String mode) {
-        if (!MODE_PERFORMANCE.equals(mode) && !MODE_POWER_SAVE.equals(mode)) mode = MODE_STANDARD;
-        if (mode.equals(performanceMode)) return;
-        performanceMode = mode;
-        prefs.edit().putString("performance_mode", performanceMode).apply();
-        applyPerformanceMode();
-        renderedProgress = -1;
-        renderedAddress = null;
-        renderedBackEnabled = null;
-        renderedForwardEnabled = null;
-        renderedTabCount = null;
-        renderedShieldActive = null;
-        requestChromeUpdate();
-        toast("已切换为" + modeLabel());
-    }
 
-    String modeLabel() {
-        if (MODE_PERFORMANCE.equals(performanceMode)) return "流畅模式";
-        if (MODE_POWER_SAVE.equals(performanceMode)) return "低功耗模式";
-        return "标准模式";
-    }
 
     protected boolean reduceMotion() {
         return MODE_POWER_SAVE.equals(performanceMode);
     }
 
-    private int progressStep() {
-        return MODE_POWER_SAVE.equals(performanceMode) ? 12 : 8;
-    }
 
     protected String clipboardText() {
         ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -1489,391 +1431,28 @@ public class BrowserCore extends Activity implements Runnable {
                 navigationDocumentUrl(expected).equals(navigationDocumentUrl(actual));
     }
 
-    protected void withVaultUnlock(Runnable action) {
-        withVaultUnlock(action, null);
-    }
 
-    protected void withVaultUnlock(Runnable action, final Runnable cancelAction) {
-        if (action == null) return;
-        if (SystemClock.elapsedRealtime() < vaultUnlockedUntil) { action.run(); return; }
-        android.app.KeyguardManager manager = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-        if (manager == null || !manager.isDeviceSecure()) {
-            DialogReturn cancel = new DialogReturn(BrowserCore.this, cancelAction);
-            new AlertDialog.Builder(this).setTitle("需要安全锁屏")
-                    .setMessage("Median 现在把 Keystore 密钥直接绑定到系统身份验证。请先设置 PIN、图案、密码或生物识别，密码库不会提供绕过入口。")
-                    .setPositiveButton("打开安全设置", new DialogInterface.OnClickListener() {
-                        @Override public void onClick(DialogInterface dialog, int which) {
-                            try { startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS)); }
-                            catch (Exception e) { toast("无法打开系统安全设置"); }
-                        }
-                    }).setNegativeButton("取消", cancel).setOnCancelListener(cancel).show();
-            return;
-        }
-        Intent unlock = manager.createConfirmDeviceCredentialIntent("解锁 Median 密码库", "确认设备身份后继续");
-        if (unlock == null) {
-            toast("系统身份验证不可用，密码库保持锁定");
-            continueSettingsPanel(cancelAction);
-            return;
-        }
-        pendingVaultAction = action;
-        pendingVaultCancelAction = cancelAction;
-        try { startActivityForResult(unlock, VAULT_UNLOCK_REQUEST); }
-        catch (Exception e) {
-            pendingVaultAction = null;
-            pendingVaultCancelAction = null;
-            toast("无法调用系统身份验证");
-            continueSettingsPanel(cancelAction);
-        }
-    }
 
     protected void secureDialog(final AlertDialog dialog) {
         if (dialog != null && dialog.getWindow() != null)
             dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 
-    void showFindDialog() {
-        final WebView target = webView;
-        if (target == null) return;
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint("输入要查找的内容");
-        input.setContentDescription("页面内查找内容");
-        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        input.setPadding(dp(18), dp(8), dp(18), dp(8));
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("页面内查找")
-                .setView(input)
-                .setPositiveButton("查找", null)
-                .setNegativeButton("取消", null)
-                .create();
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                centerDialogTitle(dialog, "页面内查找");
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View ignored) {
-                        String query = input.getText().toString().trim();
-                        if (query.length() == 0) {
-                            input.setError("请输入要查找的内容");
-                            return;
-                        }
-                        if (target != webView) {
-                            toast("页面已经变化，请重新查找");
-                            dialog.dismiss();
-                            return;
-                        }
-                        dialog.dismiss();
-                        target.clearMatches();
-                        target.findAllAsync(query);
-                        target.showFindDialog(query, false);
-                    }
-                });
-            }
-        });
-        dialog.show();
-    }
 
-    void sharePage() {
-        String url = webView.getUrl();
-        if (!isNetworkPage(url)) return;
-        Intent share = new Intent(Intent.ACTION_SEND);
-        share.setType("text/plain");
-        share.putExtra(Intent.EXTRA_TEXT, (webView.getTitle() == null ? "" : webView.getTitle() + "\n") + url);
-        startActivity(Intent.createChooser(share, "分享页面"));
-    }
 
-    void showStoragePanel(final Runnable backAction) {
-        toast("正在统计浏览数据");
-        executeTask(scriptExecutor, new Runnable() {
-            @Override public void run() {
-                final StoragePolicy.Snapshot snapshot = StoragePolicy.snapshot(BrowserCore.this);
-                uiHandler.post(new Runnable() {
-                    @Override public void run() { showStorageSnapshot(snapshot, backAction); }
-                });
-            }
-        });
-    }
 
-    void showStorageSnapshot(final StoragePolicy.Snapshot snapshot, final Runnable backAction) {
-        String subtitle = "总计 " + StoragePolicy.format(snapshot.totalBytes) +
-                " · 临时缓存 " + StoragePolicy.format(snapshot.transientBytes) +
-                " · 站点及设置 " + StoragePolicy.format(snapshot.siteBytes);
-        String[] items = new String[] {
-                "清理临时缓存（保留登录）",
-                "清除 Cookie 与站点数据（会退出登录）",
-                "清除全部浏览数据",
-                "重新统计"
-        };
-        int[] icons = new int[] { BrowserIconView.RELOAD, BrowserIconView.SHIELD, BrowserIconView.CLOSE, BrowserIconView.SEARCH };
-        chrome().showActionSheet("存储与数据", subtitle, items, icons, null, null, backAction, new SheetHandler() {
-            @Override public void onItem(int which) {
-                if (which == 0) {
-                    webView.clearCache(true);
-                    connectionHints.clearConnectionHints();
-                    toast("临时缓存已清理");
-                    showStoragePanel(backAction);
-                } else if (which == 1) {
-                    CookieManager.getInstance().removeAllCookies(null);
-                    CookieManager.getInstance().flush();
-                    android.webkit.WebStorage.getInstance().deleteAllData();
-                    toast("Cookie 与站点数据已清除");
-                    showStoragePanel(backAction);
-                } else if (which == 2) {
-                    confirmClearData(new Runnable() {
-                        @Override public void run() { showStoragePanel(backAction); }
-                    });
-                } else {
-                    showStoragePanel(backAction);
-                }
-            }
-        });
-    }
 
-    protected void maybeTrimTransientCache() {
-        if (scriptExecutor == null || scriptExecutor.isShutdown()) return;
-        if (isMediaCompatibilityHost(currentPageHost)) return;
-        long now = System.currentTimeMillis();
-        long last = prefs.getLong("last_cache_check", 0L);
-        if (now - last < 24L * 60L * 60L * 1000L) return;
-        prefs.edit().putLong("last_cache_check", now).apply();
-        final String mode = performanceMode;
-        executeTask(scriptExecutor, new Runnable() {
-            @Override public void run() {
-                StoragePolicy.Snapshot snapshot = StoragePolicy.snapshot(BrowserCore.this);
-                long budget = StoragePolicy.budgetBytes(BrowserCore.this, mode);
-                final boolean substantiallyOverBudget = snapshot.transientBytes > budget + budget / 4L;
-                if (!substantiallyOverBudget) return;
-                uiHandler.post(new Runnable() {
-                    @Override public void run() {
-                        if (webView != null) webView.clearCache(false);
-                    }
-                });
-            }
-        });
-    }
 
-    void confirmClearData(final Runnable returnAction) {
-        DialogReturn back = new DialogReturn(BrowserCore.this, returnAction);
-        new AlertDialog.Builder(this)
-                .setTitle("清除浏览数据")
-                .setMessage("将清除 Cookie、缓存、表单、HTTP 身份验证、历史、下载索引、网站权限与本地存储。下载文件、书签、离线页面、密码和用户脚本不会删除。")
-                .setPositiveButton("清除", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        CookieManager.getInstance().removeAllCookies(new ValueCallback<Boolean>() {
-                            @Override public void onReceiveValue(Boolean value) { CookieManager.getInstance().flush(); }
-                        });
-                        for (BrowserTab tab : tabs().list) if (tab.liveView != null) {
-                            tab.liveView.clearCache(true);
-                            tab.liveView.clearFormData();
-                            tab.liveView.clearHistory();
-                        }
-                        if (dataStore != null) dataStore.clearHistory();
-                        connectionHints.clearConnectionHints();
-                        services.downloads().clear();
-                        if (siteSettingsStore != null) siteSettingsStore.clearAll();
-                        appliedSiteSettings.clear();
-                        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applySiteSettings(tab.liveView, chrome().pageHostFor(tab.liveView));
-                        android.webkit.WebStorage.getInstance().deleteAllData();
-                        android.webkit.GeolocationPermissions.getInstance().clearAll();
-                        android.webkit.WebViewDatabase database = android.webkit.WebViewDatabase.getInstance(BrowserCore.this);
-                        database.clearHttpAuthUsernamePassword();
-                        database.clearFormData();
-                        toast("浏览数据已清除");
-                        continueSettingsPanel(returnAction);
-                    }
-                })
-                .setNegativeButton("取消", back)
-                .setOnCancelListener(back)
-                .show();
-    }
 
-    private void clearDataForExit() {
-        if (exitDataCleared) return;
-        exitDataCleared = true;
-        connectionHints.clearConnectionHints();
-        try {
-            CookieManager.getInstance().removeAllCookies(null);
-            CookieManager.getInstance().flush();
-        } catch (RuntimeException ignored) {}
-        try { WebStorage.getInstance().deleteAllData(); } catch (RuntimeException ignored) {}
-        for (BrowserTab tab : tabs().list) if (tab.liveView != null) {
-            try { tab.liveView.clearCache(true); } catch (RuntimeException ignored) {}
-            try { tab.liveView.clearFormData(); } catch (RuntimeException ignored) {}
-            try { tab.liveView.clearHistory(); } catch (RuntimeException ignored) {}
-        }
-        if (dataStore != null) dataStore.clearHistory();
-        if (dataStore != null) dataStore.clearSession();
-        if (siteSettingsStore != null) siteSettingsStore.clearAll();
-        try { GeolocationPermissions.getInstance().clearAll(); } catch (RuntimeException ignored) {}
-        try { WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword(); } catch (RuntimeException ignored) {}
-    }
 
-    void showCommunityNoticeOnFirstLaunch(Bundle state) {
-        if (state != null || prefs.getBoolean(PREF_COMMUNITY_NOTICE_SHOWN, false)) return;
-        prefs.edit().putBoolean(PREF_COMMUNITY_NOTICE_SHOWN, true).apply();
-        // Never put a large dialog allocation into the launch/first-interaction window.
-        uiHandler.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) return;
-                showCommunityNotice();
-            }
-        }, 2400L);
-    }
 
-    private void showCommunityNotice() {
-        final AlertDialog dialog = Dialogs.promptDialog(this, "欢迎使用 Median Browser", "轻量、本地优先、无广告与遥测。\n\n" + COMMUNITY_INFO, "开始使用");
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) { enableDialogLinks(dialog); }
-        });
-        dialog.show();
-    }
 
-    private void enableDialogLinks(AlertDialog dialog) {
-        TextView message = dialog.findViewById(android.R.id.message);
-        if (message == null) return;
-        android.text.util.Linkify.addLinks(message, android.text.util.Linkify.WEB_URLS);
-        message.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-        message.setLinksClickable(true);
-    }
 
-    void showAbout() {
-        showAbout(null);
-    }
 
-    void showAbout(final Runnable returnAction) {
-        String profile = deviceProfile == null ? "设备策略：尚未初始化" : deviceProfile.summary();
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Median Browser " + appVersionName())
-                .setMessage("轻量、无广告、无分析与遥测 SDK。\n" + profile
-                        + "\n网页能力取决于 Android System WebView。\n" + COMMUNITY_INFO)
-                .setPositiveButton("确定", null)
-                .setNeutralButton("隐私说明", null)
-                .setNegativeButton("兼容诊断", null)
-                .create();
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                enableDialogLinks(dialog);
-                Button privacy = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-                if (privacy != null) privacy.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { showPrivacyNotice(); }
-                });
-                Button diagnostics = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
-                if (diagnostics != null) diagnostics.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { showCompatibilityDiagnostics(); }
-                });
-            }
-        });
-        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override public void onDismiss(DialogInterface ignored) {
-                continueSettingsPanel(returnAction);
-            }
-        });
-        dialog.show();
-    }
 
-    private void showCompatibilityDiagnostics() {
-        final String report = WebViewCompat.getDocumentStartDiagnosticReport()
-                + "\n\n不支持 document-start 时会安全降级；无可信桥接时禁用跨域、下载与剪贴板能力。\n\n最近首导航：\n"
-                + prefs.getString(PREF_STARTUP_DIAGNOSTIC, "尚无网络首导航记录");
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("WebView 兼容诊断")
-                .setMessage(report)
-                .setPositiveButton("运行注入自测", null)
-                .setNeutralButton("复制", null)
-                .setNegativeButton("关闭", null)
-                .create();
-        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override public void onShow(DialogInterface ignored) {
-                Button copy = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-                if (copy != null) copy.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                        if (clipboard != null) {
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Median WebView diagnostics", report));
-                            toast("诊断信息已复制");
-                        }
-                    }
-                });
-                Button test = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                if (test != null) test.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { runDocumentStartSelfTest(); }
-                });
-            }
-        });
-        dialog.show();
-    }
 
-    private void runDocumentStartSelfTest() {
-        if (activityDestroyed || rootFrame == null) return;
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            toast("当前 System WebView 不支持安全的 document-start 注入");
-            return;
-        }
-        final WebView probe = new WebView(this);
-        final String token = UrlCleaner.randomToken();
-        final ScriptHandler[] registration = new ScriptHandler[1];
-        final boolean[] finished = new boolean[] { false };
-        WebSettings settings = probe.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        probe.setAlpha(0f);
-        rootFrame.addView(probe, new FrameLayout.LayoutParams(1, 1));
 
-        final Runnable cleanup = new Runnable() {
-            @Override public void run() {
-                if (finished[0]) return;
-                finished[0] = true;
-                if (registration[0] != null) try { registration[0].remove(); } catch (RuntimeException ignored) {}
-                if (probe.getParent() instanceof ViewGroup) ((ViewGroup) probe.getParent()).removeView(probe);
-                try { probe.stopLoading(); } catch (RuntimeException ignored) {}
-                probe.destroy();
-            }
-        };
 
-        probe.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) {
-                view.evaluateJavascript("String(window.__medianCompatOrder||'missing')", new ValueCallback<String>() {
-                    @Override public void onReceiveValue(String value) {
-                        boolean passed = value != null && value.contains("before");
-                        cleanup.run();
-                        if (!activityDestroyed)
-                            toast(passed ? "document-start 自测通过" : "document-start 自测失败，已保持安全降级");
-                    }
-                });
-            }
-        });
-        try {
-            registration[0] = WebViewCompat.addDocumentStartJavaScript(
-                    probe, "window.__medianCompatToken=" + JSONObject.quote(token) + ";",
-                    "https://median-compat.invalid");
-            String html = "<!doctype html><meta charset=utf-8><script>"
-                    + "window.__medianCompatOrder=(window.__medianCompatToken===" + JSONObject.quote(token)
-                    + ")?'before':'after';</script>compat";
-            probe.loadDataWithBaseURL("https://median-compat.invalid/", html, "text/html", "UTF-8", null);
-            uiHandler.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (finished[0]) return;
-                    cleanup.run();
-                    if (!activityDestroyed) toast("document-start 自测超时，已保持安全降级");
-                }
-            }, 6000L);
-        } catch (RuntimeException error) {
-            cleanup.run();
-            toast("自测无法启动：" + safeMessage(error));
-        }
-    }
-
-    private String appVersionName() {
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return info.versionName == null ? "" : info.versionName;
-        } catch (Exception ignored) { return ""; }
-    }
-
-    private void showPrivacyNotice() {
-        Dialogs.prompt(this, "隐私与数据处理", "书签、历史、标签、设置、脚本与过滤规则保存在本机；Median 不含广告、分析、遥测或同步服务。\n\n网站、搜索、翻译和订阅服务会收到正常网络请求。摄像头、麦克风与位置仅在 HTTPS 页面请求且你授权后提供。\n\n密码库使用 Keystore 与 AES-GCM。用户脚本是第三方代码，请只安装可信脚本。导出文件请自行保管。", "知道了");
-    }
 
     protected void applyPerformanceMode() {
         for (BrowserTab tab : tabs().list) if (tab.liveView != null) applyPerformanceMode(tab.liveView);
@@ -1999,178 +1578,12 @@ public class BrowserCore extends Activity implements Runnable {
         scheduleCookieFlush();
     }
 
-    void toggleNightMode() {
-        nightMode = !nightMode;
-        prefs.edit().putBoolean("night_mode", nightMode).apply();
 
-        // Immediately update all backgrounds before re-rendering content
-        applyDarkMode();
 
-        // Update WebView background color immediately to prevent flash
-        if (webView != null) {
-            webView.setBackgroundColor(nightMode ? DARK_WEB : WHITE);
-        }
 
-        // Update all tab backgrounds
-        for (BrowserTab tab : tabs().list) {
-            if (tab.liveView != null) {
-                tab.liveView.setBackgroundColor(nightMode ? DARK_WEB : WHITE);
-            }
-        }
 
-        // Clear cached home render key to force regeneration with new theme
-        cachedHomeKey = "";
-        renderedHomeKeys.clear();
 
-        // Re-render content after backgrounds are updated
-        String activeUrl = webView == null ? currentPageUrl : webView.getUrl();
-        if (activeUrl == null || activeUrl.length() == 0) activeUrl = currentPageUrl;
-        homeThemeRepairPending = true;
-        if (isHomeUrl(activeUrl)) {
-            // Rewrite the current home document so the previous theme cannot remain in the
-            // WebView back stack as a stale page.
-            startup().showHome(true);
-        } else if (isQrScannerUrl(activeUrl)) {
-            qr().showQrScannerPage();
-        } else if (webView != null && isInternalBrowserUrl(activeUrl)) {
-            // Reload internal pages (settings, etc.) to apply new theme
-            nav().reloadWebView(webView);
-        } else if (webView != null && isNetworkPage(activeUrl)) {
-            // Re-apply the complete site policy so WebView providers that cache the darkening
-            // flag do not leave a light surface behind after a live theme switch.
-            appliedSiteSettings.remove(webView);
-            applySiteSettings(webView, hostOf(activeUrl));
-            webView.postInvalidateOnAnimation();
-        }
-    }
 
-    protected void applyDarkMode() {
-        applyThemeSignal();
-        for (BrowserTab tab : tabs().list) if (tab.liveView != null) applyDarkMode(tab.liveView);
-        applyChromeTheme();
-        refreshActiveSheetTheme();
-    }
-
-    private void applyThemeSignal() {
-        try { getTheme().applyStyle(nightMode ? R.style.AppThemeSignalDark : R.style.AppThemeSignalLight, true); }
-        catch (RuntimeException ignored) {}
-    }
-
-    void applyChromeTheme() {
-        if (browserChrome == null || topBar == null || bottomBar == null || addressPill == null || addressBar == null) return;
-        int background = nightMode ? DARK_BACKGROUND : WHITE;
-        int surface = nightMode ? DARK_SURFACE : SURFACE;
-        int foreground = nightMode ? DARK_TEXT : TEXT;
-        int hint = nightMode ? DARK_MUTED : 0xff80868b;
-        if (rootFrame != null) rootFrame.setBackgroundColor(background);
-        browserChrome.setBackgroundColor(background);
-        topBar.setBackgroundColor(background);
-        bottomBar.setBackgroundColor(background);
-        if (statusBarBackground != null) statusBarBackground.setBackgroundColor(background);
-        if (navigationBarBackground != null) navigationBarBackground.setBackgroundColor(background);
-        if (webContainer != null) {
-            int webBackground = nightMode ? DARK_WEB : WHITE;
-            webContainer.setBackgroundColor(webBackground);
-            // During the short WebView construction window the container still owns the
-            // startup surface. Repaint that child as well so a live toggle cannot leave a
-            // bright rectangle behind the dark chrome.
-            for (int i = 0; i < webContainer.getChildCount(); i++) {
-                View child = webContainer.getChildAt(i);
-                if (child != null && child != webView) child.setBackgroundColor(webBackground);
-            }
-        }
-        addressPill.setBackground(roundRect(surface, 999));
-        addressBar.setTextColor(foreground);
-        addressBar.setHintTextColor(hint);
-        tintIconTree(topBar, foreground);
-        tintIconTree(bottomBar, foreground);
-        Window window = getWindow();
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.setStatusBarColor(Color.TRANSPARENT);
-            window.setNavigationBarColor(Color.TRANSPARENT);
-            android.view.WindowInsetsController controller = window.getInsetsController();
-            if (controller != null) {
-                int appearance = nightMode ? 0 : (android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-                controller.setSystemBarsAppearance(appearance,
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-            }
-        } else {
-            window.setStatusBarColor(background);
-            window.setNavigationBarColor(background);
-        }
-        if (Build.VERSION.SDK_INT < 30) {
-            int flags = 0;
-            if (!nightMode) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
-            window.getDecorView().setSystemUiVisibility(flags);
-        }
-        chrome().setImmersiveSystemBars(chromeHiddenByScroll);
-    }
-
-    private void refreshActiveSheetTheme() {
-        if (activeOverlayPanel != null && activeOverlaySheet) themeSheetTree(activeOverlayPanel);
-    }
-
-    protected void themeSheetTree(View view) {
-        if (view == null) return;
-        int surface = nightMode ? DARK_SHEET : WHITE;
-        int primary = nightMode ? DARK_TEXT : TEXT;
-        int muted = nightMode ? DARK_MUTED : MUTED;
-        int accent = nightMode ? DARK_ACCENT : BLUE;
-        Object marker = view.getTag();
-        int tag = marker instanceof Integer ? (Integer) marker : 0;
-        if (tag == SHEET_TAG_SURFACE) view.setBackground(roundRect(surface, 20));
-        else if (tag == SHEET_TAG_PLAIN_SURFACE) {
-            // Scroll/list surfaces are separate views; repainting only the rounded panel leaves
-            // the old theme visible in the gaps after an in-place mode switch.
-            view.setBackgroundColor(surface);
-            view.setForeground(null);
-            view.setStateListAnimator(null);
-            view.setBackgroundTintList(null);
-        }
-        else if (tag == SHEET_TAG_HANDLE)
-            view.setBackground(sheetHandleDrawable());
-        else if (tag == SHEET_TAG_ROW) {
-            // Rows must be repainted as well as their labels. A platform foreground or animator
-            // can otherwise keep the light-theme drawable alive after a live dark-mode switch.
-            view.setBackgroundColor(surface);
-            view.setForeground(null);
-            view.setStateListAnimator(null);
-            view.setBackgroundTintList(null);
-        }
-        if (view instanceof BrowserIconView) ((BrowserIconView) view).setTintColor(tag == SHEET_TAG_ACCENT ? accent : primary);
-        if (view instanceof TextView) {
-            if (tag == SHEET_TAG_PRIMARY) ((TextView) view).setTextColor(primary);
-            else if (tag == SHEET_TAG_MUTED) ((TextView) view).setTextColor(muted);
-            else if (tag == SHEET_TAG_ACCENT) ((TextView) view).setTextColor(accent);
-        }
-        if (view instanceof Switch) {
-            Switch toggle = (Switch) view;
-            int[][] states = new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} };
-            toggle.setThumbTintList(new ColorStateList(states, new int[] {
-                    accent, nightMode ? 0xffbdc1c6 : 0xff757575
-            }));
-            toggle.setTrackTintList(new ColorStateList(states, new int[] {
-                    0x761a73e8, nightMode ? 0xff505459 : 0xffbdc1c6
-            }));
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) themeSheetTree(group.getChildAt(i));
-        }
-    }
-
-    private void tintIconTree(View view, int color) {
-        if (view instanceof BrowserIconView) ((BrowserIconView) view).setTintColor(color);
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) tintIconTree(group.getChildAt(i), color);
-        }
-    }
 
     protected void applyDarkMode(WebView target) {
         if (target == null) return;
@@ -2207,7 +1620,7 @@ public class BrowserCore extends Activity implements Runnable {
         return enabled && !isInternalBrowserUrl(target == null ? null : target.getUrl());
     }
 
-    private boolean isMediaCompatibilityHost(String host) {
+    boolean isMediaCompatibilityHost(String host) {
         if (host == null) return false;
         String value = host.toLowerCase(Locale.US);
         return value.equals("youtube.com") || value.endsWith(".youtube.com") || value.equals("youtu.be") ||
@@ -2220,7 +1633,7 @@ public class BrowserCore extends Activity implements Runnable {
                         url.regionMatches(true, 0, "http://", 0, 7));
     }
 
-    private static boolean sameSecureOrigin(String origin, String pageUrl) {
+    static boolean sameSecureOrigin(String origin, String pageUrl) {
         try {
             URL expected = NetworkSecurity.parseHttpsUrl(origin);
             URL current = NetworkSecurity.parseHttpsUrl(pageUrl);
@@ -2240,164 +1653,11 @@ public class BrowserCore extends Activity implements Runnable {
         return externalNavigation().externalAppMode();
     }
 
-    void showExternalAppModeChoice() {
-        final String[] modes = ExternalAppPolicy.modes();
-        String[] labels = ExternalAppPolicy.labels();
-        int checked = ExternalAppPolicy.indexOf(externalAppMode());
-        final Runnable back = new Runnable() {
-            @Override public void run() { showPrivacyDataSettings(); }
-        };
-        new AlertDialog.Builder(this).setTitle("打开外部应用")
-                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        dialog.dismiss();
-                        String mode = modes[which];
-                        prefs.edit().putString(ExternalAppPolicy.KEY, mode).apply();
-                        toast("打开外部应用：" + ExternalAppPolicy.label(mode));
-                        showPrivacyDataSettings();
-                    }
-                })
-                .setNegativeButton("取消", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) { back.run(); }
-                })
-                .setOnCancelListener(new DialogInterface.OnCancelListener() {
-                    @Override public void onCancel(DialogInterface dialog) { back.run(); }
-                }).show();
-    }
 
-    void handleWebPermissionRequest(final WebView source, final PermissionRequest request) {
-        if (pendingPermissionRequest != null && pendingPermissionRequest != request) clearPendingWebPermission(true);
-        if (request == null || source == null || source != webView || request.getOrigin() == null ||
-                !sameSecureOrigin(request.getOrigin().toString(), source.getUrl())) {
-            if (request != null) request.deny();
-            return;
-        }
-        if (isQrScannerUrl(source.getUrl()) && qrScannerViews.contains(source)) {
-            boolean wantsCamera = false;
-            for (String resource : request.getResources()) {
-                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) wantsCamera = true;
-            }
-            if (!wantsCamera) { request.deny(); return; }
-            ArrayList<String> webResources = new ArrayList<String>();
-            webResources.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
-            ArrayList<String> androidPermissions = new ArrayList<String>();
-            androidPermissions.add(Manifest.permission.CAMERA);
-            grantWebPermission(source, request.getOrigin().toString(), request,
-                    webResources, androidPermissions);
-            return;
-        }
-        final ArrayList<String> webResources = new ArrayList<String>();
-        final ArrayList<String> androidPermissions = new ArrayList<String>();
-        StringBuilder names = new StringBuilder();
-        boolean autoGrant = true;
-        String originHost = request.getOrigin().getHost();
-        if (originHost == null || originHost.length() == 0) { request.deny(); return; }
-        final SiteSettingsStore.SiteSettings site = siteSettingsStore == null
-                ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(originHost);
-        for (String resource : request.getResources()) {
-            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
-                int camera = site.get(SiteSettingsStore.CAMERA);
-                if (camera == SiteSettingsStore.BLOCK) continue;
-                if (camera != SiteSettingsStore.ALLOW) autoGrant = false;
-                webResources.add(resource);
-                if (!androidPermissions.contains(Manifest.permission.CAMERA)) androidPermissions.add(Manifest.permission.CAMERA);
-                if (names.length() > 0) names.append("、");
-                names.append("摄像头");
-            } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
-                int microphone = site.get(SiteSettingsStore.MICROPHONE);
-                if (microphone == SiteSettingsStore.BLOCK) continue;
-                if (microphone != SiteSettingsStore.ALLOW) autoGrant = false;
-                webResources.add(resource);
-                if (!androidPermissions.contains(Manifest.permission.RECORD_AUDIO)) androidPermissions.add(Manifest.permission.RECORD_AUDIO);
-                if (names.length() > 0) names.append("、");
-                names.append("麦克风");
-            }
-        }
-        if (webResources.size() == 0) { request.deny(); return; }
-        final String expectedOrigin = request.getOrigin().toString();
-        if (autoGrant) {
-            grantWebPermission(source, expectedOrigin, request, webResources, androidPermissions);
-            return;
-        }
-        DenyDialog deny = new DenyDialog(request, null);
-        new AlertDialog.Builder(this).setTitle("允许网站使用" + names + "？")
-                .setMessage((originHost == null ? "当前网站" : originHost) + "\n\n只允许你正在使用并信任的网站。此次授权会在页面关闭后失效。")
-                .setPositiveButton("仅此次允许", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        grantWebPermission(source, expectedOrigin, request, webResources, androidPermissions);
-                    }
-                }).setNegativeButton("阻止", deny).setOnCancelListener(deny).show();
-    }
 
-    private void grantWebPermission(WebView source, String origin, PermissionRequest request,
-                                    List<String> webResources, List<String> androidPermissions) {
-        if (origin == null || source != webView || !sameSecureOrigin(origin, source.getUrl())) { request.deny(); return; }
-        ArrayList<String> missing = new ArrayList<String>();
-        for (String permission : androidPermissions) if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) missing.add(permission);
-        if (missing.size() == 0) request.grant(webResources.toArray(new String[webResources.size()]));
-        else {
-            if (pendingPermissionRequest != null && pendingPermissionRequest != request) clearPendingWebPermission(true);
-            pendingPermissionRequest = request;
-            pendingPermissionView = source;
-            pendingPermissionOrigin = origin;
-            pendingWebPermissionResources = webResources.toArray(new String[webResources.size()]);
-            requestPermissions(missing.toArray(new String[missing.size()]), WEB_PERMISSION_REQUEST);
-        }
-    }
 
-    protected void clearPendingWebPermission(boolean deny) {
-        PermissionRequest pending = pendingPermissionRequest;
-        pendingPermissionRequest = null;
-        pendingWebPermissionResources = null;
-        pendingPermissionView = null;
-        pendingPermissionOrigin = null;
-        if (deny && pending != null) pending.deny();
-    }
 
-    void handleGeolocationRequest(final WebView source, final String origin, final GeolocationPermissions.Callback callback) {
-        if (callback == null) return;
-        if (pendingGeolocationCallback != null && pendingGeolocationCallback != callback) {
-            pendingGeolocationCallback.invoke(pendingGeolocationOrigin, false, false);
-            pendingGeolocationCallback = null;
-            pendingGeolocationOrigin = null;
-            pendingGeolocationView = null;
-        }
-        final String host = hostOf(origin);
-        if (source == null || source != webView || !sameSecureOrigin(origin, source.getUrl())) {
-            callback.invoke(origin, false, false);
-            return;
-        }
-        SiteSettingsStore.SiteSettings site = siteSettingsStore == null
-                ? new SiteSettingsStore.SiteSettings() : siteSettingsStore.forHost(host);
-        int location = site.get(SiteSettingsStore.LOCATION);
-        if (location == SiteSettingsStore.BLOCK) { callback.invoke(origin, false, false); return; }
-        if (location == SiteSettingsStore.ALLOW) {
-            grantGeolocation(source, host, origin, callback);
-            return;
-        }
-        DenyDialog deny = new DenyDialog(callback, origin);
-        new AlertDialog.Builder(this).setTitle("允许网站获取位置？")
-                .setMessage((host.length() == 0 ? "当前网站" : host) + "\n\nMedian 不会保留此授权；网站仍可能保存你提交的位置。")
-                .setPositiveButton("仅此次允许", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        grantGeolocation(source, host, origin, callback);
-                    }
-                }).setNegativeButton("阻止", deny).setOnCancelListener(deny).show();
-    }
 
-    private void grantGeolocation(WebView source, String host, String origin, GeolocationPermissions.Callback callback) {
-        if (source != webView || !sameSecureOrigin(origin, source.getUrl())) { callback.invoke(origin, false, false); return; }
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            callback.invoke(origin, true, false);
-        } else {
-            pendingGeolocationCallback = callback;
-            pendingGeolocationOrigin = origin;
-            pendingGeolocationView = source;
-            requestPermissions(new String[] { Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION },
-                    GEOLOCATION_PERMISSION_REQUEST);
-        }
-    }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -2409,7 +1669,7 @@ public class BrowserCore extends Activity implements Runnable {
                     pendingPermissionOrigin != null && sameSecureOrigin(pendingPermissionOrigin, webView.getUrl()))
                 pendingPermissionRequest.grant(pendingWebPermissionResources);
             else pendingPermissionRequest.deny();
-            clearPendingWebPermission(false);
+            permissions().clearPendingWebPermission(false);
         } else if (requestCode == GEOLOCATION_PERMISSION_REQUEST && pendingGeolocationCallback != null) {
             boolean locationGranted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -2518,7 +1778,7 @@ public class BrowserCore extends Activity implements Runnable {
                     }
                     return;
                 }
-                if (renderedProgress >= 0 && renderedProgress < 100 && Math.abs(value - renderedProgress) < progressStep()) return;
+                if (renderedProgress >= 0 && renderedProgress < 100 && Math.abs(value - renderedProgress) < settingsPanels().progressStep()) return;
                 int previous = renderedProgress;
                 renderedProgress = value;
                 if (immersiveGestureActive) {
@@ -2655,7 +1915,7 @@ public class BrowserCore extends Activity implements Runnable {
         } else if (tabs().list.size() > 1) {
             tabs().closeCurrentTab();
         } else {
-            if (clearDataOnExit) clearDataForExit();
+            if (clearDataOnExit) settingsPanels().clearDataForExit();
             finishAfterTransition();
         }
     }
@@ -2874,5 +2134,28 @@ public class BrowserCore extends Activity implements Runnable {
     protected StartupController startup() {
         if (startupController == null) startupController = new StartupController(this);
         return startupController;
+    }
+
+    private AppearanceController appearanceController;
+
+    protected AppearanceController appearance() {
+        if (appearanceController == null) appearanceController = new AppearanceController(this);
+        return appearanceController;
+    }
+
+
+    private SettingsPanelController settingsPanelController;
+
+    protected SettingsPanelController settingsPanels() {
+        if (settingsPanelController == null) settingsPanelController = new SettingsPanelController(this);
+        return settingsPanelController;
+    }
+
+
+    private PermissionController permissionController;
+
+    protected PermissionController permissions() {
+        if (permissionController == null) permissionController = new PermissionController(this);
+        return permissionController;
     }
 }

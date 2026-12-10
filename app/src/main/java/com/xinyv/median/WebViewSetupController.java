@@ -544,7 +544,7 @@ final class WebViewSetupController {
 
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                core.handleWebPermissionRequest(target, request);
+                core.permissions().handleWebPermissionRequest(target, request);
             }
 
             @Override
@@ -559,7 +559,7 @@ final class WebViewSetupController {
 
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                core.handleGeolocationRequest(target, origin, callback);
+                core.permissions().handleGeolocationRequest(target, origin, callback);
             }
 
             @Override

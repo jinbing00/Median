@@ -47,6 +47,9 @@ const EXTRACTED = [
   'TabController.java',
   'UserScriptController.java',
   'WebViewSetupController.java',
+  'AppearanceController.java',
+  'SettingsPanelController.java',
+  'PermissionController.java',
   'StartupController.java',
 ];
 

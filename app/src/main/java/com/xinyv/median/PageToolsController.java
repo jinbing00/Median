@@ -38,14 +38,14 @@ final class PageToolsController {
                 BrowserIconView.SPEED, BrowserIconView.SCRIPT, BrowserIconView.PLUS, BrowserIconView.APPEARANCE };
         core.chrome().showActionSheet("页面工具", core.currentHost(), items, icons, null, null, null, new BrowserCore.SheetHandler() {
             @Override public void onItem(int which) {
-                if (which == 0) core.showFindDialog();
+                if (which == 0) core.settingsPanels().showFindDialog();
                 else if (which == 1) toggleReaderMode();
                 else if (which == 2) toggleReadAloud();
                 else if (which == 3) showPageInfo();
                 else if (which == 4) showTlsInfo();
                 else if (which == 5) saveOfflinePage();
                 else if (which == 6) showOfflinePages();
-                else if (which == 7) core.sharePage();
+                else if (which == 7) core.settingsPanels().sharePage();
                 else if (which == 8) core.copyPageUrl();
                 else if (which == 9) copyCleanPageUrl();
                 else if (which == 10) core.translatePage();

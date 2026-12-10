@@ -797,7 +797,7 @@ final class BrowserChromeController {
         core.activeOverlayDismissAction = dismissAction;
         // Repaint the fully-built hierarchy so no platform drawable from a previous theme
         // survives a live night-mode switch.
-        core.themeSheetTree(panel);
+        core.appearance().themeSheetTree(panel);
         Motion.showSheet(overlay, panel, core.reduceMotion(), !core.overlayScrimReused);
     }
 

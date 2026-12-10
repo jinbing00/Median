@@ -436,7 +436,7 @@ final class SheetContentController {
         core.activeOverlaySheet = true;
         core.activeOverlayBackAction = backAction;
         core.activeOverlayDismissAction = null;
-        core.themeSheetTree(panel);
+        core.appearance().themeSheetTree(panel);
         Motion.showSheet(overlay, panel, core.reduceMotion(), !core.overlayScrimReused);
     }
 
