@@ -31,6 +31,71 @@ final class MenuSheetController {
         };
     }
 
+    /**
+     * 过滤掉深色模式入口后显示菜单面板。
+     *
+     * 菜单由 items / icons / kinds 三个平行数组构成，渲染层把数组下标直接当作
+     * SheetHandler#onItem 的参数，sectionStarts 也按同一套下标插入分组标题。
+     * 因此不能简单地从数组里删掉「深色模式」这一行，否则后续点击与分组会整体错位
+     * （例如主菜单点「广告拦截」会变成「页面工具」）。这里统一处理：
+     *   1) 剔除标题含「深色模式」的行，同步裁剪 icons / kinds，并让每个分组起点
+     *      前移「其之前被隐藏的行数」；
+     *   2) 建立「过滤后下标 -> 原始下标」映射并包装 handler，把点击还原成原始位置，
+     *      这样各面板原有的 switch / if 分支完全不用改。
+     *
+     * 当前命中两处，均已在下方 items 数组就地用注释标注：
+     *   - 主菜单「快捷开关」中间的「深色模式」
+     *   - 设置「常用操作」中的「深色模式」
+     * 底层深色逻辑、偏好与资源保持不变，仅不再向用户暴露入口。
+     */
+    private void showMenuWithoutDarkMode(String title, String subtitle, String[] items,
+            int[] icons, int[] kinds, int columns, int[] sectionStarts, String[] sectionTitles,
+            Runnable backAction, Runnable footerAction, String footerText, int footerIcon,
+            final BrowserCore.SheetHandler handler) {
+        // 标记所有涉及深色模式的行
+        boolean[] hidden = new boolean[items.length];
+        int visible = items.length;
+        for (int i = 0; i < items.length; i++) {
+            hidden[i] = items[i] != null && items[i].contains("深色模式");
+            if (hidden[i]) visible--;
+        }
+        if (visible == items.length) {
+            core.sheetContent().showDashboardSheet(title, subtitle, items, icons, kinds, columns,
+                    sectionStarts, sectionTitles, backAction, footerAction, footerText, footerIcon, handler);
+            return;
+        }
+
+        String[] rows = new String[visible];
+        int[] rowIcons = new int[visible];
+        int[] rowKinds = new int[visible];
+        final int[] originalIndex = new int[visible];
+        for (int i = 0, p = 0; i < items.length; i++) {
+            if (hidden[i]) continue;
+            rows[p] = items[i];
+            rowIcons[p] = icons[i];
+            rowKinds[p] = kinds[i];
+            originalIndex[p] = i;
+            p++;
+        }
+
+        // 分组起点跟随被隐藏的行前移；分组标题数量不变（两处调用均无分组被清空）
+        int[] starts = new int[sectionStarts.length];
+        for (int s = 0; s < sectionStarts.length; s++) {
+            int shift = 0;
+            for (int i = 0; i < sectionStarts[s] && i < items.length; i++) if (hidden[i]) shift++;
+            starts[s] = sectionStarts[s] - shift;
+        }
+
+        // 点击下标映射回原始数组位置，原有 switch / if 分支无需改动
+        BrowserCore.SheetHandler mapped = new BrowserCore.SheetHandler() {
+            @Override public void onItem(int index) {
+                if (index >= 0 && index < originalIndex.length) handler.onItem(originalIndex[index]);
+            }
+        };
+        core.sheetContent().showDashboardSheet(title, subtitle, rows, rowIcons, rowKinds, columns,
+                starts, sectionTitles, backAction, footerAction, footerText, footerIcon, mapped);
+    }
+
     void showMainMenu() {
         if (!core.requireStartupReady()) return;
         core.startupSessionPending = false;
@@ -45,7 +110,7 @@ final class MenuSheetController {
                 bookmarked ? "管理收藏" : "收藏本页",
                 "保护与脚本",
                 "桌面网站",
-                "深色模式",
+                "深色模式", // 深色模式入口：由 showMenuWithoutDarkMode() 运行时过滤隐藏（主菜单「快捷开关」中间）
                 "广告拦截",
                 "页面工具",
                 "扫描二维码",
@@ -65,7 +130,7 @@ final class MenuSheetController {
                 core.adBlockEnabled ? SHEET_ROW_TOGGLE_ON : SHEET_ROW_TOGGLE_OFF,
                 SHEET_ROW_NAVIGATE, SHEET_ROW_ACTION, SHEET_ROW_ACTION
         };
-        core.sheetContent().showDashboardSheet("Median", subtitle, items, icons, kinds, 3,
+        showMenuWithoutDarkMode("Median", subtitle, items, icons, kinds, 3,
                 new int[] { 0, 6, 9 }, new String[] { "常用", "快捷开关", "工具" },
                 null, new Runnable() {
                     @Override public void run() { core.menuSheet().showBrowserSettings(); }
@@ -142,7 +207,7 @@ final class MenuSheetController {
         core.startupSessionPending = false;
         String[] items = new String[] {
                 "广告拦截\n" + (core.adBlockEnabled ? "已开启" : "已关闭"),
-                "深色模式\n" + (core.nightMode ? "已开启" : "已关闭"),
+                "深色模式\n" + (core.nightMode ? "已开启" : "已关闭"), // 深色模式入口：由 showMenuWithoutDarkMode() 运行时过滤隐藏（设置「常用操作」）
                 "侧滑导航\n" + (core.edgeNavigationEnabled ? "已开启" : "已关闭"),
                 "标记广告\n" + (core.isNetworkPage(core.currentPageUrl) ? "点选并隐藏网页元素" : "请先打开网页"),
                 "浏览与搜索\n连接、启动和地址栏",
@@ -168,7 +233,7 @@ final class MenuSheetController {
                 SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE, SHEET_ROW_NAVIGATE,
                 SHEET_ROW_NAVIGATE
         };
-        core.sheetContent().showDashboardSheet("设置", "常用开关与分类设置", items, icons, kinds, 2,
+        showMenuWithoutDarkMode("设置", "常用开关与分类设置", items, icons, kinds, 2,
                 new int[] { 0, 4, 10 }, new String[] { "常用操作", "设置分类", "其他" },
                 new Runnable() {
                     @Override public void run() { showMainMenu(); }
