@@ -363,10 +363,10 @@ fi
 rg -Fq 'SETTINGS = 19' app/src/main/java/com/xinyv/median/BrowserIconView.java
 rg -Fq 'android:strokeLineCap="round"' app/src/main/res/drawable/ic_launcher_foreground.xml
 rg -Fq '<color name="launcher_background">#181A1F</color>' app/src/main/res/values/launcher_colors.xml
-rg -Fq 'android:strokeColor="#E7E9ED"' app/src/main/res/drawable/ic_launcher_foreground.xml
-rg -Fq 'android:strokeColor="#7D8590"' app/src/main/res/drawable/ic_launcher_foreground.xml
-rg -Fq 'android:pathData="M31,28L84,43L41,81Z"' app/src/main/res/drawable/ic_launcher_foreground.xml
-rg -Fq 'android:pathData="M31,28L62.5,62"' app/src/main/res/drawable/ic_launcher_foreground.xml
+# Only the mark geometry is pinned; colour, stroke width and group scale stay freely tunable.
+rg -q 'android:strokeColor="#[0-9A-Fa-f]{6}"' app/src/main/res/drawable/ic_launcher_foreground.xml
+rg -Fq 'android:pathData="M32,70V38L54,60L76,38V70"' app/src/main/res/drawable/ic_launcher_foreground.xml
+rg -q '<group[^>]*android:pivotX="54"' app/src/main/res/drawable/ic_launcher_foreground.xml
 rg -Fq '<monochrome android:drawable="@drawable/ic_launcher_foreground" />' app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml
 rg -Fq 'scriptStore.buildDocumentStartPayloads(token)' "$VIEW"
 rg -Fq 'MAX_LINES = 1100000' app/src/main/java/com/xinyv/median/AdBlockEngine.java
