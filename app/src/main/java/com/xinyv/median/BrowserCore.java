@@ -154,12 +154,6 @@ public class BrowserCore extends Activity implements Runnable {
     static final int SHEET_TAG_ACCENT = 5;
     static final int SHEET_TAG_ROW = 6;
     protected static final int SHEET_TAG_PLAIN_SURFACE = 7;
-    static final String PREF_COMMUNITY_NOTICE_SHOWN = "community_notice_shown_v1";
-    private static final String GITHUB_URL = "https://github.com/bi-box/Median";
-    private static final String TELEGRAM_URL = "https://telegram.me/MedianBeta";
-    static final String COMMUNITY_INFO =
-            "项目更新、版本发布与问题反馈：\n" + GITHUB_URL +
-            "\n\n官方测试频道与公告：\n" + TELEGRAM_URL;
 
     // Modern color palette with refined tonal progression
     protected static final int WHITE = 0xFFFCFCFD;

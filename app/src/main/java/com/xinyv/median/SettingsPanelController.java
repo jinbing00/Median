@@ -10,8 +10,6 @@ import android.content.ClipboardManager;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.os.Build;
-import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -31,7 +29,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import org.json.JSONObject;
 
-/** Owns the secondary settings/utility panels: performance, storage, find-in-page, about, diagnostics and first-launch notices. */
+/** Owns the secondary settings/utility panels: performance, storage, find-in-page, about and diagnostics. */
 final class SettingsPanelController {
     private final BrowserCore core;
 
@@ -278,23 +276,6 @@ final class SettingsPanelController {
         if (core.siteSettingsStore != null) core.siteSettingsStore.clearAll();
         try { GeolocationPermissions.getInstance().clearAll(); } catch (RuntimeException ignored) {}
         try { WebViewDatabase.getInstance(core).clearHttpAuthUsernamePassword(); } catch (RuntimeException ignored) {}
-    }
-
-    void showCommunityNoticeOnFirstLaunch(Bundle state) {
-        if (state != null || core.prefs.getBoolean(BrowserCore.PREF_COMMUNITY_NOTICE_SHOWN, false)) return;
-        core.prefs.edit().putBoolean(BrowserCore.PREF_COMMUNITY_NOTICE_SHOWN, true).apply();
-        // Never put a large dialog allocation into the launch/first-interaction window.
-        core.uiHandler.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (core.isFinishing() || (Build.VERSION.SDK_INT >= 17 && core.isDestroyed())) return;
-                showCommunityNotice();
-            }
-        }, 2400L);
-    }
-
-    void showCommunityNotice() {
-        final AlertDialog dialog = Dialogs.promptDialog(core, "欢迎使用 Median Browser", "轻量、本地优先、无广告与遥测。", "开始使用");
-        dialog.show();
     }
 
     void showAbout(final Runnable returnAction) {

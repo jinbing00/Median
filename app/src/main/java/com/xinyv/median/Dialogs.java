@@ -22,7 +22,7 @@ final class Dialogs {
         prompt(context, title, message, "确定");
     }
 
-    /** 同 {@link #prompt}，按钮文案需要变化时（「知道了」「开始使用」）用这个。 */
+    /** 同 {@link #prompt}，按钮文案需要变化时（如「知道了」）用这个。 */
     static void prompt(Context context, CharSequence title, CharSequence message, CharSequence label) {
         promptDialog(context, title, message, label).show();
     }

@@ -231,7 +231,6 @@ final class StartupController {
             }
         }
         core.requestChromeUpdate();
-        core.settingsPanels().showCommunityNoticeOnFirstLaunch(savedState);
     }
 
     boolean restoreStartupSession() {

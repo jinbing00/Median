@@ -58,7 +58,7 @@ public final class MainActivitySecuritySmokeTest {
     private static final long STARTUP_TIMEOUT_MS = 30_000L;
     private static final long PAGE_TIMEOUT_MS = 15_000L;
     private static final String[] TEST_PREFERENCE_KEYS = {
-            "community_notice_shown_v1", "home_open_mode", "restore_tabs",
+            "home_open_mode", "restore_tabs",
             "home_custom_html_enabled", "home_show_search"
     };
     private final Map<String, Object> savedPreferences = new HashMap<String, Object>();
@@ -72,7 +72,6 @@ public final class MainActivitySecuritySmokeTest {
             if (previous.containsKey(key)) savedPreferences.put(key, previous.get(key));
         }
         assertTrue(preferences.edit()
-                .putBoolean("community_notice_shown_v1", true)
                 .putString("home_open_mode", "home")
                 .putBoolean("restore_tabs", false)
                 .putBoolean("home_custom_html_enabled", false)

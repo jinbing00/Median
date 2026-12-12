@@ -124,7 +124,6 @@ final class AdBlockStartupBehaviorHarness {
     String hostOf(String url) { return android.net.Uri.parse(url).getHost(); }
     void loadNetworkUrl(WebView view, String url) { navigation(url, "configured-network"); }
     void requestChromeUpdate() {}
-    void showCommunityNoticeOnFirstLaunch(Bundle state) {}
     void updateFilterSubscriptions(boolean automatic) { updates++; }
 }
 
