@@ -361,11 +361,11 @@ if rg -Fq 'if (!isHomeUrl(currentPageUrl)) showHome();' "$VIEW"; then
   exit 1
 fi
 rg -Fq 'SETTINGS = 19' app/src/main/java/com/xinyv/median/BrowserIconView.java
-rg -Fq 'android:strokeLineCap="round"' app/src/main/res/drawable/ic_launcher_foreground.xml
-rg -Fq '<color name="launcher_background">#181A1F</color>' app/src/main/res/values/launcher_colors.xml
-# Only the mark geometry is pinned; colour, stroke width and group scale stay freely tunable.
-rg -q 'android:strokeColor="#[0-9A-Fa-f]{6}"' app/src/main/res/drawable/ic_launcher_foreground.xml
-rg -Fq 'android:pathData="M32,70V38L54,60L76,38V70"' app/src/main/res/drawable/ic_launcher_foreground.xml
+rg -Fq 'android:fillColor="#FFFFFF"' app/src/main/res/drawable/ic_launcher_foreground.xml
+rg -Fq '<color name="launcher_background">#000000</color>' app/src/main/res/values/launcher_colors.xml
+# Only the M mark geometry is pinned; fill colour and group scale stay freely tunable.
+rg -q 'android:fillColor="#[0-9A-Fa-f]{6}"' app/src/main/res/drawable/ic_launcher_foreground.xml
+rg -Fq 'android:pathData="M28.4,73V35H35.6V73ZM29.9,35H34.1L56.1,63.6H51.9ZM73.9,35H78.1L56.1,63.6H51.9ZM72.4,73V35H79.6V73Z"' app/src/main/res/drawable/ic_launcher_foreground.xml
 rg -q '<group[^>]*android:pivotX="54"' app/src/main/res/drawable/ic_launcher_foreground.xml
 rg -Fq '<monochrome android:drawable="@drawable/ic_launcher_foreground" />' app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml
 rg -Fq 'scriptStore.buildDocumentStartPayloads(token)' "$VIEW"
